@@ -378,8 +378,8 @@ their own. The Off / Editor and Runtime / Runtime Only switch is Unity's: Off is
 
 A method you write to wire (`public void Score(int points) { score += points; }`) compiles before you wire it, so the
 Inspector can list it: until then a hint (PCS0937) says nothing calls it yet. Called another way, from a Button's
-OnClick or from plain C#, it would be plain C#, whose changes are that machine's alone: make such a method a
-`[Command]` instead.
+OnClick or from plain C#, its changes would be that machine's alone, so the build stops and names the button, its scene
+and the method: make such a method a `[Command]` instead.
 
 **What stays Unity's**: a listener on one of Unity's own objects (a GameObject's `SetActive`, an AudioSource's `Play`),
 or on a plain script's method, is called by Unity on each machine once the tick has run, as before. The runner

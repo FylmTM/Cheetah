@@ -40,6 +40,12 @@
   "enums": [],
   "childrenOfAny": true,
   "setsParents": true,
+  "changes": [
+    { "class": "Health", "method": "Hurt", "file": "Health.cs", "line": 12 },
+    { "class": "Health", "method": "Take", "file": "Health.cs", "line": 14 },
+    { "class": "Seeker", "method": "Help", "file": "Seeker.cs", "line": 75 },
+    { "class": "Seeker", "method": "Tested", "file": "Seeker.cs", "line": 222 }
+  ],
   "classes": [
     { "name": "Support", "class": "Support", "file": "Support.cs", "line": 11, "methods": [{ "purr": "Support_Setup", "method": "Setup", "kind": "on", "line": 14 }], "commands": [] }
   ] }

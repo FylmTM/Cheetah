@@ -61,6 +61,9 @@
   ],
   "enums": [],
   "active": true,
+  "changes": [
+    { "class": "Blinker", "method": "Bump", "file": "Blinker.cs", "line": 24 }
+  ],
   "classes": [
     { "name": "Game", "class": "Game", "file": "Game.cs", "line": 14, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 17 }], "commands": [] }
   ] }

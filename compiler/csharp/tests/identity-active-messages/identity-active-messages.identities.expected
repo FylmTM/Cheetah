@@ -37,6 +37,10 @@
   "active": true,
   "enabling": true,
   "disabling": true,
+  "changes": [
+    { "class": "Lit", "method": "Burn", "file": "Lit.cs", "line": 55 },
+    { "class": "Lit", "method": "Tick", "file": "Lit.cs", "line": 65 }
+  ],
   "classes": [
     { "name": "Game", "class": "Game", "file": "Game.cs", "line": 20, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 23 }], "commands": [] }
   ] }

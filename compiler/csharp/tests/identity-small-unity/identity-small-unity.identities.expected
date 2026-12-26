@@ -17,6 +17,9 @@
     { "form": "bool", "type": "bool" }
   ],
   "enums": [],
+  "changes": [
+    { "class": "Fader", "method": "Fade", "file": "Fader.cs", "line": 15 }
+  ],
   "classes": [
     { "name": "Support", "class": "Support", "file": "Support.cs", "line": 8, "methods": [{ "purr": "Support_Setup", "method": "Setup", "kind": "on", "line": 11 }], "commands": [] }
   ] }

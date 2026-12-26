@@ -103,6 +103,20 @@
     { "form": "entity", "type": "Entity", "of": "Scout" }
   ],
   "enums": [],
+  "changes": [
+    { "class": "Finder", "method": "Sweep", "file": "Finder.cs", "line": 58 },
+    { "class": "Herald", "method": "Later", "file": "Herald.cs", "line": 24 },
+    { "class": "Lookout", "method": "Glance", "file": "Lookout.cs", "line": 31 },
+    { "class": "Lookout", "method": "Look", "file": "Lookout.cs", "line": 23 },
+    { "class": "Scout", "method": "Mark", "file": "Scout.cs", "line": 40 },
+    { "class": "Squint", "method": "Count", "file": "Squint.cs", "line": 30 },
+    { "class": "Squint", "method": "Peer", "file": "Squint.cs", "line": 23 },
+    { "class": "Sweeper", "method": "Ranked", "file": "Sweeper.cs", "line": 79 },
+    { "class": "Sweeper", "method": "Sorts", "file": "Sweeper.cs", "line": 95 },
+    { "class": "Sweeper", "method": "Sweep", "file": "Sweeper.cs", "line": 49 },
+    { "class": "Sweeper", "method": "Tally", "file": "Sweeper.cs", "line": 116 },
+    { "class": "Sweeper", "method": "Weak", "file": "Sweeper.cs", "line": 66 }
+  ],
   "classes": [
     { "name": "Support", "class": "Support", "file": "Support.cs", "line": 12, "methods": [{ "purr": "Support_Setup", "method": "Setup", "kind": "on", "line": 15 }], "commands": [] }
   ] }

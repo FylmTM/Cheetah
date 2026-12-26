@@ -63,6 +63,10 @@
   ],
   "enums": [],
   "movesTransforms": true,
+  "changes": [
+    { "class": "Enemy", "method": "Hit", "file": "Enemy.cs", "line": 15 },
+    { "class": "Tower", "method": "Wound", "file": "Tower.cs", "line": 187 }
+  ],
   "clipEvents": [
     { "function": "Shot", "type": "Shot", "refused": "`Shot.victim` is an `Enemy`, but a clip event carries only a float, an int and a string. Use one of those, or send `Shot` from code." }
   ],

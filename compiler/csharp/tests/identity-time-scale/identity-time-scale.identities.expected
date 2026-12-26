@@ -81,6 +81,17 @@
     { "form": "number", "type": "float" }
   ],
   "enums": [],
+  "changes": [
+    { "class": "Stepper", "method": "Pace", "file": "Stepper.cs", "line": 40 },
+    { "class": "Stepper", "method": "Steps", "file": "Stepper.cs", "line": 22 },
+    { "class": "Stopwatch", "method": "Later", "file": "Stopwatch.cs", "line": 31 },
+    { "class": "Stopwatch", "method": "Seconds", "file": "Stopwatch.cs", "line": 25 },
+    { "class": "Waiter", "method": "Fixed", "file": "Waiter.cs", "line": 37 },
+    { "class": "Waiter", "method": "Later", "file": "Waiter.cs", "line": 51 },
+    { "class": "Waiter", "method": "Real", "file": "Waiter.cs", "line": 45 },
+    { "class": "Waiter", "method": "Repeat", "file": "Waiter.cs", "line": 53 },
+    { "class": "Waiter", "method": "Seconds", "file": "Waiter.cs", "line": 28 }
+  ],
   "classes": [
     { "name": "Support", "class": "Support", "file": "Support.cs", "line": 14, "methods": [{ "purr": "Support_Setup", "method": "Setup", "kind": "on", "line": 17 }], "commands": [] }
   ] }

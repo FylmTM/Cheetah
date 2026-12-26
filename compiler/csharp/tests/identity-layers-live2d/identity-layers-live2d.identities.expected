@@ -36,6 +36,9 @@
   "layerMatrix": true,
   "layersSet": true,
   "layerMatrix2DSet": true,
+  "changes": [
+    { "class": "Masker2D", "method": "Read", "file": "Masker2D.cs", "line": 29 }
+  ],
   "classes": [
     { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 21, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 26 }], "commands": [] }
   ] }

@@ -839,6 +839,8 @@ static void hides_read(project *p, map_component *c, const json *field, const ch
 static int listeners_shape(project *p);
 static void listeners_read(const json *facts);
 static void listeners_reset(void);
+static void wired_read(const json *facts); // ...and the methods a click can't call (unity_wired.inc)
+static void wired_reset(void);
 
 static void animators_facts_read(const json *facts); // The names its code uses of PurrAnimators, and its clips' events (unity_animators.inc)
 static void animators_reset(void);
@@ -968,6 +970,7 @@ static void read_identities(void *user, const char *path)
         moves_read(facts); // ...and whose Transforms it moves or sizes (unity_moved.inc)
         names_read(facts); // ...and the names it finds objects by (unity_names.inc)
         listeners_read(facts); // ...and the pairs of its UnityEvents' Inspector listeners it read (unity_listeners.inc)
+        wired_read(facts); // ...and its methods that no other event of the Inspector's may call (unity_wired.inc)
         animators_facts_read(facts); // ...and the names its code uses of PurrAnimators, and its clips' events (unity_animators.inc)
         read_data(p, json_get(facts, "data"), base);
         keys_read(p, facts);
@@ -1253,6 +1256,7 @@ static void read_components(project *p)
     active_sent = 0;
     either_kept = false; // ...and has a field the Inspector decides (unity_effects.inc)
     listeners_reset(); // ...and the pairs of the Inspector's listeners it read (unity_listeners.inc)
+    wired_reset(); // ...and the methods a click can't call (unity_wired.inc)
     animators_reset(); // ...and uses PurrAnimators' names, or has clips' events (unity_animators.inc)
     disk_find(folder.s, UNITY_IDENTITIES_SUFFIX, read_identities, p);
     free(folder.s);
@@ -4346,6 +4350,7 @@ static char *asset_name(const char *path);
 #include "unity_curves.inc"
 #include "unity_effects.inc"
 #include "unity_listeners.inc"
+#include "unity_wired.inc"
 
 // A simulated class's field that holds a prefab (the game's code makes entities from it: `Instantiate(enemyPrefab)`),
 // as its value: the prefab Unity's reference names, by its whole Purr name (UnityEngine.Prefabs.Enemies.Wolf), which
@@ -5650,6 +5655,7 @@ static char *write_prefab(project *p, const asset *a, node **roots, const int co
         physics_said(&e, top); // Unity's own physics components (unity_physics.inc)
         hides_said(&e, top); // ...and a collider on what this machine's code hides (unity_hides.inc)
         hints_asset(&e, true); // ...and the editor's record of each object (unity_hints.inc)
+        wired_said(&e); // ...and what a click calls that changes the match (unity_wired.inc)
         top->child_count = 0; // The roots are the caller's
         free_node(top);
     } else {
@@ -5660,6 +5666,7 @@ static char *write_prefab(project *p, const asset *a, node **roots, const int co
         physics_said(&e, roots[0]);
         hides_said(&e, roots[0]);
         hints_asset(&e, false);
+        wired_said(&e);
     }
     puts_(&e.out, "}\n");
     held_any = false;

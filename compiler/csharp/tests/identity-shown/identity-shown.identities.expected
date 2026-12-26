@@ -102,6 +102,10 @@
   "enums": [
     { "name": "Arena.Stance", "members": ["Idle", "Run", "Jump"], "values": [0, 1, 2] }
   ],
+  "changes": [
+    { "class": "Health", "method": "TakeDamage", "file": "Health.cs", "line": 25 },
+    { "class": "Turret", "method": "Warm", "file": "Turret.cs", "line": 28 }
+  ],
   "clipEvents": [
     { "function": "Echoed", "type": "Echoed", "float": null, "int": null, "string": null },
     { "function": "Hit", "type": "Hit", "float": null, "int": "damage", "string": null },

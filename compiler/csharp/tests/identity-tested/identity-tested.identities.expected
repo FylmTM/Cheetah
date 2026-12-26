@@ -67,6 +67,9 @@
     { "form": "list", "type": "List<int>", "element": 3 }
   ],
   "enums": [],
+  "changes": [
+    { "class": "Looker", "method": "Roll", "file": "Looker.cs", "line": 173 }
+  ],
   "classes": [
     { "name": "Support", "class": "Support", "file": "Support.cs", "line": 13, "methods": [{ "purr": "Support_Setup", "method": "Setup", "kind": "on", "line": 16 }], "commands": [] }
   ] }

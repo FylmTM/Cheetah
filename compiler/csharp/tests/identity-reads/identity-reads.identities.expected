@@ -110,6 +110,9 @@
     { "form": "struct", "type": "Span", "fields": [{ "name": "from", "key": "from", "shape": 2 }, { "name": "along", "key": "along", "shape": 2 }] }
   ],
   "enums": [],
+  "changes": [
+    { "class": "Reader", "method": "Bump", "file": "Reader.cs", "line": 185 }
+  ],
   "classes": [
     { "name": "Game", "class": "Game", "file": "Game.cs", "line": 26, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 29 }, { "purr": "Game_Fill", "method": "Fill", "kind": "simulate", "line": 48 }], "commands": [] }
   ] }

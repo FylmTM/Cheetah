@@ -33,6 +33,11 @@
     { "form": "list", "type": "List<IOrder>", "element": 2 }
   ],
   "enums": [],
+  "changes": [
+    { "class": "Board", "method": "Fill", "file": "Board.cs", "line": 50 },
+    { "class": "Worker", "method": "Heal", "file": "Worker.cs", "line": 15 },
+    { "class": "Worker", "method": "Tire", "file": "Worker.cs", "line": 10 }
+  ],
   "classes": [
     { "name": "Game", "class": "Game", "file": "Rules.cs", "line": 11, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 14 }], "commands": [] }
   ] }

@@ -66,6 +66,10 @@
   "enums": [],
   "scalesSet": true,
   "movesTransforms": true,
+  "changes": [
+    { "class": "Barrel", "method": "Explode", "file": "Barrel.cs", "line": 27 },
+    { "class": "Bullet", "method": "Hit", "file": "Bullet.cs", "line": 22 }
+  ],
   "classes": [
     { "name": "Support", "class": "Support", "file": "Support.cs", "line": 11, "methods": [{ "purr": "Support_Setup", "method": "Setup", "kind": "on", "line": 14 }], "commands": [] }
   ] }

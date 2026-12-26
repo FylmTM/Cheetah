@@ -49,6 +49,9 @@
     { "name": "_003alean", "actions": [], "fields": ["lean"] },
     { "name": "_003aoldZoom_007c_003azoom", "actions": [], "fields": ["oldZoom", "zoom"] }
   ],
+  "changes": [
+    { "class": "Rider", "method": "MoveCanceled", "file": "Rider.cs", "line": 33 }
+  ],
   "classes": [
     { "name": "Game", "class": "Game", "file": "Rules.cs", "line": 8, "methods": [{ "purr": "Game_AddPlayer", "method": "AddPlayer", "kind": "on", "line": 11 }], "commands": [] }
   ],

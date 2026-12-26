@@ -63,6 +63,18 @@
   ],
   "enums": [],
   "movesTransforms": true,
+  "changes": [
+    { "class": "Fighter", "method": "Hurt", "file": "Fighter.cs", "line": 13 },
+    { "class": "Fighter", "method": "Look", "file": "Fighter.cs", "line": 30 },
+    { "class": "Fighter", "method": "Looking", "file": "Fighter.cs", "line": 32 },
+    { "class": "Fighter", "method": "Respawn", "file": "Fighter.cs", "line": 20 },
+    { "class": "Sweeper", "method": "Drain", "file": "Sweeper.cs", "line": 23 },
+    { "class": "Target", "method": "Bleed", "file": "Target.cs", "line": 48 },
+    { "class": "Target", "method": "Flash", "file": "Target.cs", "line": 21 },
+    { "class": "Target", "method": "Hit", "file": "Target.cs", "line": 45 },
+    { "class": "Target", "method": "TakeDamage", "file": "Target.cs", "line": 38 },
+    { "class": "Target", "method": "Watch", "file": "Target.cs", "line": 31 }
+  ],
   "classes": [
     { "name": "Support", "class": "Support", "file": "Support.cs", "line": 12, "methods": [{ "purr": "Support_Setup", "method": "Setup", "kind": "on", "line": 15 }], "commands": [] }
   ] }

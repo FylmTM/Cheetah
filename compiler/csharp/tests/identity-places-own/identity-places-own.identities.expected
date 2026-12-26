@@ -47,6 +47,11 @@
   ],
   "enums": [],
   "movesTransforms": true,
+  "changes": [
+    { "class": "Walker", "method": "Ahead", "file": "Walker.cs", "line": 22 },
+    { "class": "Walker", "method": "Move", "file": "Walker.cs", "line": 18 },
+    { "class": "Walker", "method": "Step", "file": "Walker.cs", "line": 20 }
+  ],
   "classes": [
     { "name": "Game", "class": "Game", "file": "Game.cs", "line": 14, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 17 }], "commands": [] }
   ] }

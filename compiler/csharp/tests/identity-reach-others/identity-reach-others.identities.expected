@@ -112,6 +112,17 @@
   ],
   "enums": [],
   "movesTransforms": true,
+  "changes": [
+    { "class": "Barrel", "method": "Hit", "file": "Barrel.cs", "line": 8 },
+    { "class": "Bell", "method": "Ring", "file": "Bell.cs", "line": 10 },
+    { "class": "Crate", "method": "Shove", "file": "Crate.cs", "line": 9 },
+    { "class": "Echo", "method": "Answer", "file": "Echo.cs", "line": 9 },
+    { "class": "Enemy", "method": "Ground", "file": "Enemy.cs", "line": 28 },
+    { "class": "Enemy", "method": "Hit", "file": "Enemy.cs", "line": 34 },
+    { "class": "Enemy", "method": "Mark", "file": "Enemy.cs", "line": 37 },
+    { "class": "Enemy", "method": "TakeDamage", "file": "Enemy.cs", "line": 15 },
+    { "class": "Safe", "method": "Shove", "file": "Safe.cs", "line": 8 }
+  ],
   "classes": [
     { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 20, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 23 }], "commands": [] }
   ] }

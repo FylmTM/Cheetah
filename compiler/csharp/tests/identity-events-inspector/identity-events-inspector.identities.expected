@@ -63,6 +63,18 @@
     { "pair": "Health.onHit -> Manager.Score int", "which": 6, "struct": "PurrHeard_Health_onHit", "kept": "points6" },
     { "pair": "Health.onHit -> Spare.Note void", "which": 7, "struct": "PurrHeard_Health_onHit" }
   ],
+  "changes": [
+    { "class": "Manager", "method": "Bonus", "file": "Manager.cs", "line": 42, "command": true },
+    { "class": "Manager", "method": "Done", "file": "Manager.cs", "line": 59 },
+    { "class": "Manager", "method": "Flag", "file": "Manager.cs", "line": 37 },
+    { "class": "Manager", "method": "GameOver", "file": "Manager.cs", "line": 23 },
+    { "class": "Manager", "method": "Hit", "file": "Manager.cs", "line": 50 },
+    { "class": "Manager", "method": "Scale", "file": "Manager.cs", "line": 35 },
+    { "class": "Manager", "method": "Score", "file": "Manager.cs", "line": 29 },
+    { "class": "Manager", "method": "Shout", "file": "Manager.cs", "line": 39 },
+    { "class": "Manager", "method": "Watch", "file": "Manager.cs", "line": 44 },
+    { "class": "Spare", "method": "Note", "file": "Spare.cs", "line": 8 }
+  ],
   "classes": [
     { "name": "Game", "class": "Game", "file": "Game.cs", "line": 11, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 14 }], "commands": [] }
   ] }

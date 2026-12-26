@@ -64,6 +64,13 @@
     { "form": "entity", "type": "Entity", "of": "AuraWeapon" }
   ],
   "enums": [],
+  "changes": [
+    { "class": "AuraWeapon", "method": "Fire", "file": "AuraWeapon.cs", "line": 13 },
+    { "class": "Gatherer", "method": "FindWork", "file": "Gatherer.cs", "line": 16 },
+    { "class": "Node", "method": "Release", "file": "Node.cs", "line": 39 },
+    { "class": "Node", "method": "Reserve", "file": "Node.cs", "line": 32 },
+    { "class": "Node", "method": "Take", "file": "Node.cs", "line": 44 }
+  ],
   "classes": [
     { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 15, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 18 }], "commands": [] }
   ] }

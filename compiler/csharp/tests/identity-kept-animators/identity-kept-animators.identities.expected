@@ -45,6 +45,9 @@
   "enums": [],
   "movesHeld": true,
   "setsParents": true,
+  "changes": [
+    { "class": "Hero", "method": "Handed", "file": "Hero.cs", "line": 62 }
+  ],
   "animator": [
     { "class": "Hero", "kind": "parameter", "name": "Speed", "type": "Float", "layer": -1, "on": "elsewhere", "at": "Hero.cs:41" },
     { "class": "Hero", "kind": "parameter", "name": "Search", "type": "Float", "layer": -1, "on": "under", "at": "Hero.cs:42" },

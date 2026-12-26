@@ -151,5 +151,35 @@ func where(change: Dictionary, file: String) -> String:
 	return _at(change, file)
 
 
+## The functions of simulated scripts by name, which a scene's connection may name (PurrWired)
+func wireable(lower: RefCounted) -> Dictionary:
+	var out := {}
+	for cls: String in lower._classes:
+		for f: Dictionary in lower._classes[cls].funcs:
+			out[f.name] = true
+	return out
+
+
+## What is wrong with a signal connected in the editor to the function `name` of the script `file`, as its message goes on
+## after "...is connected in the editor to ", or "". `own`: a signal of that same node's
+func wired(lower: RefCounted, file: String, name: String, sig: String, own: bool) -> String:
+	for cls: String in lower._classes:
+		if lower._classes[cls].file != file:
+			continue
+		var run: Array = lower.nearest_run(cls, name)
+		if run.is_empty():
+			return ""
+		var change := changes(lower, "%s.%s" % [run[0], name])
+		if change.is_empty():
+			return ""
+		var said := "`%s`, which %s (%s), and it calls it on this machine only. " % [name, change.does, _at(change, "")]
+		if own and (sig.begins_with("body_") or sig.begins_with("area_")):
+			return said + "Disconnect it there, and write `Simulated.on(%s, %s)` in `_ready`." % [sig, name]
+		if lower._classes[run[0]].cmd_names.has(name):
+			return said + "Connect a function that sends it: `Simulated.send_command(%s, [...])`." % name
+		return said + "Connect a function that sends a command, and call `%s` in the command." % name
+	return ""
+
+
 func _say(lower: RefCounted, e: Dictionary) -> void:
 	lower.say(e)

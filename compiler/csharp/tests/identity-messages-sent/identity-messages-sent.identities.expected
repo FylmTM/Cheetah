@@ -42,6 +42,19 @@
     { "form": "entity", "type": "Entity", "of": "Health" }
   ],
   "enums": [],
+  "changes": [
+    { "class": "Armor", "method": "Heal", "file": "Shield.cs", "line": 8 },
+    { "class": "Armor", "method": "Mark", "file": "Shield.cs", "line": 13 },
+    { "class": "Armor", "method": "OnHit", "file": "Armor.cs", "line": 7 },
+    { "class": "Health", "method": "Heal", "file": "Health.cs", "line": 10 },
+    { "class": "Health", "method": "Mark", "file": "Health.cs", "line": 15 },
+    { "class": "Health", "method": "OnHit", "file": "Health.cs", "line": 13 },
+    { "class": "Hotbar", "method": "Bump", "file": "Hotbar.cs", "line": 16 },
+    { "class": "Hotbar", "method": "NextHeal", "file": "Hotbar.cs", "line": 14 },
+    { "class": "Shield", "method": "Heal", "file": "Shield.cs", "line": 8 },
+    { "class": "Shield", "method": "Mark", "file": "Shield.cs", "line": 13 },
+    { "class": "Shield", "method": "OnHit", "file": "Shield.cs", "line": 10 }
+  ],
   "classes": [
     { "name": "Game", "class": "Game", "file": "Game.cs", "line": 9, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 13 }], "commands": [] }
   ] }

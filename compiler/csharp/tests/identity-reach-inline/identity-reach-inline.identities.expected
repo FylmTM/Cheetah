@@ -113,6 +113,25 @@
         { "name": "hue", "key": "hue", "shape": 0 }
       ] }
   ],
+  "changes": [
+    { "class": "Bank", "method": "Take", "file": "Bank.cs", "line": 8 },
+    { "class": "Deck", "method": "Draw", "file": "Deck.cs", "line": 12 },
+    { "class": "Deck", "method": "Peel", "file": "Deck.cs", "line": 27 },
+    { "class": "Deck", "method": "Pick", "file": "Deck.cs", "line": 43 },
+    { "class": "Deck", "method": "Reserve", "file": "Deck.cs", "line": 18 },
+    { "class": "Deck", "method": "Show", "file": "Deck.cs", "line": 36 },
+    { "class": "Drawer", "method": "Step", "file": "Drawer.cs", "line": 41 },
+    { "class": "Hand", "method": "Pay", "file": "Hand.cs", "line": 64 },
+    { "class": "Pile", "method": "Cards", "file": "Pile.cs", "line": 46 },
+    { "class": "Pile", "method": "Draw", "file": "Pile.cs", "line": 11 },
+    { "class": "Pile", "method": "Peel", "file": "Pile.cs", "line": 18 },
+    { "class": "Pile", "method": "Put", "file": "Pile.cs", "line": 40 },
+    { "class": "Pile", "method": "Reserve", "file": "Pile.cs", "line": 26 },
+    { "class": "Pile", "method": "Step", "file": "Pile.cs", "line": 34 },
+    { "class": "Pile", "method": "Top", "file": "Pile.cs", "line": 53 },
+    { "class": "Shop", "method": "Buy", "file": "Shop.cs", "line": 8 },
+    { "class": "Shop", "method": "TryBuy", "file": "Shop.cs", "line": 14 }
+  ],
   "classes": [
     { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 14, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 17 }], "commands": [] }
   ] }

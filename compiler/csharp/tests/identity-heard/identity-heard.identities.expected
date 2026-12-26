@@ -74,6 +74,9 @@
   "enums": [],
   "movesTransforms": true,
   "setsParents": true,
+  "changes": [
+    { "class": "Lobby", "method": "Clear", "file": "Lobby.cs", "line": 59 }
+  ],
   "clipEvents": [
     { "function": "Seated", "type": "Seated", "refused": "`Seated.by` is a `Lobby`, but a clip event carries only a float, an int and a string. Use one of those, or send `Seated` from code." },
     { "function": "Freed", "type": "Freed", "refused": "`Freed.player` is a `PlayerID`, but a clip event carries only a float, an int and a string. Use one of those, or send `Freed` from code." }

@@ -53,6 +53,16 @@
   ],
   "enums": [],
   "active": true,
+  "changes": [
+    { "class": "Combatant", "method": "OnOwnDeath", "file": "Combatant.cs", "line": 36 },
+    { "class": "Combatant", "method": "TakeDamage", "file": "Combatant.cs", "line": 18 },
+    { "class": "Echo", "method": "Heard", "file": "Echo.cs", "line": 17 },
+    { "class": "TurnManager", "method": "Counted", "file": "TurnManager.cs", "line": 60 },
+    { "class": "TurnManager", "method": "OnEnemyDied", "file": "TurnManager.cs", "line": 48 },
+    { "class": "TurnManager", "method": "OnHurt", "file": "TurnManager.cs", "line": 55 },
+    { "class": "TurnManager", "method": "Tally", "file": "TurnManager.cs", "line": 41 },
+    { "class": "Watcher", "method": "Seen", "file": "Watcher.cs", "line": 18 }
+  ],
   "classes": [
     { "name": "Game", "class": "Game", "file": "Game.cs", "line": 20, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 23 }], "commands": [] }
   ] }

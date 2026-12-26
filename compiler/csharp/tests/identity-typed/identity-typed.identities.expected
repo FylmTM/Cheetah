@@ -49,6 +49,9 @@
     { "form": "entity", "type": "Entity" }
   ],
   "enums": [],
+  "changes": [
+    { "class": "Enemy", "method": "End", "file": "Enemy.cs", "line": 23 }
+  ],
   "clipEvents": [
     { "function": "Struck", "type": "Struck", "refused": "`Struck.by` is an `Enemy`, but a clip event carries only a float, an int and a string. Use one of those, or send `Struck` from code." }
   ],

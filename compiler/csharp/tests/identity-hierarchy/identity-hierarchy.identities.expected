@@ -33,6 +33,10 @@
   "movesTransforms": true,
   "movesFound": true,
   "setsParents": true,
+  "changes": [
+    { "class": "Climber", "method": "Adopt", "file": "Climber.cs", "line": 75 },
+    { "class": "Climber", "method": "Rooted", "file": "Climber.cs", "line": 73 }
+  ],
   "classes": [
     { "name": "Game", "class": "Game", "file": "Game.cs", "line": 13, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 16 }], "commands": [] }
   ] }

@@ -53,6 +53,16 @@
     { "form": "bool", "type": "bool" }
   ],
   "enums": [],
+  "changes": [
+    { "class": "Nest", "method": "Holder", "file": "Nest.cs", "line": 35 },
+    { "class": "Nest", "method": "Inner", "file": "Nest.cs", "line": 41 },
+    { "class": "Nest", "method": "Outer", "file": "Nest.cs", "line": 29 },
+    { "class": "Target", "method": "Chime", "file": "Target.cs", "line": 37 },
+    { "class": "Target", "method": "Flash", "file": "Target.cs", "line": 39 },
+    { "class": "Target", "method": "Ping", "file": "Target.cs", "line": 56 },
+    { "class": "Target", "method": "Poke", "file": "Target.cs", "line": 49 },
+    { "class": "Target", "method": "Ring", "file": "Target.cs", "line": 35 }
+  ],
   "classes": [
     { "name": "Support", "class": "Support", "file": "Support.cs", "line": 12, "methods": [{ "purr": "Support_Setup", "method": "Setup", "kind": "on", "line": 15 }], "commands": [] }
   ] }

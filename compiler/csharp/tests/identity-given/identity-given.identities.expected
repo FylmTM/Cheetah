@@ -101,6 +101,33 @@
   ],
   "enums": [],
   "movesTransforms": true,
+  "changes": [
+    { "class": "Armored", "method": "Burn", "file": "Armored.cs", "line": 10 },
+    { "class": "Armored", "method": "Hurt", "file": "Body.cs", "line": 50 },
+    { "class": "Armored", "method": "Keep", "file": "Body.cs", "line": 38 },
+    { "class": "Armored", "method": "Next", "file": "Body.cs", "line": 44 },
+    { "class": "Armored", "method": "Shove", "file": "Body.cs", "line": 26 },
+    { "class": "Armored", "method": "Take", "file": "Armored.cs", "line": 8 },
+    { "class": "Body", "method": "Burn", "file": "Body.cs", "line": 19 },
+    { "class": "Body", "method": "Hurt", "file": "Body.cs", "line": 50 },
+    { "class": "Body", "method": "Keep", "file": "Body.cs", "line": 38 },
+    { "class": "Body", "method": "Next", "file": "Body.cs", "line": 44 },
+    { "class": "Body", "method": "Shove", "file": "Body.cs", "line": 26 },
+    { "class": "Body", "method": "Take", "file": "Body.cs", "line": 17 },
+    { "class": "Caster", "method": "Chant", "file": "Caster.cs", "line": 33 },
+    { "class": "Caster", "method": "Chime", "file": "Caster.cs", "line": 28 },
+    { "class": "Caster", "method": "Fizzle", "file": "Caster.cs", "line": 40 },
+    { "class": "Caster", "method": "Spend", "file": "Caster.cs", "line": 26 },
+    { "class": "Siren", "method": "Ring", "file": "Siren.cs", "line": 13 },
+    { "class": "Watcher", "method": "Count", "file": "Watcher.cs", "line": 60 },
+    { "class": "Watcher", "method": "Fade", "file": "Watcher.cs", "line": 52 },
+    { "class": "Watcher", "method": "Fading", "file": "Watcher.cs", "line": 54 },
+    { "class": "Watcher", "method": "Waiting", "file": "Watcher.cs", "line": 44 },
+    { "class": "Wizard", "method": "Chant", "file": "Wizard.cs", "line": 16 },
+    { "class": "Wizard", "method": "Chime", "file": "Wizard.cs", "line": 10 },
+    { "class": "Wizard", "method": "Fizzle", "file": "Wizard.cs", "line": 23 },
+    { "class": "Wizard", "method": "Spend", "file": "Caster.cs", "line": 26 }
+  ],
   "classes": [
     { "name": "Game", "class": "Game", "file": "Game.cs", "line": 20, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 23 }, { "purr": "Game_Each", "method": "Each", "kind": "simulate", "line": 40 }], "commands": [] }
   ] }

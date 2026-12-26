@@ -20,6 +20,9 @@
   "enums": [],
   "scalesSet": true,
   "movesTransforms": true,
+  "changes": [
+    { "class": "Mine", "method": "Blow", "file": "Mine.cs", "line": 25 }
+  ],
   "classes": [
     { "name": "Support", "class": "Support", "file": "Support.cs", "line": 10, "methods": [{ "purr": "Support_Setup", "method": "Setup", "kind": "on", "line": 13 }], "commands": [] }
   ] }

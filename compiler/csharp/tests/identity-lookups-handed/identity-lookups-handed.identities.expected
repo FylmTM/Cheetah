@@ -23,6 +23,11 @@
     { "form": "number", "type": "int" }
   ],
   "enums": [],
+  "changes": [
+    { "class": "Wearer", "method": "Add", "file": "Wearer.cs", "line": 45 },
+    { "class": "Wearer", "method": "Repair", "file": "Wearer.cs", "line": 43 },
+    { "class": "Wearer", "method": "Soak", "file": "Wearer.cs", "line": 35 }
+  ],
   "classes": [
     { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 10, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 13 }], "commands": [] }
   ] }

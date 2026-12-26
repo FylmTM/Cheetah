@@ -70,6 +70,12 @@
     { "form": "entity", "type": "Entity", "of": "Smoke" }
   ],
   "enums": [],
+  "changes": [
+    { "class": "Beeper", "method": "Bang", "file": "Beeper.cs", "line": 24 },
+    { "class": "Beeper", "method": "Beep", "file": "Beeper.cs", "line": 28 },
+    { "class": "Beeper", "method": "Soon", "file": "Beeper.cs", "line": 26 },
+    { "class": "Fuse", "method": "Length", "file": "Fuse.cs", "line": 56 }
+  ],
   "clipEvents": [
     { "function": "Beeped", "type": "Beeped", "float": null, "int": null, "string": null },
     { "function": "Lit", "type": "Lit", "float": null, "int": null, "string": null }

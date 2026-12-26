@@ -689,17 +689,23 @@ so a delayed click from a previous round can't match a new one.
 :::unity
 - Plain C# that writes a match field, or that calls a helper which does (PCS0506, at the call): make the write a
   `[Command]` and call it there, or make the field `[Local]` if only this machine needs it.
+- A Button's OnClick (or another event of Unity's own) wired in the Inspector to a method that changes the match. The
+  build names the button, its scene and the method: wire a `[Command]`.
 :::
 
 :::godot
 - `Simulated.command(fn)` with neither `.with_sender()` nor `.with_ownership()`, or written anywhere but at the top of
   `_ready()` (PGD0097).
 - `@rpc` on a simulated script (PGD0096): register the function with `Simulated.command` instead.
+- A signal connected in the editor (the Node dock) to a function that changes the match (PGD0099, at the scene). Connect a
+  function that calls `Simulated.send_command`, or, for a touch, write `Simulated.on(body_entered, _entered)`.
 :::
 
 :::godot-csharp
 - Godot's `[Rpc]` on a simulated class (PGC0005): write a `[Command]`.
 - `SetMultiplayerAuthority(...)` in simulated code (PGC0004): use `GiveOwnership(player)` and `RemoveOwnership()`.
+- A signal connected in the editor (the Node dock) to a method that changes the match, or straight to a `[Command]`
+  (PCS0506, at the scene): only a call in C# sends one. Connect a plain method that calls the `[Command]`.
 :::
 
 :::web

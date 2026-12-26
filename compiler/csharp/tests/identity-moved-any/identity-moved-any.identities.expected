@@ -29,6 +29,9 @@
   "movesFound": true,
   "scalesFound": true,
   "setsParents": true,
+  "changes": [
+    { "class": "Shrinker", "method": "Half", "file": "Shrinker.cs", "line": 16 }
+  ],
   "classes": [
     { "name": "Game", "class": "Game", "file": "Game.cs", "line": 7, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 10 }], "commands": [] }
   ] }

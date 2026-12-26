@@ -36,6 +36,12 @@
     { "form": "entity", "type": "Entity", "of": "Knight" }
   ],
   "enums": [],
+  "changes": [
+    { "class": "Knight", "method": "Counted", "file": "Knight.cs", "line": 57 },
+    { "class": "Knight", "method": "Worse", "file": "Knight.cs", "line": 51 },
+    { "class": "Paladin", "method": "Counted", "file": "Knight.cs", "line": 57 },
+    { "class": "Paladin", "method": "Worse", "file": "Knight.cs", "line": 51 }
+  ],
   "clipEvents": [
     { "function": "Damage", "type": "Damage", "float": null, "int": "amount", "string": null }
   ],

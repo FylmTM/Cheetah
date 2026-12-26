@@ -41,6 +41,11 @@
   "scalesSet": true,
   "movesTransforms": true,
   "movesHeld": true,
+  "changes": [
+    { "class": "Keeper", "method": "Fire", "file": "Keeper.cs", "line": 64 },
+    { "class": "Keeper", "method": "Last", "file": "Keeper.cs", "line": 49 },
+    { "class": "Keeper", "method": "Move", "file": "Keeper.cs", "line": 57 }
+  ],
   "classes": [
     { "name": "Game", "class": "Game", "file": "Game.cs", "line": 22, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 25 }], "commands": [] }
   ] }

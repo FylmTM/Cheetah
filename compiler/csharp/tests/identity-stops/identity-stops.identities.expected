@@ -68,6 +68,19 @@
   ],
   "enums": [],
   "movesTransforms": true,
+  "changes": [
+    { "class": "Alarm", "method": "Blink", "file": "Alarm.cs", "line": 36 },
+    { "class": "Alarm", "method": "Chime", "file": "Alarm.cs", "line": 23 },
+    { "class": "Alarm", "method": "Flash", "file": "Alarm.cs", "line": 26 },
+    { "class": "Alarm", "method": "Ring", "file": "Alarm.cs", "line": 17 },
+    { "class": "Beacon", "method": "Pulse", "file": "Beacon.cs", "line": 12 },
+    { "class": "Bell", "method": "Ding", "file": "Bell.cs", "line": 11 },
+    { "class": "Dawn", "method": "Brighten", "file": "Dawn.cs", "line": 37 },
+    { "class": "Dawn", "method": "Chime", "file": "Dawn.cs", "line": 64 },
+    { "class": "Dawn", "method": "Dim", "file": "Dawn.cs", "line": 46 },
+    { "class": "Dawn", "method": "Step", "file": "Dawn.cs", "line": 55 },
+    { "class": "Siren", "method": "Wail", "file": "Siren.cs", "line": 11 }
+  ],
   "classes": [
     { "name": "Support", "class": "Support", "file": "Support.cs", "line": 13, "methods": [{ "purr": "Support_Setup", "method": "Setup", "kind": "on", "line": 16 }], "commands": [] }
   ] }

@@ -764,6 +764,65 @@ namespace PurrNet.Cheetah.CSharp
                 + (handed ? " in a lambda." : ".");
         }
 
+        // The methods of each simulated class that change the match and that no code of the simulation's has to call, for
+        // `<assembly>.identities.json`: `"changes": [{ "class": "Player", "method": "Refill", "file": ..., "line": ...,
+        // "command": true }]`. No code shows who calls one that a scene names, a Button's OnClick in Unity's Inspector or a
+        // signal connected in Godot's editor: the build looks there, and says it as PCS0506 is said of code (unity_wired.inc,
+        // purr_wired.gd). `command` where it may be the command itself. An auto-property's setter is one too in Unity, by the
+        // name Unity saves it under (`set_Ready`). In Godot a [Command] is too (`"sent": true`): a call written in C# sends it,
+        // and Godot's own, of a signal, doesn't
+        string ChangesFacts(Func<string, string> path)
+        {
+            if (porting)
+                return "";
+            var plain = new Dictionary<IMethodSymbol, PlainBody>(SymbolEqualityComparer.Default);
+            foreach (var body in plainBodies.Where(b => b.Helper && b.Changes != null))
+                plain[body.Method] = body;
+            // Whether it changes the match, and whether nothing simulated calls it
+            bool changes(IMethodSymbol method, out bool free)
+            {
+                free = plain.ContainsKey(method) || inspectorPending.Contains(method);
+                return free || facts.TryGetValue(method, out var f) && !f.Entry && lowered.Contains(method) && NeedsSimulation(f) || madeCalls.Contains(method) && !lowered.Contains(method);
+            }
+            var types = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
+            foreach (var record in identityRecords)
+                for (var type = record.Type; type != null && IsIdentity(type) && type.DeclaringSyntaxReferences.Length > 0; type = type.BaseType)
+                    types.Add(type);
+            var said = new List<string>();
+            foreach (var type in types.OrderBy(MetadataName, StringComparer.Ordinal))
+            {
+                // By name, the nearest class's of each: a scene has the name alone, so every method of it must be one
+                var methods = new List<IMethodSymbol>();
+                for (var at = type; at != null && at.DeclaringSyntaxReferences.Length > 0; at = at.BaseType)
+                    foreach (var member in at.GetMembers().OfType<IMethodSymbol>())
+                        if (!member.IsStatic && !member.IsAbstract && member.MethodKind == MethodKind.Ordinary && !methods.Any(m => Same(Slot(m), Slot(member.OriginalDefinition))))
+                            methods.Add(member.OriginalDefinition);
+                foreach (var named in methods.GroupBy(m => m.Name).OrderBy(g => g.Key, StringComparer.Ordinal))
+                {
+                    if (IsGodotHost && named.Any(m => Has(m, "Command")))
+                    {
+                        add(named.Key, named.First(m => Has(m, "Command")), "sent");
+                        continue;
+                    }
+                    bool command = true;
+                    if (!named.All(m => { bool does = changes(m, out bool free); command &= free && MayBeViewCall(m) && !Overridable(m); return does; }))
+                        continue;
+                    add(named.Key, named.First(), command ? "command" : "");
+                }
+                if (!IsGodotHost)
+                    for (var at = type; at != null && at.DeclaringSyntaxReferences.Length > 0; at = at.BaseType)
+                        foreach (var property in at.GetMembers().OfType<IPropertySymbol>().Where(p => !p.IsStatic && p.SetMethod != null && IsAutoProperty(p) && FieldKind(p) == "state").OrderBy(p => p.Name, StringComparer.Ordinal))
+                            add(property.SetMethod.Name, property, "");
+                void add(string name, ISymbol symbol, string can)
+                {
+                    var span = symbol.Locations[0].GetLineSpan();
+                    said.Add("    { \"class\": " + Json(MetadataName(type)) + ", \"method\": " + Json(name) + ", \"file\": " + Json(path(span.Path)) + ", \"line\": "
+                        + (span.StartLinePosition.Line + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) + (can.Length > 0 ? ", \"" + can + "\": true" : "") + " }");
+                }
+            }
+            return said.Count == 0 ? "" : ",\n  \"changes\": [\n" + string.Join(",\n", said) + "\n  ]";
+        }
+
         // `(a, b) => Refill(a, b)`
         static string LambdaOf(IMethodSymbol method)
         {

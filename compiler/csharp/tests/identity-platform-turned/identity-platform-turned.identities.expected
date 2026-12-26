@@ -16,6 +16,9 @@
   ],
   "enums": [],
   "namesColliderParts": true,
+  "changes": [
+    { "class": "Ledge", "method": "Hold", "file": "Ledge.cs", "line": 43 }
+  ],
   "clipEvents": [
     { "function": "Lifted", "type": "Lifted", "float": null, "int": null, "string": null }
   ],

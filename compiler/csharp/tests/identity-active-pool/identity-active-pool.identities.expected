@@ -41,4 +41,7 @@
   "active": true,
   "enabling": true,
   "disabling": true,
-  "unstarted": true }
+  "unstarted": true,
+  "changes": [
+    { "class": "Gun", "method": "Return", "file": "Gun.cs", "line": 74 }
+  ] }
