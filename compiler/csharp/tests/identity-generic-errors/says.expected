@@ -1,3 +1,3 @@
 # A method with type parameters: a `where` the simulation has no word for, and one only this machine runs
 PCS0035 `T` can't be constrained to PurrNet.Cheetah.SimulatedIdentity. Only `where T : IComparable<T>` is supported in simulated code.
-PCS0506 `Count` changes simulation state, and `Never` runs only on this machine. Call it from a [Command] method, and call that here.
+PCS0506 `Never` changes simulation state (`handed++`, Pool.cs line 20), and `OnMouseDown` runs only on this machine. Call it from a [Command] method, and call that here.

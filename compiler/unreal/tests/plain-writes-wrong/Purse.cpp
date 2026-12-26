@@ -15,7 +15,7 @@ void APurse::Take(int32 Coin)
 	Coins.Add(Coin);
 }
 
-// Each line of these that says so does nothing
+// No line of these is wrong: whatever calls them may be the match
 void APurse::Spend(int32 Coin)
 {
 	Gold -= Coin;
@@ -44,7 +44,7 @@ void APurse::EndPlay(const EEndPlayReason::Type Reason)
 
 void APurse::Landed(const FHitResult& Hit) { Gold--; }
 
-// None of these does
+// These are this machine's
 void APurse::Glow(float By)
 {
 	Shine += By;

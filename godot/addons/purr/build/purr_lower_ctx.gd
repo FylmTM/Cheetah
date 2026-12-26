@@ -53,6 +53,7 @@ var fname := ""          # the function being lowered: what a bare `super(...)` 
 var fclass := ""         # the class that writes it (an ancestor's, for a function copied as a child's)
 var scope_class := ""    # the emitting class or SimulatedSystem (for player-slot keys)
 var ret_type := ""       # current helper's ctx return type (for player return promotion)
+var side := {}          # {file, sites: the helpers it calls, viewed: those in a Simulated.view}, PurrLowerSides'
 var planning := false    # a quiet run that only finds the helpers a function calls (`called`)
 var called := {}         # the helpers called, by name
 var comp := ""
@@ -141,8 +142,25 @@ func _const(cls: String, name: String) -> Array:
 	return []
 
 
-func err(e: Dictionary, code_: String, message: String) -> void:
-	lower._error(e.get("line", 0), e.get("col", 1), code_, message)
+# `local`: what of this machine's the line uses, where that is what's wrong
+func err(e: Dictionary, code_: String, message: String, local := "") -> void:
+	lower._error(e.get("line", 0), e.get("col", 1), code_, message, local)
+
+
+# `name` where one of Godot's own nodes has it, `text`, and no simulated class does: what of this machine's a line uses
+func _godots(name: String) -> String:
+	if lower._classes.values().any(func(c: Dictionary) -> bool: return c.fields.has(name)):
+		return ""
+	for of in ClassDB.get_inheriters_from_class("Node") + PackedStringArray(["Node"]):
+		if ClassDB.class_has_method(of, name, true) or ClassDB.class_get_property_list(of, true).any(func(p: Dictionary) -> bool: return p.name == name):
+			return name
+	return ""
+
+
+# A helper called here, for what is wrong where it is (PurrLowerSides)
+func _site(e: Dictionary, key: String) -> void:
+	if not planning:
+		side.sites.append({"key": key, "line": e.line, "col": e.col})
 
 
 # Report this at the GDScript expression, before the compiler sees a mangled enum name.
@@ -2377,6 +2395,11 @@ func expr(e: Dictionary, target := false) -> Array:
 				return ["", ""]
 			err(e, "PGD0062", "Simulated code takes no awaited value. Await on a line of its own: a timer, `get_tree().physics_frame` or an async helper on this script.")
 			return ["", ""]
+	if e.k == "scene_node":
+		err(e, "PGD0035", ("`$` isn't supported here. Name a wheel with a field of the script and its type: `@onready var front_left: VehicleWheel3D = $FrontLeft`. For another simulated node" if e.car
+			else "`$` isn't supported here. For a collision shape, write `$CollisionShape3D.disabled` or give it a field with its type: `@onready var door: CollisionShape3D = $Door`. For another simulated node")
+			+ ", assign an `@export` field in the Inspector or use `Simulated.find_all(Class)`. Access scene-only nodes in `_process`.", e.text)
+		return ["", ""]
 	err(e, "PGD0013", "Unsupported simulated expression. Move local work to `Simulated.view(func(): ...)` or `_process`.")
 	return ["", ""]
 
@@ -2800,10 +2823,10 @@ func _name(e: Dictionary, target: bool) -> Array:
 		needs.statics[st_owner] = 2 if target else maxi(needs.statics.get(st_owner, 0), 1)
 		return ["%sStatics.%s" % [PurrLower._comp_name(st_owner), id], lower.field_ctx_type(lower._classes[st_owner].statics[id], st_owner)]
 	if not info.is_empty() and info.local_fields.has(id):
-		err(e, "PGD0074", "`%s` is local. Read it in a view or remove the leading underscore to simulate it." % id)
+		err(e, "PGD0074", "`%s` is local. Read it in a view or remove the leading underscore to simulate it." % id, id)
 		return ["", ""]
 	if not info.is_empty() and info.local_statics.has(id):
-		err(e, "PGD0074", "`%s` is local. Read it in a view or remove the leading underscore to simulate it." % id)
+		err(e, "PGD0074", "`%s` is local. Read it in a view or remove the leading underscore to simulate it." % id, id)
 		return ["", ""]
 	if not info.is_empty() and lower.declaring(info.name, "signals", id) != "":
 		return [me(), "Signal:" + id]
@@ -2815,7 +2838,7 @@ func _name(e: Dictionary, target: bool) -> Array:
 		lower._helpers_used["OwnerOf"] = true
 		return ["Godot.OwnerOf(world, %s)" % me(), "PlayerID"]
 	if id == "is_owner" and not info.is_empty():
-		err(e, "PGD0100", "Read `is_owner` in a view. Compare `owner_id` in simulated code.")
+		err(e, "PGD0100", "Read `is_owner` in a view. Compare `owner_id` in simulated code.", id)
 		return ["", ""]
 	if id == "mine" and not info.is_empty():
 		err(e, "PGD0100", "`mine` was renamed to `is_owner`. Read it in a view or `_process`.")
@@ -2848,7 +2871,7 @@ func _name(e: Dictionary, target: bool) -> Array:
 	if id == "mass" and info.get("base", "") == "SimulatedRigidBody2D":
 		err(e, "PGD0018", "SimulatedRigidBody2D uses the Inspector mass, but simulated code can't read it. For force calculations, declare `@export var pod_mass := 1.0` and keep it equal to Mass.")
 		return ["", ""]
-	err(e, "PGD0018", "Unknown simulation value `%s`. Declare a field or read local values in a view." % id)
+	err(e, "PGD0018", "Unknown simulation value `%s`. Declare a field or read local values in a view." % id, id)
 	return ["", ""]
 
 
@@ -3218,7 +3241,8 @@ func _input_call(e: Dictionary, own: String, text: String, name: String) -> Arra
 		return ["", ""]
 	if not _takes(e, f):
 		return ["", ""]
-	given.called[name] = true
+	if not given.called.has(name):
+		given.called[name] = {"file": lower._file, "line": e.line, "col": e.col}
 	var texts := PackedStringArray([text])
 	for i in e.args.size():
 		var r := expr(e.args[i])
@@ -3354,7 +3378,7 @@ func _attr(e: Dictionary, target: bool) -> Array:
 				err(e, "PGD0100", "Unknown member `Match.%s`. Check the spelling or use `Match.time`, `delta_time` or `tick`." % name)
 				return ["", ""]
 	if obj.k == "name" and obj.id == "Session" and not locals.has("Session"):
-		err(e, "PGD0100", "Read `Session.%s` in a view or `_process`. Connections are local." % name)
+		err(e, "PGD0100", "Read `Session.%s` in a view or `_process`. Connections are local." % name, "Session." + name)
 		return ["", ""]
 	if obj.k == "name" and obj.id == "Audience" and not locals.has("Audience"):
 		if name == "all":
@@ -3450,7 +3474,7 @@ func _attr(e: Dictionary, target: bool) -> Array:
 				needs.statics[st_cls] = 2 if target else maxi(needs.statics.get(st_cls, 0), 1)
 				return ["%sStatics.%s" % [PurrLower._comp_name(st_cls), name], lower.field_ctx_type(lower._classes[st_cls].statics[name], st_cls)]
 			if lower._classes[obj.id].local_statics.has(name):
-				err(e, "PGD0074", "`%s.%s` is local. Use it in a view or remove the leading underscore." % [obj.id, name])
+				err(e, "PGD0074", "`%s.%s` is local. Use it in a view or remove the leading underscore." % [obj.id, name], name)
 				return ["", ""]
 	if obj.k == "name" and locals.get(obj.id, "") == "Ray":
 		if target:
@@ -3475,7 +3499,7 @@ func _attr(e: Dictionary, target: bool) -> Array:
 			lower._helpers_used["OwnerOf"] = true
 			return ["Godot.OwnerOf(world, %s.entity)" % obj.id, "PlayerID"]
 		if name == "is_owner" or name == "mine":
-			err(e, "PGD0100", "Read `%s` in a view. Compare `owner_id` in simulated code." % name)
+			err(e, "PGD0100", "Read `%s` in a view. Compare `owner_id` in simulated code." % name, name)
 			return ["", ""]
 		var row_place := _other_place(e, obj.id + ".entity", name, target, _flat_node("Entity:" + cls))
 		if not row_place.is_empty():
@@ -3568,7 +3592,7 @@ func _attr(e: Dictionary, target: bool) -> Array:
 			lower._helpers_used["OwnerOf"] = true
 			return ["Godot.OwnerOf(world, %s)" % o[0], "PlayerID"]
 		if name == "is_owner" or name == "mine":
-			err(e, "PGD0100", "Read `%s` in a view. Compare `owner_id` in simulated code." % name)
+			err(e, "PGD0100", "Read `%s` in a view. Compare `owner_id` in simulated code." % name, name)
 			return ["", ""]
 		var of_car := PurrLowerVehicle.read(self, e, o, name, target)
 		if not of_car.is_empty():
@@ -3600,7 +3624,7 @@ func _attr(e: Dictionary, target: bool) -> Array:
 			needs.world = maxi(needs.world, 1)
 			return ["world.Get<%s>(%s).%s" % [owner, o[0], name], lower.field_ctx_type(lower._classes[owner].fields[name], owner)]
 		if other == "":
-			err(e, "PGD0060", "Can't read `%s` without the node's class. Write `(node as Target).%s` or type the variable (`var t: Target`)." % [name, name])
+			err(e, "PGD0060", "Can't read `%s` without the node's class. Write `(node as Target).%s` or type the variable (`var t: Target`)." % [name, name], _godots(name))
 		else:
 			err(e, "PGD0060", "%s has no simulated field `%s`. Fields starting with `_` are local." % [other, name])
 		return ["", ""]
@@ -3854,7 +3878,7 @@ func _called(e: Dictionary) -> Array:
 			needs.queries[cls] = needs.queries.get(cls, false)
 			return ["every" + cls, "Query:" + cls]
 	if callee.k == "attr" and callee.obj.k == "name" and callee.obj.id == "Session" and not locals.has("Session"):
-		err(e, "PGD0100", "Call `Session.%s` in a view or `_process`. Connections are local." % callee.name)
+		err(e, "PGD0100", "Call `Session.%s` in a view or `_process`. Connections are local." % callee.name, "Session." + callee.name)
 		return ["", ""]
 	if callee.k == "attr" and not lower.shared_helpers.is_empty():
 		var key := _dotted(callee)
@@ -3971,6 +3995,7 @@ func _called(e: Dictionary) -> Array:
 			if _worker_called(e, sf, fclass):
 				return ["", ""]
 			sys_info.called_helpers[name] = true
+			_site(e, "%s.%s" % [fclass, name])
 			if not _takes(e, sf):
 				return ["", ""]
 			var sargs := _given(e, sf, fclass)
@@ -4125,8 +4150,12 @@ func _called(e: Dictionary) -> Array:
 			var local := lower._find_func_any(fclass, name)
 			if not local.is_empty():
 				lower._called_local[local.get("cls", fclass) + "." + name] = true
+			if not local.is_empty():
+				err(e, "PGD0021", "`%s` starts with `_`, so it is this machine's, and simulated code can't call it. If it only shows things, write `Simulated.view(func(): %s(%s))`. If the match needs it, remove the leading `_` from its name and its calls." % [
+					name, name, "" if e.args.is_empty() else "..."], name)
+				return ["", ""]
 			extra_hint = " A callback registered with `Simulated.on` can start with `_`. Remove the leading `_` from an ordinary simulated helper's name and its calls."
-		err(e, "PGD0021", "Cannot call `%s` in simulation. Move local work to a view or `_process`.%s" % [name, extra_hint])
+		err(e, "PGD0021", "Cannot call `%s` in simulation. Move local work to a view or `_process`.%s" % [name, extra_hint], name)
 		return ["", ""]
 	var mutating_recv: bool = name in PurrLower.MUTATING_METHODS
 	var o := expr(callee.obj, mutating_recv)
@@ -4223,7 +4252,7 @@ func _called(e: Dictionary) -> Array:
 		elif lower._classes.values().any(func(c): return c.funcs.any(func(f): return f.name == name)):
 			err(e, "PGD0071", "Can't call `%s()` without the node's class. Write `(node as Target).%s()` or type the variable (`var t: Target`)." % [name, name])
 			return ["", ""]
-		err(e, "PGD0071", "`%s()` can't be called on another node in simulated code. Type the node with its simulated class and call a function its script has, or change its fields." % name)
+		err(e, "PGD0071", "`%s()` can't be called on another node in simulated code. Type the node with its simulated class and call a function its script has, or change its fields." % name, _godots(name))
 		return ["", ""]
 	if PurrLowerRects.TYPES.has(o[1]):
 		return PurrLowerRects.called(self, e, o, name, args)
@@ -5069,6 +5098,8 @@ func _other_call(e: Dictionary, o: String, other: String, name: String, texts: P
 		return ["", ""]
 	if _worker_called(e, found, cls) or not _takes(e, found):
 		return ["", ""]
+	for v in variants:
+		_site(e, "%s.%s" % [v[0], v[1].name])
 	var adj_texts := texts.duplicate()
 	for ai in call_args.size():
 		if ai < found.params.size():
@@ -5279,6 +5310,8 @@ func _helper_call(e: Dictionary, f: Dictionary, cls: String, fn_name := "") -> A
 	if not _takes(e, f):
 		return ["", ""]
 	var key: String = "%s.%s" % [cls, f.name]
+	if fn_name == "":
+		_site(e, key)
 	if not calls.has(key):
 		calls[key] = {"line": e.line, "col": e.col}
 	var callee := fn_name if fn_name != "" else "%s_%s" % [cls, f.name]
@@ -5633,6 +5666,9 @@ func _view_call(e: Dictionary, verified: bool) -> Array:
 		var is_call: bool = i + 1 < n and toks[i + 1].text == "("
 		if is_call:
 			var upper: bool = id.length() > 0 and id[0] >= "A" and id[0] <= "Z"
+			var run := lower.nearest_run(info.get("name", ""), id)
+			if not run.is_empty() and not planning:
+				side.viewed.append({"key": "%s.%s" % [run[0], id], "line": t.line, "col": t.col})
 			if not upper and not id in _VIEW_GLOBALS:
 				replacements.append({"start": t.pos - body_start, "end": t.end - body_start, "text": "_self." + id})
 			i += 1
@@ -6266,7 +6302,7 @@ func _sys_param_attr(e: Dictionary, pid: String, name: String, target: bool) -> 
 		lower._helpers_used["OwnerOf"] = true
 		return ["Godot.OwnerOf(world, %s)" % me(), "PlayerID"]
 	if name == "is_owner" or name == "mine":
-		err(e, "PGD0100", "Read `%s` in a view. Compare `owner_id` in simulated code." % name)
+		err(e, "PGD0100", "Read `%s` in a view. Compare `owner_id` in simulated code." % name, name)
 		return ["", ""]
 	if sp.kind == "comp":
 		var cls: String = sp.cls
@@ -6283,7 +6319,7 @@ func _sys_param_attr(e: Dictionary, pid: String, name: String, target: bool) -> 
 			needs.parents[owner] = 2 if target else maxi(needs.parents.get(owner, 0), 1)
 			return ["%s.%s" % [PurrLower._comp_name(owner), name], lower.field_ctx_type(lower._classes[owner].fields[name], owner)]
 		if ci.local_fields.has(name):
-			err(e, "PGD0074", "`%s` is local. Use it in a view or remove the leading underscore." % name)
+			err(e, "PGD0074", "`%s` is local. Use it in a view or remove the leading underscore." % name, name)
 			return ["", ""]
 		if lower.declaring(cls, "signals", name) != "":
 			return [me(), "Signal:" + name]

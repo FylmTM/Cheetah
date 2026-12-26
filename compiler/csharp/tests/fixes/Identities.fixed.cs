@@ -45,6 +45,8 @@ public class Rider : SimulatedIdentity
         speed *= 0.99f;
     }
 
+    void OnMouseEnter() => Boost(2);
+
     // A click, which is this machine's
     void OnMouseDown()
     {

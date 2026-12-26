@@ -30,4 +30,4 @@ PCS0532 `Destroy(gameObject)` would only destroy this machine's copy of this ent
 PCS0546 `Drawn` is compiled as this machine's own code (a [View, Native], a static [On<T>, Local] method, or what a [Worker] calls), which can't send a [ViewCall] >> Call `Fine` from a [Simulate], [On<T>] or [Command] method, or from a plain [View]
 
 # A helper the simulation calls, whose lines are all this machine's: the refusal names the mark (Porter.cs)
-PCS0548 Simulated code can't use Unity's objects (`animator.SetTrigger("Wave")`) >> `Wave` is simulated code because `Hit` calls it. If `Wave` only shows things, mark it `[ViewCall]` and its calls become Views.
+PCS0548 `Wave` uses Unity's objects (`animator.SetTrigger("Wave")`, Porter.cs line 9), so simulated code can't call it. Write `View(() => Wave())`, or mark `Wave` `[ViewCall]`, which makes its calls Views.

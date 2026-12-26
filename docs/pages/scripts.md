@@ -614,50 +614,127 @@ The match itself starting, before any player joins, is `@on(Events.Started)` on 
 
 ## Methods with no mark
 
-A method with no mark is a helper: the match's code calls it, and it runs in the match where it's called. It can call
-another object's methods through a reference (see [Spawning](spawning.md)).
+A method with no mark is a helper: it runs where it's called. What it does says who may call it:
 
-One that nothing in the match calls runs on this machine alone. It reads the match, and changing the match there would do
-nothing that lasts, so it's an error where the change is written, a call's too:
+| The helper | Who may call it |
+|---|---|
+| changes nothing and shows nothing: maths, a question about the match | both the match's code and this machine's |
+| changes the match | the match's code |
+| uses what only this machine has: the engine's objects, a label, a sound | this machine's code. It may read the match |
+
+A helper that nothing calls yet is fine, whichever it is. It can call another object's methods through a reference (see
+[Spawning](spawning.md)).
+
+An error is where the two sides meet: at the call that crosses, or at the line that shows something in a helper that also
+changes the match.
 
 ```csharp unity fragment
-public void Refill() => gold = 100;    // PCS0506: nothing the simulation runs calls Refill
-void OnDestroy() => coins.Clear();     // PCS0506: OnDestroy runs only on this machine
+void Refill() => gold = 100;                     // changes the match
+void Flash() => animator.SetTrigger("Flash");    // uses Unity's objects
+
+[Simulate] void OnTick()
+{
+    Refill();
+    Flash();                 // PCS0548: write View(() => Flash());
+}
+
+void OnMouseDown() => Refill();     // PCS0506: this runs only on this machine. Send a command
+void OnDestroy() => coins.Clear();  // PCS0506: Unity calls OnDestroy on this machine
+
+void Buy()
+{
+    gold -= 5;
+    animator.SetTrigger("Buy");     // PCS0548: Buy does both. Write View(() => animator.SetTrigger("Buy"));
+}
 ```
 
 ```gdscript godot fragment
 func refill() -> void:
-	gold = 100          # PGD0099: change it in a simulated handler, or send a command
+	gold = 100              # changes the match
+
+func flash() -> void:
+	_label.show()           # uses what only this machine has
+
+func _step(_delta: float) -> void:   # connected with Simulated.on
+	refill()
+	flash()                 # PGD0021: write Simulated.view(func(): flash())
+
+func _process(_delta: float) -> void:
+	refill()                # PGD0099: send a command
 
 func _exit_tree() -> void:
-	coins.clear()       # PGD0099
+	coins.clear()           # PGD0099
+
+func buy() -> void:
+	gold -= 5
+	_label.show()           # buy does both: write Simulated.view(func(): _label.show())
 ```
 
 ```csharp godot-csharp fragment
-public void Refill() => gold = 100;           // PCS0506: nothing the simulation runs calls Refill
-public override void _ExitTree() => coins.Clear();  // PCS0506: _ExitTree runs only on this machine
+void Refill() => gold = 100;              // changes the match
+void Flash() => animation.Play("Flash");  // uses Godot's objects
+
+[Simulate] void OnTick()
+{
+    Refill();
+    Flash();                 // PCS0548: write View(() => Flash());
+}
+
+public override void _Process(double delta) => Refill();  // PCS0506: this runs only on this machine
+public override void _ExitTree() => coins.Clear();        // PCS0506
+
+void Buy()
+{
+    gold -= 5;
+    animation.Play("Buy");   // PCS0548: Buy does both. Write View(() => animation.Play("Buy"));
+}
 ```
 
 ```ts web fragment
-refill() { this.gold = 100; }    // PTS0015: nothing calls refill, so it never runs
+refill() { this.gold = 100; }           // changes the match
+flash() { this.glow = 1; }              // sets a @local field, which is the page's
+
+@simulate step() {
+    this.refill();
+    this.flash();                       // PTS0007: write View(() => this.flash())
+}
+
+@view draw() { this.refill(); }         // PTS0007: draw runs on the page
+
+buy() {
+    this.gold -= 5;
+    this.glow = 1;                      // PTS0003: buy does both. Write View(() => { this.glow = 1; })
+}
 ```
 
 ```cpp unreal fragment
-void APurse::Refill() { Gold = 100; }                                   // PUE0006: nothing the match runs calls Refill
+void APurse::Refill() { Gold = 100; }                   // changes the match
+void APurse::Flash() { Glow->SetVisibility(true); }     // uses what only this machine has
+
+void APurse::Step()                                     // SIMULATE()
+{
+	Refill();
+	Flash();                                            // PUE0006: mark Flash VIEW_CALL()
+}
+
+void APurse::Tick(float DeltaTime) { Refill(); }        // PUE0006: Tick is this machine's
 void APurse::EndPlay(const EEndPlayReason::Type Reason) { Coins.Empty(); }  // PUE0006: write it in an ON(Destroyed) method
+
+void APurse::Buy()
+{
+	Gold -= 5;
+	Glow->SetVisibility(true);                          // PUE0006: Buy does both. Move this line to a VIEW_CALL()
+}
 ```
 
-Give it the mark it's missing, call it from a method that has one, or make it a command for a player to send. What an object
+To change the match from this machine's code, send a [command](commands.md). What an object
 does as it goes belongs in the method that hears it destroyed ([When it is made, and destroyed](#when-it-is-made-and-destroyed)).
 
 :::unreal
-A method nothing in the match calls is plain C++, this machine's. A method of a member component's is called through it,
-`Health->Heal(1)`.
+A method of a member component's is called through it, `Health->Heal(1)`.
 :::
 
 :::unity godot-csharp
-A method nothing in the match calls is plain C#, this machine's.
-
 A helper can sit inside the method that uses it. It may use the class's fields and change the method's locals:
 
 ```csharp unity file=Purse.cs
@@ -708,8 +785,8 @@ public partial class Purse : SimulatedIdentity
 :::godot
 `Simulated.on(tick, _move)` registers a callback, so `_move` can run in the match. Inside it, call
 `advance(direction, delta)` as in [Your first game](getting-started.md). An unregistered
-`_advance` is local. For PGD0021, rename both the helper and its calls if it does simulation work.
-Keep display work in a view.
+`_advance` is local: a leading `_` marks a function as this machine's, whatever it does. For PGD0021, rename both the
+helper and its calls if it does simulation work. For display work, call it in a view: `Simulated.view(func(): _flash())`.
 
 ### Constants and grid cells
 

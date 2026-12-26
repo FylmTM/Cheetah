@@ -18,5 +18,5 @@ PCS0506 `Show` raises `Rang` only on this machine, so its simulated listeners ar
 PCS0506 `Rang` has simulated listeners, and `Look` runs only on this machine. Subscribe in a [Simulate], [On<T>] or [Command] method. To only show something, subscribe in an unmarked `Start`.
 
 # A raise in plain C#, which calls none of the methods the simulation subscribed
-PCS0506 `Tolled` is raised only on this machine, as nothing the simulation runs calls `Sound`, so its simulated listeners aren't called (`Listener.Toll`). Call `Sound` from a [Simulate] method, or make it a command: `[Command] void Sound(..., [Sender] PlayerID sender = default)`.
+PCS0506 `Sound` raises an event with simulated listeners (`Tolled?.Invoke(1)`, Siren.cs line 60), and `OnMouseEnter` runs only on this machine. Make `Sound` a command: `[Command] void Sound(..., [Sender] PlayerID sender = default)`.
 PCS0506 `OnMouseDown` raises `Rang` only on this machine, so its simulated listeners aren't called (`Listener.Heard`). Raise `Rang` in a [Command] method of `Siren` and call that here.

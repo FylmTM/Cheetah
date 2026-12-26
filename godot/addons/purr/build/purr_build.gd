@@ -615,8 +615,8 @@ const CLASS_NAME := "(?m)^class_name\\s+(\\w+)"
 
 
 # The project's simulated scripts: every .gd outside addons/ and .godot/ that extends a Simulated base, or a script
-# that does (`extends Enemy`, `extends "res://enemy.gd"`), however far down. `plain` takes possible worker calls
-# and physics reads in the remaining scripts (PurrLower.plain_scripts).
+# that does (`extends Enemy`, `extends "res://enemy.gd"`), however far down. `plain` takes, of the remaining
+# scripts, those that may start a worker, read the physics or call a simulated node's functions (PurrLower.plain_scripts).
 # `all` is given every script, as read.
 func _find_scripts(dir: String, out: Array, plain = null, all := []) -> void:
 	_gd_files(dir, all)
@@ -644,10 +644,12 @@ func _find_scripts(dir: String, out: Array, plain = null, all := []) -> void:
 			if simulated.has(path):
 				simulated[s.path] = true
 				found = true
+	var simulated_names := names.keys().filter(func(name: String) -> bool: return name != "" and simulated.has(names[name]))
 	for s in all:
 		if simulated.has(s.path):
 			out.append(s)
-		elif plain != null and (s.text.contains("worker") or s.text.contains("native") or PurrLower.has_physics_read(s.text)):
+		elif plain != null and (s.text.contains("worker") or s.text.contains("native") or PurrLower.has_physics_read(s.text)
+				or simulated_names.any(func(name: String) -> bool: return s.text.contains(name))):
 			plain.append(s)
 
 

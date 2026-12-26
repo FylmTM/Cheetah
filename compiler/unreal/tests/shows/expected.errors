@@ -38,11 +38,11 @@ Shows.cpp:26:8: error: PUE0006: Tick is this machine's, and Hp is the match's, w
    26 | 	Near->Hp = 2;
       | 	      ^
       = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
-Shows.cpp:27:8: error: PUE0006: Tick is this machine's, and what Lose changes is the match's, which writes over this
+Shows.cpp:27:8: error: PUE0006: Tick is this machine's, and what Lose changes (Hp) is the match's, which writes over this
    27 | 	Near->Lose(1);
       | 	      ^
       = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
-Shows.cpp:28:2: error: PUE0006: Tick is this machine's, and what Lose changes is the match's, which writes over this
+Shows.cpp:28:2: error: PUE0006: Tick is this machine's, and what Lose changes (Hp) is the match's, which writes over this
    28 | 	Lose(1);
       | 	^
       = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
@@ -54,10 +54,10 @@ Shows.cpp:30:2: error: PUE0006: Tick is this machine's, and Work is the match's,
    30 | 	Work();
       | 	^
       = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
-Shows.cpp:42:2: error: PUE0006: Blink is this machine's, and Hp is the match's, which writes over this
-   42 | 	Hp = Times;
+Shows.cpp:31:2: error: PUE0006: Tick is this machine's, and what Blink changes (Hp) is the match's, which writes over this
+   31 | 	Blink(2);
       | 	^
-      = note: nothing the match runs calls Blink. Call it from a SIMULATE, ON or COMMAND method, or mark it: SIMULATE() runs it every tick, and COMMAND() when a player sends it
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
 Shows.cpp:32:2: error: PUE0006: Tick is this machine's, and the Actor's place (SetActorLocation) is the match's, which writes over this
    32 | 	SetActorLocation(FVector(1, 2, 3));
       | 	^

@@ -14,10 +14,10 @@ Car.cpp:17:11: error: PUE0006: SetBrakeTorque changes the match's wheel, and Tic
    17 | 	Rear[1]->SetBrakeTorque(1000);
       | 	         ^
       = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
-Car.h:21:50: error: PUE0006: SetSteerAngle changes the match's wheel, and Steer is this machine's: it does nothing here
-   21 | 	void Steer(UPurrWheelComponent* Wheel) { Wheel->SetSteerAngle(20); }
-      | 	                                                ^
-      = note: nothing the match runs calls Steer. Call it from a SIMULATE, ON or COMMAND method, or mark it: SIMULATE() runs it every tick, and COMMAND() when a player sends it
+Car.cpp:18:2: error: PUE0006: Tick is this machine's, and what Steer changes (a wheel) is the match's, which writes over this
+   18 | 	Steer(FrontLeft);
+      | 	^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
 Car.cpp:20:8: error: PUE0006: ConfigureVehicleSubsteps changes the match's wheel, and Tick is this machine's: it does nothing here
    20 | 	Last->ConfigureVehicleSubsteps(500, 8, 2);
       | 	      ^

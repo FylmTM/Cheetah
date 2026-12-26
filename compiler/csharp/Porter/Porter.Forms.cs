@@ -65,7 +65,7 @@ namespace PurrNet.Cheetah.CSharp.Porting
                             otherwise = Broken(compilation, broken, tried);
                         else
                         {
-                            lowering = Lowerer.Lower(compilation, request.Root, request.InProject, request.InputManager);
+                            lowering = Lowerer.LowerForPort(compilation, request.Root, request.InProject, request.InputManager);
                             result.Lowerings++;
                             otherwise = Otherwise(lowering, compilation, tried);
                         }

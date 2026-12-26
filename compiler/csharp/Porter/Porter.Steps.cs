@@ -94,7 +94,7 @@ namespace PurrNet.Cheetah.CSharp.Porting
                         lastCompilation = null;
                         return false;
                     }
-                    var lowering = Lowerer.Lower(compilation, request.Root, request.InProject, request.InputManager);
+                    var lowering = Lowerer.LowerForPort(compilation, request.Root, request.InProject, request.InputManager);
                     result.Lowerings++;
                     last = lowering.Diagnostics;
                     lastCompilation = compilation;

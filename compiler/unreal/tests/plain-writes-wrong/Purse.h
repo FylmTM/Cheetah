@@ -16,7 +16,7 @@ public:
 	SIMULATE() void Earn();
 	void Take(int32 Coin);
 
-	// Nothing the match runs calls these
+	// Nothing calls these, and each does one thing, so nothing is said of them (helpers-shown has what calls such)
 	void Spend(int32 Coin);
 	void Give(APurse* To, int32 Coin);
 	void Throw();
@@ -38,7 +38,7 @@ public:
 UENUM()
 enum class EGait : uint8 { Stand, Walk };
 
-// A machine and a tree that nothing runs, so nothing runs what they name either
+// A machine and a tree that nothing runs, and what they name
 UCLASS()
 class AIdler : public ASimulatedActor
 {

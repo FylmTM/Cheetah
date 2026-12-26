@@ -161,7 +161,7 @@ namespace PurrNet.Cheetah.CSharp.Porting
                 .RunGeneratorsAndUpdateCompilation(compilation, out compilation, out _);
             if (compilation.GetDiagnostics().Any(d => d.Severity == DiagnosticSeverity.Error))
                 return said;
-            foreach (var d in Lowerer.Lower(compilation, request.Root, request.InProject, request.InputManager).Diagnostics.Where(d => !d.IsHint))
+            foreach (var d in Lowerer.LowerForPort(compilation, request.Root, request.InProject, request.InputManager).Diagnostics.Where(d => !d.IsHint))
                 said.Add((d.Location.GetLineSpan().Path ?? "") + "\0" + d.Id + "\0" + d.Message);
             return said;
         }

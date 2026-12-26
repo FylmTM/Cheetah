@@ -13,13 +13,18 @@ public partial class Guard : SimulatedIdentity
     public bool loud;
     public Animator animator;
     public Text label;
+    public UnityEngine.UI.Button healing;
+
+    void Heal() => hp += 1;
 
     void Flash() => animator.SetTrigger("Flash");
 
     [On<Struck>] void Hit(Struck s)
     {
         hp -= s.amount;
-        View(verified: true, () => Flash());                       // expect: PCS0543
+        View(verified: true, () => Flash());                       // (plain C# that only shows: any View may call it)
+        View(() => Heal());                                        // expect: PCS0543
+        View(() => healing.onClick.AddListener(Heal));             // expect: PCS0543
         View(Flash);                                               // expect: PCS0549
         View(verified: loud, () => animator.SetTrigger("Hit"));    // expect: PCS0549
         View(() => View(() => animator.SetTrigger("Hit")));        // expect: PCS0549

@@ -50,9 +50,11 @@ public partial class BadNode : SimulatedIdentity
         Rounds = 0; // expect: PCS0506
     }
 
+    public override void _ExitTree() => AsAButton(); // expect: PCS0506
+
     void AsAButton()
     {
-        Score = 0; // expect: PCS0506
+        Score = 0;
     }
 
     static void Left(DisconnectReason reason, string message) => GD.Print(message);

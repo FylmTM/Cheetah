@@ -34,6 +34,8 @@ const PIXELS_PER_METER := 100.0
 ## [{file, line, col, code, message}]: what's wrong, at the scripts' lines (1-based)
 var errors: Array[Dictionary] = []
 var _called_local := {} # Class.method already diagnosed at its simulated call
+var sides := PurrLowerSides.new()   # which side each helper is on, and what is wrong where the two meet
+var _found_changes = null   # while a function is read for what it changes of the match (first_change): [{does, line}]
 ## The Purr written, and where each of its lines came from: lines[i] (1-based i - 1) = {file, line}
 var text := ""
 var lines: Array = []
@@ -383,6 +385,7 @@ static func _kept(v: Variant) -> Variant:
 
 func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) -> bool:
 	_changed_taps.clear()
+	sides = PurrLowerSides.new()
 	_enums.clear()
 	_cur_class = ""
 	_action_map = actions
@@ -560,6 +563,7 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	_check_early()
 	_input_functions()
 	_emit_behavior_trees()
+	_settle_sides()
 	_emit_by_class()
 	moves = PurrLowerCarried.moves("\n".join(_out))
 	_scene(scene)
@@ -643,11 +647,47 @@ func _dimensions(scene: Array, system_scripts: Array = []) -> void:
 		_error(0, 0, "PGD0091", "Choose one physics dimension per match. Found 2D at %s and 3D at %s." % [flat_at, deep_at])
 
 
-func _error(line: int, col: int, code: String, message: String) -> void:
+# `local`: what of this machine's the line uses, where that is what's wrong (PurrLowerSides)
+func _error(line: int, col: int, code: String, message: String, local := "") -> void:
 	message = _word_marks().sub(message, "", true)   # an escaped local is said as the script has it
 	var e := {"file": _file, "line": line, "col": col, "code": code, "message": gd_words(message)}
+	if local != "":
+		e.local = _word_marks().sub(local, "", true)
 	if not errors.has(e):   # an ancestor's function copied for a child is lowered twice: each problem said once
 		errors.append(e)
+
+
+## Says one of PurrLowerSides': a line of a helper's, or where one is called
+func say(e: Dictionary) -> void:
+	e = e.duplicate()
+	e.erase("local")
+	e.message = gd_words(_word_marks().sub(e.message, "", true))
+	if not errors.has(e):
+		errors.append(e)
+
+
+## The script a class or a system is in
+func file_of(cls: String) -> String:
+	return _classes[cls].file if _classes.has(cls) else _systems.get(cls, {}).get("file", "")
+
+
+## The function "<Class>.<name>" as its script has it, {} for none
+func function_of(key: String) -> Dictionary:
+	for f in _classes.get(key.get_slice(".", 0), {}).get("funcs", []):
+		if f.name == key.get_slice(".", 1):
+			return f
+	return {}
+
+
+## The first line of a function's (`tokens`, its signature first) that changes the match: {does, line}, {} for none
+func first_change(cls: String, tokens: Array) -> Dictionary:
+	if tokens.is_empty() or not _classes.has(cls):
+		return {}
+	_found_changes = []
+	_check_view_access(cls, tokens)
+	var found: Array = _found_changes
+	_found_changes = null
+	return {} if found.is_empty() else found[0]
 
 
 ## What purr calls each function the scripts became, as GDScript has it, in game.purr.map's `name` lines:
@@ -2650,7 +2690,10 @@ static func _statics_name(of: String) -> String:
 # A PurrLowerCtx, and its Needs, made by the script loaded here: this class doesn't name PurrLowerCtx, which names it, as
 # a cycle of names leaks both scripts at exit
 func _ctx_of(info: Dictionary, kind: String) -> RefCounted:
-	return _ctx_script.new(self, info, kind)
+	var ctx: RefCounted = _ctx_script.new(self, info, kind)
+	ctx.side = {"file": _file, "sites": [], "viewed": []}
+	sides.roots.append(ctx.side)
+	return ctx
 
 
 func _needs_new() -> RefCounted:
@@ -3160,6 +3203,31 @@ func _want_super(cls: String, f: Dictionary) -> void:
 
 
 func _helper(info: Dictionary, f: Dictionary, fn_name := "") -> void:
+	if fn_name != "":
+		_helper_lines(info, f, fn_name)
+		return
+	var said := errors
+	errors = []
+	var from := _out.size()
+	for e in f.get("unread", []):
+		_error(e.line, e.col, e.code, e.message)
+	var ctx := _helper_lines(info, f)
+	_side_of(ctx, info.name, f, from)
+	errors = said
+
+
+# Keeps what a helper was found to do until every function is known: whether it's wrong is where it's called (PurrLowerSides)
+func _side_of(ctx: RefCounted, cls: String, f: Dictionary, from: int) -> void:
+	var spawns := 0
+	for l in ctx.code:
+		if spawns == 0 and RegEx.create_from_string("\\bSpawn\\(").search(l.text):
+			spawns = l.line
+	sides.roots.erase(ctx.side)
+	sides.helpers["%s.%s" % [cls, f.name]] = {"name": f.name, "cls": cls, "f": f, "file": _file, "from": from, "to": _out.size(),
+		"errs": errors, "sites": ctx.side.sites, "viewed": ctx.side.viewed, "spawns": spawns}
+
+
+func _helper_lines(info: Dictionary, f: Dictionary, fn_name := "") -> RefCounted:
 	var ctx := _new_ctx(info, f, "helper")
 	ctx.run(f.body)
 	var params := []
@@ -3170,22 +3238,25 @@ func _helper(info: Dictionary, f: Dictionary, fn_name := "") -> void:
 		var t := _param_type(ptype, info.name)
 		if t == "":
 			_type_error(p.get("line", f.line), p.get("col", 1), "PGD0056", "`%s` parameter `%s`" % [f.name, p.name], ptype, "%s: float" % p.name)
-			return
+			if ClassDB.class_exists(ptype) and not errors.is_empty():
+				errors.back().local = ptype
+			return ctx
 		params.append(_param_text(info.name, f, pi, t, pre))
 	var ret := "void"
 	var rtype := ret_gd_type(info.name, f.name, f.ret)
 	if rtype != "" and rtype != "void":
 		ret = _purr_type(rtype, info.name)
 		if ret == "":
-			_error(f.line, 1, "PGD0057", "`%s` can't return %s. Return a type the match supports, such as `float` or `Vector3`." % [f.name, rtype])
-			return
+			_error(f.line, 1, "PGD0057", "`%s` can't return %s. Return a type the match supports, such as `float` or `Vector3`." % [f.name, rtype], rtype if ClassDB.class_exists(rtype) else "")
+			return ctx
 	if ctx.awaits and _asks_input(f):
-		return
+		return ctx
 	if ctx.awaits and ret != "void":
 		_error(f.line, 1, "PGD0058", "`%s` can't both await and return a value. Remove the return value." % f.name)
-		return
+		return ctx
 	var out_name := fn_name if fn_name != "" else "%s_%s" % [info.name, f.name]
 	_emit_body(ctx, f, info.file, "\n%s%s %s(%s)%s" % ["async " if ctx.awaits else "", ret, out_name, ", ".join(params), _given(info, ctx.needs)], pre)
+	return ctx
 
 
 # ---------------------------------------------------------------------------
@@ -3247,9 +3318,34 @@ func _find_levels(classes: Array) -> void:
 			level_of(path)
 
 
+# Every function is lowered: says where the match's side and this machine's meet, and takes out what only this machine calls
+func _settle_sides() -> void:
+	for tree: Dictionary in _behavior_trees.values():
+		if tree.bad or not tree.used:
+			continue
+		var at := {"file": tree.file, "sites": [], "viewed": []}
+		for m in tree.leaves:
+			at.sites.append({"key": "%s.%s" % [tree.cls, m], "line": tree.line, "col": tree.get("col", 1)})
+		sides.roots.append(at)
+	var out := sides.settle(self)
+	out.sort_custom(func(a: String, b: String) -> bool: return sides.helpers[a].from > sides.helpers[b].from)
+	for key: String in out:
+		var h: Dictionary = sides.helpers[key]
+		_out = _out.slice(0, h.from) + _out.slice(h.to)
+		_from = _from.slice(0, h.from) + _from.slice(h.to)
+	for key: String in _by_class.keys():
+		if _by_class[key].variants.any(func(v: Array) -> bool: return out.has("%s.%s" % [v[0], v[1].name])):
+			_by_class.erase(key)
+
+
 # Local bodies are arbitrary GDScript. Check known reads and assignments without parsing their expressions
 # as simulated code. At this point all scripts and inherited fields have been declared.
 func _check_local_methods(classes: Array) -> void:
+	for cls: String in _classes:
+		for f in _classes[cls].funcs:
+			if f.read and not sides.changes(self, "%s.%s" % [cls, f.name]).is_empty():
+				sides.names[f.name] = true
+	var changing: Array = sides.names.keys()
 	for c in classes:
 		if not _classes.has(c.name):
 			continue
@@ -3260,6 +3356,16 @@ func _check_local_methods(classes: Array) -> void:
 				# PGD0021 already explains how to turn this local function into a helper.
 				var called: bool = _called_local.has(c.name + "." + f.name) and not _classes[c.name].bound_local.has(f.name)
 				_check_view_access(c.name, f.view_tokens, called)
+			elif f.read and not sides.uses(self, "%s.%s" % [c.name, f.name]).is_empty():
+				# This machine's by what it does: what it hands on to be called is read as its other code is, `tween.tween_callback(refill)`
+				var said := errors
+				errors = []
+				_check_view_access(c.name, f.tokens)
+				var its := errors
+				errors = said
+				for e in its:
+					if e.code == "PGD0099":
+						say(e)
 			for e in f.get("scene_changes", []):
 				_error(e.line, e.col, "PGD0112", "`%s` in `%s` would change the scene on this machine alone, and the match would go on in the old one. Change it in simulated code (a function `Simulated.on` runs), or send a command whose function changes it: `Simulated.send_command(node.restart, [])`." % [e.name, f.name])
 	for s in plain_scripts:
@@ -3267,7 +3373,7 @@ func _check_local_methods(classes: Array) -> void:
 			_file = s.path
 			var marks := PurrGDParser.new()
 			_misplaced_guess_marks(marks.read(s.text, _tokens))
-		if has_physics_read(s.text) and _names_a_body(s.text):
+		if (has_physics_read(s.text) or changing.any(func(name: String) -> bool: return s.text.contains(name))) and _names_a_body(s.text):
 			_file = s.path
 			var parser := PurrGDParser.new()
 			var tokens := parser.read(s.text, _tokens)
@@ -3408,13 +3514,84 @@ func _check_view_access(cls: String, tokens: Array, called_local := false) -> vo
 			i = _view_parameters(tokens, i, inner)
 		elif cls == "" and t.k == "kw" and t.text == "func" and i + 1 < tokens.size() and tokens[i + 1].text == "(":
 			i = _view_parameters(tokens, i + 1, inner)
-		elif t.k == "ident" and (t.text in _CONTACT_READS or t.text in _WHEEL_READS or t.text in _CAR_READS or t.text in ["velocity", "linear_velocity", "angular_velocity"]):
+		elif _found_changes != null and t.k == "ident" and t.text in PurrLowerSides.CHANGES and i < tokens.size() and tokens[i].text == "(":
+			if _receiver(cls, tokens, i - 1, names, inner) != "":
+				_found_changes.append({"does": "calls `%s`" % t.text, "line": t.line})
+		elif _found_changes != null and t.k == "ident" and t.text in ["view", "view_verified", "snap", "finish"] and i > 2 and tokens[i - 2].text == "." \
+				and tokens[i - 3].text == ("Match" if t.text == "finish" else "Simulated"):
+			_found_changes.append({"does": "calls `%s.%s`" % [tokens[i - 3].text, t.text], "line": t.line})
+			if t.text != "finish" and t.text != "snap":   # what a view shows is this machine's: read past it
+				var depth := 0
+				while i < tokens.size():
+					depth += 1 if tokens[i].text == "(" and tokens[i].k == "op" else -1 if tokens[i].text == ")" and tokens[i].k == "op" else 0
+					i += 1
+					if depth <= 0:
+						break
+		elif _found_changes == null and not called_local and t.k == "ident" and sides.names.has(t.text):
+			_check_view_call(cls, tokens, i - 1, names, inner)
+		elif _found_changes == null and t.k == "ident" and (t.text in _CONTACT_READS or t.text in _WHEEL_READS or t.text in _CAR_READS or t.text in ["velocity", "linear_velocity", "angular_velocity"]):
 			_check_physics_read(cls, tokens, i - 1, names, inner)
 		elif not called_local and cls != "" and t.k == "op" and (t.text in _ctx_script._VIEW_ASSIGN_OPS or t.text == "**="):
 			_check_view_target(cls, tokens, i - 2, names, inner)
 		elif not called_local and cls != "" and t.k == "ident" and t.text in MUTATING_METHODS and i > 2 and tokens[i - 2].text == "." \
 				and i < tokens.size() and tokens[i].text == "(":
 			_check_view_target(cls, tokens, i - 3, names, inner, true)
+
+
+# The simulated class of what the word at `at` is asked of: the script's own where it stands alone, and "" for what isn't one
+# or can't be told
+func _receiver(cls: String, tokens: Array, at: int, names: Dictionary, inner: Dictionary) -> String:
+	if at > 0 and (tokens[at - 1].k == "kw" or tokens[at - 1].text in ["$", "%"]) and tokens[at - 1].text in ["func", "var", "const", "for", "signal", "$", "%"]:
+		return ""
+	if at == 0 or tokens[at - 1].text != ".":
+		return "" if names.has(tokens[at].text) or inner.has(tokens[at].text) else cls
+	var first := at
+	while first >= 2 and tokens[first - 1].text == ".":
+		first -= 2
+	var root: String = tokens[first].text
+	if root == ")" and first >= 2 and tokens[first - 2].text == "as":   # (node as Player).hurt()
+		cls = tokens[first - 1].text
+	elif inner.has(root) or names.has(root):
+		cls = inner.get(root, names.get(root, ""))
+	elif _classes.has(root):
+		cls = root
+	elif root != "self":
+		first -= 2
+	first += 2
+	while first < at:
+		var field: String = tokens[first].text
+		var table := "local_fields" if field.begins_with("_") else "fields"
+		var owner := declaring(cls, table, field)
+		if owner == "":
+			return ""
+		cls = _classes[owner][table][field].type
+		first += 2
+	return cls if _classes.has(cls) else ""
+
+
+# A function that changes the match, called in this machine's code or handed on to be called there (`pressed.connect(refill)`)
+func _check_view_call(cls: String, tokens: Array, at: int, names: Dictionary, inner: Dictionary) -> void:
+	var t: Dictionary = tokens[at]
+	var next: String = tokens[at + 1].text if at + 1 < tokens.size() else ""
+	var of := _receiver(cls, tokens, at, names, inner)
+	if of == "" or next in _ctx_script._VIEW_ASSIGN_OPS or next == ":":
+		return
+	var run := nearest_run(of, t.text)
+	if run.is_empty() or declaring(of, "fields", t.text) != "":
+		return
+	if next != "(":
+		# Named to the simulation, which calls it itself: `Simulated.on(tick, move).after(aim)`, `Simulated.send_command(reset, [])`
+		var first := at
+		while first > 0 and not tokens[first - 1].k in ["newline", "indent", "dedent"]:
+			first -= 1
+		if tokens.slice(first, at).any(func(one: Dictionary) -> bool: return one.k == "ident" and one.text == "Simulated"):
+			return
+	var change := sides.changes(self, "%s.%s" % [run[0], t.text])
+	if change.is_empty():
+		return
+	var sent: bool = _classes[run[0]].cmd_names.has(t.text)
+	_error(t.line, t.col, "PGD0099", "`%s` %s (%s), and this code is this machine's. %s" % [t.text, change.does, sides.where(change, _file),
+		"Send it: `Simulated.send_command(%s, [...])`." % t.text if sent else "Call it from a simulated handler, or send a command that does."])
 
 
 # Walk back from an assignment, skipping subscripts. Require a statement boundary so a declaration, a parameter
@@ -3447,6 +3624,9 @@ func _check_view_target(cls: String, tokens: Array, end: int, names: Dictionary,
 	path.reverse()
 	if _view_state(cls, path, names, inner, called):
 		var at: Dictionary = tokens[i + 1]
+		if _found_changes != null:
+			_found_changes.append({"does": "changes `%s`" % ".".join(path), "line": at.line})
+			return
 		_error(at.line, at.col, "PGD0099", "Change `%s` in a simulated handler or send a command. Views can only read match state." % ".".join(path))
 
 
@@ -5421,7 +5601,19 @@ func _input_functions() -> void:
 					more = true
 					_file = given.file
 					_cur_class = given.name
+					var said := errors
+					errors = []
 					_input_function(given, _find_func_any(given.name, name))
+					var its := errors
+					errors = said
+					var uses := its.filter(func(e: Dictionary) -> bool: return e.has("local"))
+					if not uses.is_empty():   # this machine's: told where the match calls it
+						_file = given.called[name].file
+						_error(given.called[name].line, given.called[name].col, "PGD0117", "Simulated code calls `%s.%s`, which the match can't run (%s line %d: %s)" % [
+							given.name, name, uses[0].file.get_file(), uses[0].line, uses[0].message])
+						continue
+					for e in its:
+						say(e)
 	_cur_class = ""
 	_file = ""
 
@@ -5812,7 +6004,18 @@ func _system_ctx(sys: Dictionary, f: Dictionary) -> RefCounted:
 
 
 func _system_static_helper(sys: Dictionary, f: Dictionary) -> void:
+	var said := errors
+	errors = []
+	var from := _out.size()
+	for e in f.get("unread", []):
+		_error(e.line, e.col, e.code, e.message)
 	var ctx := _ctx_of({}, "helper")
+	_system_helper_lines(sys, f, ctx)
+	_side_of(ctx, sys.name, f, from)
+	errors = said
+
+
+func _system_helper_lines(sys: Dictionary, f: Dictionary, ctx: RefCounted) -> void:
 	ctx.fname = f.name
 	ctx.fclass = sys.name
 	ctx.scope_class = sys.name

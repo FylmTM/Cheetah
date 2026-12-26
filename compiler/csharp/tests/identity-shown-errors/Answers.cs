@@ -17,16 +17,16 @@ public partial class Answers : SimulatedIdentity
         charge = bar.value; // expect: PCS0542
         if (animator.GetBool("Stunned"))
             health -= 1; // expect: PCS0542
-        health += Bonus();
+        health += Bonus(); // expect: PCS0542
         Guarded();
         Loop();
         Local();
     }
 
-    // Handed back to the simulation
+    // Handed back to the simulation, which is said where it takes it
     int Bonus()
     {
-        return animator.GetInteger("Bonus"); // expect: PCS0542
+        return animator.GetInteger("Bonus");
     }
 
     // Leaving on what Unity answered: the lines after it are the simulation's

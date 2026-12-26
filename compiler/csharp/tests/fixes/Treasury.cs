@@ -16,4 +16,6 @@ public class Treasury : SimulatedIdentity
     {
         Gold += amount;
     }
+
+    void OnMouseDown() => Donate(5);
 }

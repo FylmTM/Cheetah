@@ -16,6 +16,7 @@ import {
     physicsComponentSpec, physicsEventFields, PHYSICS_WORLD_SETTINGS, wordPurr, wordsOf,
     type PhysicsDim, type PhysicsFieldSpec,
 } from "./physics.js";
+import { isConstant, type Helpers } from "./helpers.js";
 import type { Dispatch, Tree, Variant } from "./tree.js";
 import {
     FRICTION_DEFAULTS, isWheel, SPRING_FIELDS, WHEEL_CHANGES, WHEEL_COMPONENT, WHEEL_HIT_FIELDS, WHEEL_MEMBERS, WHEEL_METHODS, WHEEL_REFUSED,
@@ -289,6 +290,7 @@ export interface Context {
     readonly checker: ts.TypeChecker;
     readonly classes: Classes;
     readonly tree: Tree;
+    readonly helpers: Helpers;
     /** Each `View(...)` call of a class's, numbered in the order they're written. */
     readonly shownIndex: ReadonlyMap<ts.CallExpression, number>;
     /** The functions of SUPPORT the game's code calls, which the writer adds once. */
@@ -1224,6 +1226,10 @@ export class Code {
             if (ts.isPropertyAccessExpression(n)) {
                 const root = n.expression;
                 const name = n.name.text;
+                const helper = this.ctx.helpers.named(n.name), changing = helper?.kind === "helper" && this.ctx.helpers.matchOf(helper);
+                if (changing) {
+                    throw this.refuse("PTS0007", n, `View(() => ...) can't call ${name}: it ${this.ctx.helpers.changes(changing)}, which only the match can. Call it before View().`);
+                }
                 if (ofComponent(root)) {
                     if (!ts.isCallExpression(n.parent) || n.parent.expression !== n) {
                         capture(n);
@@ -1248,7 +1254,7 @@ export class Code {
                         return;
                     }
                     const called = this.tree.method(name, cls) ?? this.tree.method(name, cls, true);
-                    if ((called && !["view", "local", "viewCall", "command"].includes(called.kind)) || name === "send"
+                    if ((called && !["view", "local", "viewCall", "command", "helper"].includes(called.kind)) || name === "send"
                         || name === "setParent" || name === "destroy" || name === "giveOwnership" || name === "removeOwnership" || name === "snap") {
                         throw this.refuse("PTS0007", n, `${name} only runs in simulated code. Call it before View() and use its result.`);
                     }
@@ -3128,7 +3134,7 @@ export class Code {
         const constant = declared && ts.isVariableDeclaration(declared) && (ts.getCombinedNodeFlags(declared) & ts.NodeFlags.Const) !== 0
             ? declared : undefined;
         const initializer = constant?.initializer;
-        if (initializer && this.isConstant(initializer)) {
+        if (initializer && isConstant(this.classes, initializer)) {
             // A constant literal or compile-time constant expression (const SPEED = 5, const LAYER = 1 << 1): inlined where read
             const declaredType = !want && constant?.type ? this.classes.typeOfNode(constant.type, constant.name) : null;
             const inlined = this.expression(initializer, want ?? (declaredType?.k === "int" ? INT : undefined));
@@ -3151,29 +3157,6 @@ export class Code {
             throw this.refuse("PTS0003", node, `${node.text} is computed on the page. Use a numeric literal for the shared constant. ${fix}`);
         }
         throw this.refuse("PTS0003", node, `${node.text} belongs to the page. Access it in View(() => ...) or @view. Only literal constants can be shared.`);
-    }
-
-    private isConstant(node: ts.Expression): boolean {
-        node = skipOuter(node);
-        if (ts.isAsExpression(node)) return this.isConstant(node.expression);
-        if (this.classes.enumMember(node)) return true;
-        if (ts.isNumericLiteral(node) || node.kind === ts.SyntaxKind.TrueKeyword || node.kind === ts.SyntaxKind.FalseKeyword
-            || textOf(node) !== null) {
-            return true;
-        }
-        if (ts.isPrefixUnaryExpression(node) && (node.operator === ts.SyntaxKind.MinusToken || node.operator === ts.SyntaxKind.TildeToken)) {
-            return this.isConstant(node.operand);
-        }
-        if (ts.isBinaryExpression(node)) {
-            const op = node.operatorToken.kind;
-            if (op === ts.SyntaxKind.LessThanLessThanToken || op === ts.SyntaxKind.GreaterThanGreaterThanToken
-                || op === ts.SyntaxKind.BarToken || op === ts.SyntaxKind.AmpersandToken
-                || op === ts.SyntaxKind.CaretToken || op === ts.SyntaxKind.PlusToken
-                || op === ts.SyntaxKind.MinusToken || op === ts.SyntaxKind.AsteriskToken) {
-                return this.isConstant(node.left) && this.isConstant(node.right);
-            }
-        }
-        return false;
     }
 
     private property(node: ts.PropertyAccessExpression): Value {
@@ -5782,7 +5765,18 @@ export class Code {
 
     /** A method the match's code may call: one with no mark. */
     private unmarked(method: SimMethod, node: ts.CallExpression): void {
-        if (method.kind === "helper") return;
+        if (method.kind === "helper") {
+            const page = this.ctx.helpers.pageOf(method);
+            if (page && this.worker) {
+                throw this.workerCant(node, `call ${page.name}, which ${this.ctx.helpers.uses(page)}`, "Pass the worker what it needs, and do the page's part with what it gives back.");
+            }
+            if (page) {
+                const asked = this.statementCall !== node && !ts.isExpressionStatement(node.parent);
+                throw this.refuse("PTS0007", node, this.ctx.helpers.refusal(page, node, asked));
+            }
+            if (method.signature) throw new Refused(); // Said where it's declared
+            return;
+        }
         if (method.kind === "worker") {
             if (this.worker) throw this.workerStarts(method, node);
             throw this.refuse("PTS0014", node, `Simulated code can't start the worker \`${method.name}\`, because every machine would finish it at ` +
@@ -6222,6 +6216,15 @@ export class Code {
     }
 
     private refuse(code: string, node: ts.Node, message: string): Refused {
+        // A line of the page's in a helper that changes the match too: which of the two it does is what has to go
+        if (this.method.kind === "helper" && !this.worker && (code === "PTS0003" || code === "PTS0002" || code === "PTS0007")) {
+            const also = this.ctx.helpers.alsoChanges(this.method);
+            const use = also ? this.ctx.helpers.pageUse(this.method, node) : null;
+            if (use && !use.plain) {
+                code = "PTS0003";
+                message = `${this.method.name} ${use.said}, which belongs to the page, and it also ${also}. Put the page's part in View(() => ...), or in a method of its own.`;
+            }
+        }
         if (!this.unknown.size || !this.ofUnknown(node)) this.problems.push(problemAt(code, node, message));
         return new Refused(message);
     }

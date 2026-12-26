@@ -20,7 +20,7 @@ void AShown::BeginPlay()
 {
 	Super::BeginPlay();
 	GetWorldTimerManager().SetTimer(Blinking, this, &AShown::Blink, 0.5f, true); // Fine
-	GetWorldTimerManager().SetTimer(Fading, this, &AShown::Fade, 0.5f, true); // Fine
+	GetWorldTimerManager().SetTimer(Fading, this, &AShown::Fade, 0.5f, true); // The handle is fine, and what Fade changes is not
 	GetWorldTimerManager().SetTimer(Fading, this, &AShown::Burn, 0.5f, true);
 	GetWorldTimerManager().SetTimer(Fading, this, &ThisClass::Step, 0.5f, true);
 }

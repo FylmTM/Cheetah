@@ -1,0 +1,16 @@
+Lamp.h:27:37: error: PUE0006: ULampWidget is this machine's, and what Refill changes (Oil) is the match's, which writes over this
+   27 | 	UFUNCTION() void Clicked() { Lamp->Refill(); }
+      | 	                                   ^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Lamp.cpp:5:47: error: PUE0006: ULampWidget is this machine's, and what Use changes (Oil) is the match's, which writes over this
+    5 | 	if (auto* Struck = Cast<ALamp>(Hit)) Struck->Use();
+      | 	                                             ^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Lamp.cpp:6:20: error: PUE0006: ULampWidget is this machine's, and what Trim changes (Oil) is the match's, which writes over this
+    6 | 	Cast<ALamp>(Hit)->Trim();
+      | 	                  ^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Lamp.cpp:8:66: error: PUE0006: ULampWidget is this machine's, and what Refill changes (Oil) is the match's, which writes over this
+    8 | 	GetWorld()->GetTimerManager().SetTimerForNextTick(Lamp, &ALamp::Refill);
+      | 	                                                                ^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand

@@ -59,9 +59,8 @@ public partial class Knight : SimulatedIdentity
   entity that went.
 - A class with a `View(...)` is `partial`: each lambda becomes a method of a part of the class made for you. Your IDE
   offers to add the word.
-- Inside `View(...)`, put visual updates directly in the lambda. Calling an unmarked instance helper on the
-  simulated identity there gives PCS0543. For example, write `View(verified: true, () => flashes++)` for a
-  `[Local] int flashes` field. Keep `[Local]` on the field. A plain helper cannot take that attribute.
+- Inside `View(...)`, call any helper that only shows: `View(() => Flash());` needs no mark on `Flash`. One that changes
+  the match is refused there (PCS0543): call it before the `View`. See [Methods with no mark](scripts.md#methods-with-no-mark).
 
 ## Show or hide an object
 

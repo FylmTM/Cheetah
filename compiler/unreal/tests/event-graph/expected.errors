@@ -18,11 +18,11 @@ Gate.h:81:8: error: PUE0006: PurrEventGraph is this machine's, and Keys is the m
    81 | 		It1->Keys = 0;
       | 		     ^
       = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
-Gate.h:84:3: error: PUE0006: PurrEventGraph is this machine's, and what Heal changes is the match's, which writes over this
+Gate.h:84:3: error: PUE0006: PurrEventGraph is this machine's, and what Heal changes (Hp) is the match's, which writes over this
    84 | 		Heal();
       | 		^
       = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
-Gate.h:85:3: error: PUE0006: PurrEventGraph is this machine's, and what Close changes is the match's, which writes over this
+Gate.h:85:3: error: PUE0006: PurrEventGraph is this machine's, and what Close changes (Uses) is the match's, which writes over this
    85 | 		Close();
       | 		^
       = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand

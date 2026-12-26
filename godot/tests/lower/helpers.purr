@@ -1,0 +1,75 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+component Helpers
+{
+    int gold = 0;
+    float hp = 100.0;
+}
+
+[Tick]
+system Helpers__step(Helpers helpers)
+{
+    Helpers_gain(Helpers_half(helpers.gold));
+    Send(Godot.Views.V0 { self = this, line = 21 });
+    Send(Godot.Views.V1 { self = this, line = 22, a0 = helpers.gold });
+    Helpers_burn();
+}
+
+command(int price) Helpers_buy(mut Helpers helpers, with ownership)
+{
+    helpers.gold -= price;
+}
+
+int Helpers_half(int n)
+{
+    return n / 2;
+}
+
+void Helpers_gain(int n) given (mut Helpers helpers)
+{
+    helpers.gold += n;
+}
+
+void Helpers_burn() given (mut Helpers helpers, Entity me)
+{
+    helpers.hp -= 1.0;
+    Send(Godot.Views.V2 { self = me, line = 43, a0 = helpers.hp });
+}
+
+void Helpers_refill() given (mut Helpers helpers)
+{
+    helpers.gold = 100;
+    Helpers_gain(5);
+}
+
+void Helpers_refill_twice()
+{
+    Helpers_refill();
+    Helpers_refill();
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// View lambdas sent from simulated code to this machine (Simulated.view / Simulated.view_verified)
+namespace Godot.Views
+{
+    [Shown] event V0 { Entity self; int line; }
+    [Shown] event V1 { Entity self; int line; int a0; }
+    [Shown] event V2 { Entity self; int line; float a0; }
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }

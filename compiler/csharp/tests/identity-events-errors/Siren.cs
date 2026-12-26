@@ -54,10 +54,15 @@ public partial class Siren : SimulatedIdentity
     // Raised in plain C# alone: the method the simulation subscribed (`Listener.Toll`) is said nowhere else
     public event Action<int> Tolled;
 
-    // Plain C#: nothing the simulation runs calls it, and its raise calls plain C#'s listeners alone
+    // Its raise calls plain C#'s listeners alone where plain C# calls it, which is said there
     public void Sound()
     {
-        Tolled?.Invoke(1); // expect: PCS0506
+        Tolled?.Invoke(1);
+    }
+
+    void OnMouseEnter()
+    {
+        Sound(); // expect: PCS0506
     }
 
     // A message Unity sends on this machine

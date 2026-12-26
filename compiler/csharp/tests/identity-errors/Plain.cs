@@ -14,8 +14,10 @@ public class Plain : SimulatedIdentity
     // The simulation's: Tick calls it
     public void Hurt(int by) => hp -= by;
 
-    // Nothing the simulation runs calls it: what a button calls
-    public void Refill() => hp = 100; // expect: PCS0506
+    // A helper that changes the match: said where the engine's code calls it
+    public void Refill() => hp = 100;
+
+    void OnMouseDown() => Refill(); // expect: PCS0506
 
     [Command]
     void Heal(int amount, [Sender] PlayerID sender = default) => hp += amount;

@@ -45,6 +45,7 @@ namespace PurrNet.Cheetah.CSharp
     internal sealed class ShownLine
     {
         public SyntaxNode Node;
+        public Lowerer.CachedModel Model;   // Where it was sorted from a method's code
         public readonly List<ShownValue> Values = new List<ShownValue>();
         public readonly List<ILocalSymbol> Declares = new List<ILocalSymbol>();
         public bool MayKeep;        // A set or a raise from the class's own fields alone, unconditional in its method
@@ -370,6 +371,9 @@ namespace PurrNet.Cheetah.CSharp
             var symbol = m.GetSymbolInfo(e).Symbol;
             if (symbol is ITypeSymbol || symbol is INamespaceSymbol)
                 return false;
+            // A helper that is the engine's: the line that runs it is what is said (Identity.Helpers)
+            if (EngineNamed(e, m) != null)
+                return true;
             // SceneManager's, whatever it gives (an AsyncOperation): the lowering's to refuse in words of its own, as a
             // View that loads a scene is no fix (SceneManagerWords)
             if (symbol != null && symbol.IsStatic && IsSceneManager(symbol.ContainingType))
@@ -430,7 +434,7 @@ namespace PurrNet.Cheetah.CSharp
                 // SimulatedIdentity is a MonoBehaviour, and its statics (Spawn, Send, FindAll, Destroy) are the simulation's
                 if (IsUnityOwn(owner) && !IsIdentityBase(owner) && !IsPurrApi(owner) && !(InUnity(owner) && SimulatedStatics.Contains(owner.Name)))
                     return true;
-                if (e is InvocationExpressionSyntax && symbol is IMethodSymbol called && PlainMethod(called))
+                if (e is InvocationExpressionSyntax && symbol is IMethodSymbol called && (!helpersKnown || wideAsk) && PlainMethod(called))
                     return true;
             }
             if (IsGodotHost && symbol != null && !symbol.IsStatic && symbol.ContainingType is INamedTypeSymbol godotOwner
@@ -479,8 +483,9 @@ namespace PurrNet.Cheetah.CSharp
                     || place.Name == "GameObject" && Up(e) is MemberAccessExpressionSyntax of && of.Name.Identifier.ValueText == "transform"))
                 return false;
             // Another entity's Unity object (`enemy.animator`): a shown line runs on the object that shows this entity
-            // and is handed values, no other object. Left to the lowering, which says the field is Unity's
-            if (symbol != null && !symbol.IsStatic && (symbol is IFieldSymbol || symbol is IPropertySymbol) && IsIdentity(symbol.ContainingType)
+            // and is handed values, no other object. Left to the lowering, which says the field is Unity's (a helper that
+            // uses it is the engine's all the same: Identity.Helpers)
+            if (othersCount == 0 && symbol != null && !symbol.IsStatic && (symbol is IFieldSymbol || symbol is IPropertySymbol) && IsIdentity(symbol.ContainingType)
                 && ReceiverOf(e) is ExpressionSyntax other && !(Strip(other) is ThisExpressionSyntax) && !(Strip(other) is BaseExpressionSyntax))
                 return false;
             if (symbol != null && !symbol.IsStatic && symbol.ContainingType is INamedTypeSymbol unity && IsUnity(unity) && OwnBases.Contains(unity.Name) && OnSelf(ReceiverOf(e), m))
@@ -513,7 +518,10 @@ namespace PurrNet.Cheetah.CSharp
             var syntax = method.DeclaringSyntaxReferences.Select(r => r.GetSyntax()).OfType<MethodDeclarationSyntax>().FirstOrDefault(s => s.Body != null || s.ExpressionBody != null);
             if (syntax == null)
                 return false;
+            bool wide = wideAsk;
+            wideAsk = true;
             bool plain = AsksUnity((SyntaxNode)syntax.Body ?? syntax.ExpressionBody, ModelOf(syntax));
+            wideAsk = wide;
             plainMethods[method] = plain;
             return plain;
         }
@@ -629,6 +637,8 @@ namespace PurrNet.Cheetah.CSharp
         // list or an array of bodies (`inside.Count`: Unity.Physics.Kept, HoldsKeptBodies).
         bool KeptAsItIs(SyntaxNode node, CachedModel m)
         {
+            if (RunsEngineHelper(node, m)) // `StartCoroutine(Fade())` of a helper that is the engine's (Identity.Helpers)
+                return false;
             foreach (var part in node.DescendantNodesAndSelf())
             {
                 if ((part is IdentifierNameSyntax || part is MemberAccessExpressionSyntax || part is InvocationExpressionSyntax || part is MemberBindingExpressionSyntax)
@@ -771,8 +781,13 @@ namespace PurrNet.Cheetah.CSharp
         void Sort(Facts f)
         {
             // A property's `get` shows nothing: its lines are the simulation's
-            if (f.Syntax == null || f.Identity == null || f.Method.IsGenericMethod || f.Identity.IsGenericType || IsShownTree(f.Syntax.SyntaxTree))
+            if (f.Syntax == null || IsShownTree(f.Syntax.SyntaxTree))
                 return;
+            if (f.Identity == null || f.Method.IsGenericMethod || f.Identity.IsGenericType)
+            {
+                MixedLines(f);
+                return;
+            }
             // A view and a local handler are this machine's code already: what they would show, Update shows
             if (Has(f.Method, "View") || Has(f.Method, "On") && Has(f.Method, "Local"))
                 return;
@@ -936,7 +951,7 @@ namespace PurrNet.Cheetah.CSharp
             var m = f.Model;
             if (!(node is StatementSyntax) && (!AsksUnity(node, m) || KeptAsItIs(node, m)))
                 return null;
-            var line = new ShownLine { Node = node };
+            var line = new ShownLine { Node = node, Model = m };
             f.Out[node] = line;
             f.Shown.Add(line);
             if (node is LocalDeclarationStatementSyntax declaration)
@@ -966,7 +981,7 @@ namespace PurrNet.Cheetah.CSharp
                 if (TurnedApart(node, m, out var turning) is string kept)
                     Refuse(line, turning, "PCS0510", kept);
                 else
-                    Refuse(line, node, "PCS0548", Apart(f, line));
+                    Refuse(line, ApartAt(f, node), "PCS0548", Apart(f, line));
             }
             if (!line.Refused)
                 Values(f, line);
@@ -990,6 +1005,14 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (line.Refused)
                 return;
+            // A line that runs a helper of the engine's is said at the call, with what the helper uses (Identity.Helpers)
+            if (line.Model != null && (id == "PCS0541" || id == "PCS0542" || !line.Explicit && id == "PCS0543")
+                && EngineAsked(line.Node, line.Model) is (Helper engines, var called))
+            {
+                at = called;
+                int said = message.IndexOf("isn't simulated", StringComparison.Ordinal);
+                message = said < 0 ? EngineCause(engines) + ". " + message : message.Insert(said + "isn't simulated".Length, ": " + EngineCause(engines));
+            }
             line.Refused = true;
             line.RefusalId = id;
             line.Refusal = message;
@@ -1282,6 +1305,16 @@ namespace PurrNet.Cheetah.CSharp
         // simulation has instead (Identity.Objects).
         string Ways(SyntaxNode asked, CachedModel m, IFieldSymbol set = null, SyntaxNode moved = null)
         {
+            // (what a helper of the engine's asks is what counts: Identity.Helpers)
+            if (EngineAsked(asked, m).Helper is Helper engines)
+            {
+                while (engines.Engine == null)
+                    engines = engines.EngineBy;
+                ownAsk++;
+                string ways = Ways(engines.Engine, engines.Model);
+                ownAsk--;
+                return ways;
+            }
             // A place on the screen made a place in the world: the input that sends it, whole (Identity.Input)
             if (ReadsScreen(asked, m))
                 return ScreenAdvice;
@@ -1509,6 +1542,17 @@ namespace PurrNet.Cheetah.CSharp
                 if (line.Explicit && call == ViewCallOf(line))
                     continue;
                 string name = (method.ReducedFrom ?? method).Name;
+                // A helper is as its kind is: one of the engine's or neither side's runs in plain C# (Identity.Helpers)
+                if (HelperOf(method) is Helper helper)
+                {
+                    if (!helper.Simulated)
+                        continue;
+                    bool given = !method.ReturnsVoid && !(call.Parent is ExpressionStatementSyntax);
+                    Refuse(line, call, "PCS0543", $"`{name}` {ChangesCause(helper)}, " + (line.Explicit
+                        ? "so it can't run inside `View(...)`. Call it before the `View`" + (given ? $" (`var value = {Brief(call)};`) and use `value` inside." : ".")
+                        : $"and this line also uses `{Brief(FirstAsked(line.Node, m))}`, which isn't simulated. Call `{name}` on its own line" + (given ? $" first (`var value = {Brief(call)};`) and use `value` here." : ".")));
+                    return;
+                }
                 // (Unity's `Destroy` in a View of an object no entity is behind, one the View made or one only it shows,
                 // is Unity's own)
                 if (line.Explicit && SimulationCall(method, out var said) && !DestroysUnitysOwn(call, method, m))
@@ -1545,6 +1589,8 @@ namespace PurrNet.Cheetah.CSharp
                     return;
                 }
             }
+            if (line.Explicit)
+                SimulationNames(line, m); // (Identity.Helpers)
         }
 
         // ---- What a line reads of the simulation ----
@@ -1822,7 +1868,7 @@ namespace PurrNet.Cheetah.CSharp
             // ...and a line that makes a local no line of the simulation's reads says where it goes, as any other
             foreach (var line in lines)
                 if (!line.Refused && line.Declares.Count > 0 && !IsRaise(line.Node, m) && !f.Deciding)
-                    Refuse(line, line.Node, "PCS0548", Apart(f, line));
+                    Refuse(line, ApartAt(f, line.Node), "PCS0548", Apart(f, line));
             // A line whose local's line is refused has nothing to read
             for (bool changed = true; changed;)
             {

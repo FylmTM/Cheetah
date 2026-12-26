@@ -566,7 +566,8 @@ namespace PurrNet.Cheetah.CSharp
                 return;
             foreach (var h in list.Select(r => r.Subscribers).Distinct())
                 foreach (var c in h.Cases)
-                    Learn(c);
+                    if (OnlyInspector(h, c) || EngineHelper(c) == null) // (one that is the engine's is refused at its `+=`)
+                        Learn(c);
         }
 
         void MarkRaised(Facts f, bool match, bool local)
@@ -1056,6 +1057,11 @@ namespace PurrNet.Cheetah.CSharp
             for (int n = 0; n < h.Cases.Count; n++)
             {
                 var c = h.Cases[n];
+                if (!OnlyInspector(h, c) && EngineHelper(c) is Helper engines)
+                {
+                    h.CaseRefused[c] = $"{EngineCause(engines)}, so simulated code can't subscribe it to `{h.Event.Name}`. Subscribe it in an unmarked `{(IsGodotHost ? "_Ready" : "Start")}`, which runs on each machine.";
+                    continue;
+                }
                 var callee = Known(c);
                 var refused = heardLambdas.TryGetValue(c, out var lambda) && lambda.Refused != null ? lambda.Refused
                     : callee == null ? $"`{CaseName(c)}` has no code the simulation can run." : CaseRefusal(h, c, callee, invoke);

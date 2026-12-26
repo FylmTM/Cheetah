@@ -2,11 +2,11 @@ Shown.cpp:41:6: error: PUE0006: Burning names a timer of the match's, and Blink 
    41 | 	if (Burning.IsValid()) SetActorHiddenInGame(true);
       | 	    ^
       = note: to show how long is left, keep it where the match sets it: UPROPERTY() float BurningLeft = 0, and BurningLeft = GetWorldTimerManager().GetTimerRemaining(Burning) in a SIMULATE method. For a timer of this machine's own, write an FTimerHandle of its own
-Shown.cpp:46:2: error: PUE0006: Fade is this machine's, and Hp is the match's, which writes over this
-   46 | 	Hp = 0;
-      | 	^
-      = note: nothing the match runs calls Fade. Call it from a SIMULATE, ON or COMMAND method, or mark it: SIMULATE() runs it every tick, and COMMAND() when a player sends it
-Shown.cpp:24:57: error: PUE0006: BeginPlay is this machine's, and what Burn changes is the match's, which writes over this
+Shown.cpp:23:57: error: PUE0006: BeginPlay is this machine's, and what Fade changes (Hp) is the match's, which writes over this
+   23 | 	GetWorldTimerManager().SetTimer(Fading, this, &AShown::Fade, 0.5f, true); // The handle is fine, and what Fade changes is not
+      | 	                                                       ^
+      = note: write it in an ON(Spawned) method
+Shown.cpp:24:57: error: PUE0006: BeginPlay is this machine's, and what Burn changes (Hp) is the match's, which writes over this
    24 | 	GetWorldTimerManager().SetTimer(Fading, this, &AShown::Burn, 0.5f, true);
       | 	                                                       ^
       = note: write it in an ON(Spawned) method

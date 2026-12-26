@@ -10,15 +10,15 @@ public class Stick : SimulatedIdentity
     public Renderer forehandDown;
 
     [On<Events.Spawned>]
-    void Begin() => ApplyStick();
+    void Begin() => ApplyStick(); // expect: PCS0548
 
     [OnChanged(nameof(raiseForehand))]
-    void OnStickChanged() => ApplyStick();
+    void OnStickChanged() => ApplyStick(); // expect: PCS0548
 
     void ApplyStick()
     {
-        forehandUp.enabled = raiseForehand; // expect: PCS0548
-        forehandDown.enabled = !raiseForehand; // expect: PCS0548
+        forehandUp.enabled = raiseForehand;
+        forehandDown.enabled = !raiseForehand;
     }
 
     [Simulate, With<Owner>]

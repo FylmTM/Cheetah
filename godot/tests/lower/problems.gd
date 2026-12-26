@@ -68,3 +68,5 @@ func bad_random() -> void:
 	seed(42)
 	ok += randfn(0.0, 1.0)
 	RandomNumberGenerator.new()
+	look()
+	sweep()

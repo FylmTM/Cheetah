@@ -1,0 +1,106 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "helpers";
+}
+
+scene Main { }
+
+component Hero
+{
+    int hp = 100;
+}
+
+component Starter
+{
+}
+
+float Hero_share(float of) given (Hero purrSelf)
+{
+    return purrSelf.hp / of;
+}
+
+float Hero_half(float n)
+{
+    return n * 0.5;
+}
+
+void Hero_hurt(int by) given (mut Hero purrSelf)
+{
+    purrSelf.hp -= by;
+    Hero_showHit(by);
+}
+
+void Hero_fall()
+{
+    Hero_hurt(10);
+}
+
+void Hero_showHit(int by) given (Entity<Hero> purrEntity)
+{
+    Send(PurrShown_Hero_0 { self = purrEntity, line = 0, a0 = by });
+}
+
+[Tick]
+system Hero_tick(with Hero, query (with Hero) purrAllHero)
+{
+    if (Hero_share(2.0) > Hero_half(3.0))
+    {
+        Hero_fall();
+    }
+    Send(PurrShown_Hero_c0 { self = this, line = 0 });
+    Send(PurrShown_Hero_1 { self = this, line = 1 });
+    Send(PurrShown_Hero_2 { self = this, line = 2 });
+    foreach (var purrRow1 in purrAllHero)
+    {
+        Send(PurrShown_Hero_3 { self = this, line = 3, a0 = purrRow1.entity });
+    }
+}
+
+event(EarlySpawned) Starter_start(with Main)
+{
+    Spawn(Hero, Transform);
+}
+
+/// Hero's View(() => ...) in showHit: sent at its line, heard by the page
+[Shown]
+event PurrShown_Hero_0
+{
+    Entity self;
+    int line;
+    int a0;
+}
+
+/// Hero's View(() => ...) in tick: sent at its line, heard by the page
+[Shown]
+event PurrShown_Hero_1
+{
+    Entity self;
+    int line;
+}
+
+/// Hero's View(() => ...) in tick: sent at its line, heard by the page
+[Shown]
+event PurrShown_Hero_2
+{
+    Entity self;
+    int line;
+}
+
+/// Hero's View(() => ...) in tick: sent at its line, heard by the page
+[Shown]
+event PurrShown_Hero_3
+{
+    Entity self;
+    int line;
+    Entity<Hero> a0;
+}
+
+/// Hero's @viewCall spark: sent where simulated code calls it, played by the page
+[Shown]
+event PurrShown_Hero_c0
+{
+    Entity self;
+    int line;
+}

@@ -1,0 +1,148 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+using Box3D;
+settings
+{
+    title = "unmarked";
+}
+
+scene Main { }
+
+event Ping
+{
+    int size = 1;
+}
+
+component Drifter
+{
+    float heat;
+    List<int> marks;
+}
+
+/// Drifter's statics: one value of each for the match
+singleton DrifterStatics
+{
+    int rounds;
+}
+
+/// Its react runs where the class above calls it.
+component Hot
+{
+}
+
+/// A tree that runs, and one that nothing runs: nothing is said of that either.
+component Walker
+{
+    int steps;
+    BehaviorTrees.Mind purrTree_runs;
+    BehaviorTrees.Mind purrTree_mind;
+}
+
+component Starter
+{
+    float age;
+}
+
+[Tick]
+system Drifter_run(with Drifter, without Hot)
+{
+    Drifter_cool();
+    Drifter_reset();
+    Drifter_react();
+}
+
+[Tick]
+system Hot_run(with Drifter, with Hot)
+{
+    Drifter_cool();
+    Drifter_reset();
+    Hot_react();
+}
+
+void Drifter_cool() given (mut Drifter purrSelf)
+{
+    purrSelf.heat *= 0.5;
+}
+
+void Drifter_reset() given (mut DrifterStatics purrDrifterStatics)
+{
+    purrDrifterStatics.rounds = 0;
+}
+
+void Drifter_react() given (mut Drifter purrSelf)
+{
+    purrSelf.heat += 2.0;
+}
+
+void Drifter_shove() given (mut Drifter purrSelf)
+{
+    purrSelf.heat = 9.0;
+}
+
+event(Ping ping) Drifter_heard(mut Drifter purrSelf)
+{
+    purrSelf.heat += ping.size;
+}
+
+command() Drifter_wave(mut Drifter purrSelf, PlayerID sender)
+{
+    purrSelf.heat = 0.0;
+}
+
+/// What the page hears for Drifter.flash
+[Embed]
+local event(Changed<Drifter.heat> heard) PurrHeard_Drifter_flash(with Drifter) { }
+
+void Hot_react() given (mut Drifter purrDrifter)
+{
+    purrDrifter.heat += 3.0;
+}
+
+[Tick]
+system Walker_tick(mut Walker purrSelf)
+{
+    Walker_runs_Run();
+}
+
+BehaviorTrees.Status Walker_walk() given (mut Walker purrSelf)
+{
+    purrSelf.steps += 1;
+    return BehaviorTrees.Status.Success;
+}
+
+BehaviorTrees.Status Walker_think() given (mut Walker purrSelf)
+{
+    purrSelf.steps -= 1;
+    return BehaviorTrees.Status.Success;
+}
+
+event(EarlySpawned) Starter_start(with Main)
+{
+    Spawn(Starter, Transform);
+    Spawn(Drifter, Transform);
+    Spawn(Hot, Drifter, Transform);
+    Spawn(Walker, Transform);
+}
+
+[Tick]
+system Starter_step(mut Starter purrSelf, Time purrTime, query (with Drifter) purrAllDrifter)
+{
+    purrSelf.age += purrTime.delta;
+    foreach (var purrRow1 in purrAllDrifter)
+    {
+        Drifter_shove() at purrRow1.entity;
+        purrRow1.entity.Send(Ping { size = 1 });
+    }
+}
+
+BehaviorTrees.Status Walker_runs_Run() given (mut Walker purrSelf, Time purrTime)
+{
+    tree (purrSelf.purrTree_runs, purrTime.tick)
+    {
+        Selector
+        {
+            Walker_walk();
+        }
+    }
+    return purrSelf.purrTree_runs.last;
+}

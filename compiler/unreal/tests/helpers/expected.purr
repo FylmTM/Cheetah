@@ -1,0 +1,47 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "helpers"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+component ALamp
+{
+    int Oil = 5;
+    List<int> Wicks;
+}
+
+[Tick]
+system ALamp_Burn(with ALamp)
+{
+    Entity purrMe = this;
+    ALamp_Use(ALamp_Twice(1));
+    if (ALamp_IsLow())
+    {
+        Send(PurrShown_ALamp_Flash { self = purrMe, line = 0 });
+    }
+}
+
+command(int By) ALamp_Fill(mut ALamp self, with ownership)
+{
+    self.Oil += ALamp_Twice(By);
+}
+
+int ALamp_Twice(int By)
+{
+    return By * 2;
+}
+
+bool ALamp_IsLow() given (ALamp self)
+{
+    return self.Oil < ALamp_Twice(2);
+}
+
+void ALamp_Use(int By) given (mut ALamp self)
+{
+    self.Oil -= By;
+}
+
+[Shown] event PurrShown_ALamp_Flash { Entity self; int line; }
+

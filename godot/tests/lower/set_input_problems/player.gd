@@ -23,8 +23,8 @@ func _step(_delta: float, aim: Aim) -> void:
 	heading = aim.missing()
 	var kept := [aim]
 	Purr.set_input(null)
-
-
+	marks()
+	gives()
 func _later(aim: Aim) -> void:
 	await get_tree().create_timer(1.0).timeout
 	heading = aim.yaw

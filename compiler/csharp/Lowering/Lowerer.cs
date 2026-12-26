@@ -209,13 +209,13 @@ namespace PurrNet.Cheetah.CSharp
 
         // `studied` is handed the lowerer once the study is done, and before what is written of it
         internal static LoweringResult Lower(Compilation compilation, string root, bool inProject, string inputManager, HashSet<string> checkedTreePaths,
-            Dictionary<SyntaxTree, SemanticModel> models, Action<Lowerer> studied, System.Threading.CancellationToken cancel)
+            Dictionary<SyntaxTree, SemanticModel> models, Action<Lowerer> studied, System.Threading.CancellationToken cancel, bool porting = false)
         {
             // The game's messages the simulation calls directly, read as the calls they make (Identity.Sent), every
             // place said again where the game's text has it
             var reading = new Reading(compilation, root, inProject, cancel, models, checkedTreePaths == null ? null : new HashSet<SyntaxTree>(compilation.SyntaxTrees.Where(tree => checkedTreePaths.Contains(tree.FilePath ?? ""))), ahead: true);
             var sent = Read(reading);
-            var lowerer = new Lowerer(reading.Compilation, root, inProject, inputManager, checkedTreePaths, reading.Models) { sentMessages = sent, cancel = cancel };
+            var lowerer = new Lowerer(reading.Compilation, root, inProject, inputManager, checkedTreePaths, reading.Models) { sentMessages = sent, cancel = cancel, porting = porting };
             try
             {
                 lowerer.Run(studied);
@@ -871,6 +871,11 @@ namespace PurrNet.Cheetah.CSharp
 
         void Report(Location location, string id, string message, string summary = null)
         {
+            if (heldBack != null) // (a helper's, said where it counts: Identity.Helpers)
+            {
+                heldBack.Add(new LoweringDiagnostic(location, id, message, summary));
+                return;
+            }
             if (location.IsInSource && (IsIdentityId(id) || naming > 0)
                 && !reported.Add(id + "@" + location.SourceTree.FilePath + ":" + location.SourceSpan.Start + ":" + location.SourceSpan.Length))
                 return;

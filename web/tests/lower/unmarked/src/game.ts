@@ -1,4 +1,4 @@
-// A method that changes the match, has no mark and is called by nothing never runs. `// expect:` names the ones that say so.
+// Methods with no mark that nothing calls: nothing is said of one, and the match's program hasn't it.
 import { BehaviorStatus, BehaviorTree, command, Events, onChanged, local, Match, MatchEvent, on, Physics3D, simulate, Simulated, Vec3, view, type i32, type Sender } from "@purrnet/cheetah";
 
 export class Ping extends MatchEvent {
@@ -11,34 +11,34 @@ export class Drifter extends Simulated {
     static rounds: i32 = 0;
     @local glow = 0;
 
-    update() { // expect: PTS0015 includes: Nothing calls update, so it never runs. Mark it @simulate to run it every tick.
+    update() {
         this.position = this.position.add(Vec3.right);
     }
 
-    measure(body: Physics3D.Body) { // expect: PTS0015 includes: Nothing calls measure
+    measure(body: Physics3D.Body) {
         this.heat = body.velocity.length();
     }
 
-    static count() { // expect: PTS0015 includes: Nothing calls count
+    static count() {
         Drifter.rounds++;
     }
 
     /** Changes the match through what it calls. */
-    tick() { // expect: PTS0015 includes: Nothing calls tick
+    tick() {
         this.warm();
         this.warm();
     }
 
-    leave() { // expect: PTS0015 includes: Nothing calls leave
+    leave() {
         this.destroy();
     }
 
-    record() { // expect: PTS0015 includes: Nothing calls record
+    record() {
         this.marks.push(1);
     }
 
     /** Only itself calls it. */
-    again() { // expect: PTS0015 includes: Nothing calls again
+    again() {
         this.heat -= 1;
         if (this.heat > 0) this.again();
     }
@@ -46,8 +46,8 @@ export class Drifter extends Simulated {
     warm() { this.heat += 1; }
 
     // Asked for something, or giving something: what calls it says
-    heal(by: number) { this.heat -= by; } // expect: PTS0015 includes: or mark it @command for a player to send.
-    take(): number { this.heat -= 1; return this.heat; } // expect: PTS0015 includes: Call it from a @simulate, @on or @command method.
+    heal(by: number) { this.heat -= by; }
+    take(): number { this.heat -= 1; return this.heat; }
 
     // Changes nothing of the match: what it makes is its own
     total(): number { return this.heat; }
@@ -75,7 +75,7 @@ export class Hot extends Drifter {
     override react() { this.heat += 3; }
 }
 
-/** A tree that runs, and one that nothing runs. */
+/** A tree that runs, and one that nothing runs: nothing is said of that either. */
 export class Walker extends Simulated {
     steps: i32 = 0;
     static readonly runs: BehaviorTree<Walker> = BehaviorTree.selector<Walker>(w => w.walk());
@@ -83,7 +83,7 @@ export class Walker extends Simulated {
 
     @simulate tick() { Walker.runs.run(this); }
     walk(): BehaviorStatus { this.steps++; return BehaviorStatus.Success; }
-    think(): BehaviorStatus { this.steps--; return BehaviorStatus.Success; } // expect: PTS0015 includes: Nothing runs Walker.mind, which calls think, so think never runs. Call Walker.mind.run(this) in a @simulate method.
+    think(): BehaviorStatus { this.steps--; return BehaviorStatus.Success; }
 }
 
 export class Starter extends Simulated {

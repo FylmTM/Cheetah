@@ -1,0 +1,64 @@
+component Turret
+{
+    int Ammo = 5;
+    int Heat;
+}
+
+[Tick]
+system Turret_Tick(mut Turret turret)
+{
+    if (!Turret_CanFire()) return;
+    Turret_Spend(1);
+    Send(PurrShown_Game { self = this, line = 1751814 });
+    Send(PurrShown_Game_int { self = this, line = 264363657, a0 = turret.Ammo });
+    Send(PurrShown_Game { self = this, line = 395971178 });
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Turret);
+}
+
+bool Turret_CanFire() given (Turret turret)
+{
+    return turret.Ammo > 0 && Turret_Share() < 1.0;
+}
+
+void Turret_Spend(int count) given (mut Turret turret, Entity self)
+{
+    turret.Ammo -= count;
+    Turret_Warm(count);
+    Send(PurrShown_Game { self = self, line = 1476628213 });
+}
+
+float Turret_Share() given (Turret turret)
+{
+    return Turret_Clamp(turret.Heat / 10.0);
+}
+
+void Turret_Warm(int by) given (mut Turret turret)
+{
+    turret.Heat += by;
+}
+
+float Turret_Clamp(float value)
+{
+    return value > 1.0 ? 1.0 : value;
+}
+
+[Shown]
+event PurrShown_Game
+{
+    Entity self;
+    int line;
+}
+
+[Shown]
+event PurrShown_Game_int
+{
+    Entity self;
+    int line;
+    int a0;
+}

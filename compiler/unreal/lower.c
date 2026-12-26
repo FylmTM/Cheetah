@@ -8,6 +8,7 @@
 #include "unreal.h"
 
 #include <ctype.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -860,6 +861,12 @@ static bool unheld(const type *t)
     return t->kind == K_LIST ? unheld(t->item) : t->kind == K_PAIR || t->kind == K_BAD || t->kind == K_BODY || t->kind == K_ANIMATOR || t->kind == K_TIMERS || t->kind == K_AUTO || t->kind == K_VOID;
 }
 
+// ...as it's an object of Unreal's: a light, a sound's component, a widget
+static bool unreals(const type *t)
+{
+    return t->kind == K_BAD && t->name.len > 1 && t->name.ptr[0] == 'U' && isupper((unsigned char)t->name.ptr[1]);
+}
+
 // Whether a `t` has an FTimerHandle in it
 static bool holds_timer(const type *t)
 {
@@ -1200,6 +1207,10 @@ static local *add_local(lowering *l, const str name, const type *t)
     return &l->locals.items[l->locals.count - 1];
 }
 
+static bool shows(lowering *l, loc at, str name, bool bare);
+static bool says_shows(lowering *l, loc at, method *m);
+static const field *plain_of(const decl *d, str name);
+
 static const char *unreal_only(const str name)
 {
     static const struct {
@@ -1370,6 +1381,7 @@ static value own_field(lowering *l, const decl *d, const expr *e)
     if (holds_constraint(f->type)) use_constraints(l);
     asks_collider(l, f);
     if (unheld(f->type)) {
+        if (unreals(f->type) && shows(l, e->at, e->name, false)) return lost(l);
         type_name(l, f->type, e->at);
         return lost(l);
     }
@@ -1437,6 +1449,7 @@ static value lower_name(lowering *l, const expr *e)
         for (const decl *d = l->m->owner; d; d = d->parent)
             for (int i = 0; i < d->plain.count; i++)
                 if (str_eq(d->plain.items[i].name, e->name)) {
+                    if (plain_of(d, e->name) && shows(l, e->at, e->name, true)) return lost(l);
                     SAY(l, e->at, "PUE0006: simulated code can't reach " STR_FMT ", which has no UPROPERTY: it's this machine's alone", STR_ARG(e->name));
                     NOTE(l, "for a field of the match's, the same on every machine, put UPROPERTY() before it");
                     return lost(l);
@@ -1708,6 +1721,7 @@ static value lower_member(lowering *l, const expr *e)
         if (f && holds_constraint(f->type)) use_constraints(l);
         if (f) asks_collider(l, f);
         if (f && !f->constant && unheld(f->type)) {
+            if (unreals(f->type) && shows(l, e->at, n, false)) return lost(l);
             type_name(l, f->type, e->at);
             return lost(l);
         }
@@ -1723,6 +1737,9 @@ static value lower_member(lowering *l, const expr *e)
     }
     if (t->kind == K_BAD || (t->kind == K_OBJECT && says_life_span(l, e->at, n))) return lost(l);
     const str owner = t->of ? t->of->name : t->name;
+    for (const decl *d = t->kind == K_OBJECT ? t->of : NULL; d; d = d->parent)
+        for (int i = 0; d->simulated && i < d->plain.count; i++)
+            if (str_eq(d->plain.items[i].name, n) && plain_of(d, n) && shows(l, e->at, n, true)) return lost(l);
     SAY(l, e->at, "PUE0007: " STR_FMT " has no '" STR_FMT "' simulated code can read", STR_ARG(owner), STR_ARG(n));
     if (matrix_in(t)) {
         matrix_note(l);
@@ -2960,6 +2977,117 @@ static void say_read_only(lowering *l, loc at, value v);
 
 #include "versions.inc"
 
+// A member with no UPROPERTY, which only this machine has. A timer, and a machine or a tree, are the match's own way
+static const field *plain_of(const decl *d, const str name)
+{
+    for (; d; d = d->parent)
+        for (int i = 0; d->simulated && i < d->plain.count; i++) {
+            const field *f = &d->plain.items[i];
+            if (!str_eq(f->name, name)) continue;
+            const bool own = f->constant || !f->type || f->type->kind == K_TIMER || f->type->kind == K_BODY || f->type->kind == K_ANIMATOR || is_machine_type(f->type)
+                || str_starts_with_c(f->type->name, "TBehaviorTree");
+            return own ? NULL : f;
+        }
+    return NULL;
+}
+
+// ---------------------------------------------------------------------------
+// A method with no mark that other code calls does what its caller may: one that has what's this machine's is this machine's,
+// and simulated code's call of it is the error, not its line. One that changes the match too is wrong in itself
+
+static bool only_shows(const method *m) { return m->helper && m->shows_at.line && !m->sims; }
+
+static const char *where_of(const loc at)
+{
+    const char *path = diag_source(at.file)->path, *name = path;
+    for (; *path; path++)
+        if (*path == '/' || *path == '\\') name = path + 1;
+    return text("%s:%d", name, at.line);
+}
+
+static void say_mixed(method *m)
+{
+    m->said_mixed = true;
+    const char *const uses = m->shows_by ? "calls" : "uses";
+    if (m->changes_at.line && m->changes_what) diag_error(m->shows_at, "PUE0006: " STR_FMT " %s " STR_FMT ", which is this machine's, and changes what is the match's: %s (%s)", STR_ARG(m->name), uses, STR_ARG(m->shows), m->changes_what, where_of(m->changes_at));
+    else diag_error(m->shows_at, "PUE0006: " STR_FMT " %s " STR_FMT ", which is this machine's, and changes the match too", STR_ARG(m->name), uses, STR_ARG(m->shows));
+    if (m->shows_by) diag_note("mark " STR_FMT " VIEW_CALL() UFUNCTION(), and each machine runs it after the tick, or call it from Tick", STR_ARG(m->shows));
+    else diag_note("write this line in a method of its own, marked VIEW_CALL() UFUNCTION(), and call that here%s", m->shows_bare ? text(". If " STR_FMT " is the match's, put UPROPERTY() before it", STR_ARG(m->shows)) : "");
+}
+
+// A line of simulated code has what's this machine's. True where it's no error of the line: its method is a helper, and what
+// calls it says so
+static bool shows(lowering *l, const loc at, const str name, const bool bare)
+{
+    method *const m = l->m;
+    if (!m || m->mark) return false;
+    if (!m->shows_at.line) {
+        m->shows_at = at;
+        m->shows = name;
+        m->shows_bare = bare;
+    }
+    if (!l->said || l->again || !m->helper) return false;
+    if (m->sims && !m->said_mixed) say_mixed(m);
+    return true;
+}
+
+// ...and here it calls `m`. True where `m` is this machine's
+static bool says_shows(lowering *l, const loc at, method *m)
+{
+    if (m->mark || !l->m) return false;
+    if (!l->said) {
+        for (int i = 0; i < l->m->helped.count; i++)
+            if (l->m->helped.items[i].to == m) return false;
+        vec_push(l->m->helped, ((helped){m, at}));
+        return false;
+    }
+    if (!only_shows(m)) return false;
+    if (only_shows(l->m)) return true;
+    if (l->again) return true;
+    const method *root = m;
+    for (int depth = 0; root->shows_by && depth < 64; depth++) root = root->shows_by;
+    const char *const through = root == m ? "it" : text("it calls " STR_FMT ", which", STR_ARG(root->name));
+    diag_error(at, "PUE0006: " STR_FMT " is this machine's, as %s uses " STR_FMT " (%s): simulated code can't call it", STR_ARG(m->name), through, STR_ARG(root->shows), where_of(root->shows_at));
+    const char *const bare = root->shows_bare ? text(". If " STR_FMT " is the match's, put UPROPERTY() before it", STR_ARG(root->shows)) : "";
+    if (m->returns->kind != K_VOID) diag_note("what one machine has isn't the same on every other: work it out from the match's fields%s", bare);
+    else if (!m->owner->simulated || m->is_static) diag_note("call it in a method marked VIEW_CALL() UFUNCTION(), and call that here: each machine runs it after the tick%s", bare);
+    else diag_note("mark it VIEW_CALL() UFUNCTION(), and each machine runs it after the tick. To show how the match is every frame, call it from Tick%s", bare);
+    return true;
+}
+
+static bool changes_here(const lowering *l, method *m);
+
+// Before the errors are said: which methods are helpers, and what each changes and has
+static void find_helpers(const lowering *l)
+{
+    for (int i = 0; i < l->prog.decls.count; i++)
+        for (int k = 0; k < l->prog.decls.items[i]->methods.count; k++) {
+            const method *m = l->prog.decls.items[i]->methods.items[k];
+            for (int c = 0; m->reached && c < m->helped.count; c++)
+                if (m->helped.items[c].to != m) m->helped.items[c].to->helper = true;
+        }
+    for (int i = 0; i < l->prog.decls.count; i++)
+        for (int k = 0; k < l->prog.decls.items[i]->methods.count; k++) {
+            method *m = l->prog.decls.items[i]->methods.items[k];
+            if (m->helper) m->sims = (m->from && changes_here(l, m)) || changes_match(does(l, m));
+        }
+    for (bool more = true; more;) { // What one calls that shows, it shows
+        more = false;
+        for (int i = 0; i < l->prog.decls.count; i++)
+            for (int k = 0; k < l->prog.decls.items[i]->methods.count; k++) {
+                method *m = l->prog.decls.items[i]->methods.items[k];
+                for (int c = 0; m->helper && !m->shows_at.line && c < m->helped.count; c++) {
+                    method *const to = m->helped.items[c].to;
+                    if (to == m || !only_shows(to)) continue;
+                    m->shows_at = m->helped.items[c].at;
+                    m->shows = to->name;
+                    m->shows_by = to;
+                    more = true;
+                }
+            }
+    }
+}
+
 static value call_reached(lowering *l, const expr *call, method *m, const value *on, const decl *seen, lents *lends)
 {
     method *const shown = view_call_of(m);
@@ -2988,6 +3116,7 @@ static value call_reached(lowering *l, const expr *call, method *m, const value 
         return lost(l);
     }
     if (m->local) {
+        if (shows(l, call->at, m->name, false)) return lost(l);
         SAY(l, call->at, "PUE0006: " STR_FMT " is this machine's: simulated code can't call it", STR_ARG(m->name));
         return lost(l);
     }
@@ -2997,6 +3126,7 @@ static value call_reached(lowering *l, const expr *call, method *m, const value 
             SAY(l, call->at, "PUE0009: " STR_FMT "::" STR_FMT " has no body in the project's sources", STR_ARG(one->owner->name), STR_ARG(one->name));
             return lost(l);
         }
+        if (says_shows(l, call->at, one)) return lost(l);
     }
     if (!takes_all(l, call, m, text(STR_FMT, STR_ARG(m->name)))) return lost(l);
     texts args = {0};
@@ -3315,8 +3445,9 @@ static value static_call(lowering *l, const expr *call, const expr *f)
         }
         return lost(l);
     }
-    SAY(l, call->at, "PUE0002: simulated code can't call " STR_FMT "::" STR_FMT, STR_ARG(of), STR_ARG(n));
     const char *instead = unreal_only(n);
+    if (!instead && of.len > 1 && of.ptr[0] == 'U' && isupper((unsigned char)of.ptr[1]) && shows(l, call->at, str_from(text(STR_FMT "::" STR_FMT, STR_ARG(of), STR_ARG(n))), false)) return lost(l);
+    SAY(l, call->at, "PUE0002: simulated code can't call " STR_FMT "::" STR_FMT, STR_ARG(of), STR_ARG(n));
     NOTE(l, "%s", instead ? instead : "what Unreal alone has is reached from Tick, which runs every frame on this machine");
     return lost(l);
 }
@@ -3666,8 +3797,9 @@ static value lower_call(lowering *l, const expr *e)
         }
         value asked;
         if (t->kind == K_OBJECT && t->of && asks_field(l, e, t->of, &asked)) return asked;
-        SAY(l, e->at, "PUE0002: simulated code can't call " STR_FMT " here", STR_ARG(n));
         const char *instead = unreal_only(n);
+        if (!instead && shows(l, e->at, n, false)) return lost(l);
+        SAY(l, e->at, "PUE0002: simulated code can't call " STR_FMT " here", STR_ARG(n));
         NOTE(l, "%s", instead ? instead : "what Unreal alone has is reached from Tick, which runs every frame on this machine");
         return lost(l);
     }
@@ -3774,8 +3906,9 @@ static value lower_call(lowering *l, const expr *e)
         NOTE(l, "write a function for each type it's called with");
         return lost(l);
     }
-    SAY(l, e->at, "PUE0002: simulated code can't call " STR_FMT, STR_ARG(n));
     const char *instead = unreal_only(n);
+    if (!instead && shows(l, e->at, n, false)) return lost(l);
+    SAY(l, e->at, "PUE0002: simulated code can't call " STR_FMT, STR_ARG(n));
     if (instead) NOTE(l, "%s", instead);
     else NOTE(l, "it calls methods of simulated classes, the project's own functions, and Match, Input, FMath and the Actor's place. What Unreal alone has is "
                  "reached from Tick, which runs every frame on this machine");
@@ -6992,6 +7125,7 @@ typedef struct shown {
     str name;
     const decl *of; // The simulated class it points at, or a wheel's, NULL for what only hides a field
 } shown;
+typedef VEC(shown) shown_names;
 
 static bool assigns(const tok *t)
 {
@@ -7011,13 +7145,49 @@ static bool unreal_runs(const method *m)
     return !m->mark && m->overrides && !m->over && !m->reached;
 }
 
+// A look at what a helper changes, which says nothing: the first it finds is kept here in place of an error
+static struct {
+    bool on;
+    loc at;
+    const char *what; // "Gold", NULL where it's nothing to name
+    method *shows;    // The helper that's looked at
+    // What it asks that only simulated code can, and changes nothing by: a timer of the match's. In one that has what's this
+    // machine's too, that line is what's wrong
+    loc asks_at;
+    const char *asks;
+} probe;
+
+// ...and what it has of this machine's. `bare`: a field with no UPROPERTY. `by`: the helper it calls that does
+static void showed(const loc at, const str name, const bool bare, const method *by)
+{
+    if (!probe.on || probe.shows->shows_at.line) return;
+    probe.shows->shows_at = at;
+    probe.shows->shows = name;
+    probe.shows->shows_bare = bare;
+    probe.shows->shows_by = by;
+}
+
+static bool probed_ask(const loc at, const char *what)
+{
+    if (probe.on && !probe.asks_at.line) {
+        probe.asks_at = at;
+        probe.asks = what;
+    }
+    return probe.on;
+}
+
+static bool probed(const loc at, const char *what)
+{
+    if (probe.on && !probe.at.line) {
+        probe.at = at;
+        probe.what = what;
+    }
+    return probe.on;
+}
+
 // Where a change of the match's that `m` can't make goes: `write` is what to write there, and `more` what else to say
 static void say_where(const method *m, const char *write, const char *more)
 {
-    if (m->unrun.len) {
-        diag_note(STR_FMT " runs " STR_FMT ", and nothing runs " STR_FMT ". Call " STR_FMT ".Run(this) in a SIMULATE method%s", STR_ARG(m->unrun), STR_ARG(m->name), STR_ARG(m->unrun), STR_ARG(m->unrun), more);
-        return;
-    }
     static const struct {
         const char *name, *mark;
     } lives[] = {{"BeginPlay", "Spawned"}, {"PostInitializeComponents", "Spawned"}, {"InitializeComponent", "Spawned"}, {"EndPlay", "Destroyed"}, {"Destroyed", "Destroyed"}, {"BeginDestroy", "Destroyed"}};
@@ -7026,18 +7196,19 @@ static void say_where(const method *m, const char *write, const char *more)
         diag_note("write %s in an ON(%s) method%s", write, lives[i].mark, more);
         return;
     }
-    if (m->mark || unreal_runs(m)) diag_note("write %s in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand%s", write, more);
-    else diag_note("nothing the match runs calls " STR_FMT ". Call it from a SIMULATE, ON or COMMAND method, or mark it: SIMULATE() runs it every tick, and COMMAND() when a player sends it%s", STR_ARG(m->name), more);
+    diag_note("write %s in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand%s", write, more);
 }
 
 static void say_undone(const loc at, const method *m, const char *what, const str name)
 {
+    if (probed(at, text(STR_FMT, STR_ARG(name)))) return;
     diag_error(at, "PUE0006: " STR_FMT " is this machine's, and %s the match's, which writes over this", STR_ARG(m->name), text(what, STR_ARG(name)));
     say_where(m, "it", "");
 }
 
 static void say_nothing(const method *m, const tok *name, const char *what)
 {
+    if (probed(name->at, text(strcmp(what, "wheel") == 0 ? "a %s" : "its %s", what))) return;
     diag_error(name->at, "PUE0006: " STR_FMT " changes the match's %s, and " STR_FMT " is this machine's: it does nothing here", STR_ARG(name->s), what, STR_ARG(m->name));
     say_where(m, "it", "");
 }
@@ -7068,6 +7239,7 @@ static void check_shown_wheel(const method *m, const tok *name)
     if (changes || !setter) return;
     while (tok_is(next, ".") && next[1].kind == T_NAME) next += 2; // FrontLeft->ForwardFriction.Stiffness = 2
     if (!assigns(next) && !tok_is(name - 2, "++") && !tok_is(name - 2, "--")) return;
+    if (probed(name->at, "a wheel")) return;
     diag_error(name->at, "PUE0006: " STR_FMT " is what the match made its wheel with, and " STR_FMT " is this machine's: this changes nothing", STR_ARG(name->s), STR_ARG(m->name));
     say_where(m, text("%s(...)", setter), "");
 }
@@ -7075,6 +7247,7 @@ static void check_shown_wheel(const method *m, const tok *name)
 // Errors where a method Unreal runs, or one that it calls, changes what is the match's. Its body may be any C++, so it's
 // looked at a token at a time, and what can't be told is let be
 static void check_shown(const lowering *l, method *m);
+static void check_mixed(const lowering *l, method *m);
 
 // Hinge->SetAngularOrientationTarget(...) there: the match's, which this machine only shows. What it reads of one is what
 // Unreal's own physics has, which holds none of the match's Actors
@@ -7083,11 +7256,13 @@ static void check_shown_constraint(const method *m, const tok *name)
     static const char *const reads[] = {"GetCurrentTwist", "GetCurrentSwing1", "GetCurrentSwing2", "GetConstraintForce", "IsBroken"};
     for (size_t i = 0; tok_is(name + 1, "(") && i < sizeof reads / sizeof *reads; i++) {
         if (!str_eq_c(name->s, reads[i])) continue;
+        if (probed_ask(name->at, "what holds it")) return;
         diag_error(name->at, "PUE0006: " STR_FMT " gives this machine nothing in " STR_FMT ": the match holds the two, and Unreal's own physics doesn't", STR_ARG(name->s), STR_ARG(m->name));
         diag_note("keep it in a UPROPERTY in a SIMULATE method, Swung = Hinge->" STR_FMT "(%s);, and read that here", STR_ARG(name->s), i == 3 ? "Force, Torque" : "");
         return;
     }
     if (str_eq_c(name->s, "OnConstraintBroken")) {
+        if (probed_ask(name->at, "what holds it")) return;
         diag_error(name->at, "PUE0006: OnConstraintBroken is never called in " STR_FMT ": the match holds the two, and Unreal's own physics doesn't", STR_ARG(m->name));
         diag_note("write a method of the Actor's marked ON(ConstraintBroken, Local), which this machine hears it by, or ON(ConstraintBroken) for the match to");
         return;
@@ -7107,26 +7282,91 @@ static bool changes_any(const lowering *l, const method *m)
     return changes;
 }
 
+// What `m`, a helper, changes of the match, itself or by a helper it calls. False for nothing of it
+static bool changes_here(const lowering *l, method *m)
+{
+    if (!m->changes_looked) {
+        m->changes_looked = true;
+        const bool in = probe.on, shown = m->shown;
+        const loc at = probe.at, asks_at = probe.asks_at;
+        const char *const what = probe.what, *const asks = probe.asks;
+        method *const shows = probe.shows;
+        probe.asks_at = (loc){0};
+        probe.on = true;
+        probe.shows = m;
+        probe.at = (loc){0};
+        m->shown = false;
+        check_shown(l, m);
+        m->shown = shown;
+        const bool only_asks = !probe.at.line && !m->shows_at.line;
+        m->changes_at = only_asks ? probe.asks_at : probe.at;
+        m->changes_what = only_asks ? probe.asks : probe.what;
+        probe.on = in;
+        probe.at = at;
+        probe.what = what;
+        probe.shows = shows;
+        probe.asks_at = asks_at;
+        probe.asks = asks;
+    }
+    return m->changes_at.line;
+}
+
+static bool is_helper(const method *m) { return !m->mark && !m->tree && !unreal_runs(m); }
+
 static void check_shown_method(const lowering *l, const method *m, const loc at, method *called)
 {
     if (called->mark == M_COMMAND && !called->local) {
-        if (str_eq_c(m->name, event_graph)) return; // A call of a Blueprint's sends it
+        if (m && str_eq_c(m->name, event_graph)) return; // A call of a Blueprint's sends it
+        if (probed(at, text("by " STR_FMT, STR_ARG(called->name)))) return;
         diag_error(at, "PUE0006: " STR_FMT " is a COMMAND, which the match runs: called from " STR_FMT " it does nothing that lasts", STR_ARG(called->name), STR_ARG(m->name));
         diag_note("send it: SendCommand<&" STR_FMT "::" STR_FMT ">(...)", STR_ARG(called->owner->name), STR_ARG(called->name));
-    } else if (called->mark == M_VIEW_CALL) check_shown(l, called); // A plain call here: it plays now
-    else if (called->mark && !called->local) say_undone(at, m, STR_FMT " is", called->name);
-    else if (changes_any(l, called)) say_undone(at, m, "what " STR_FMT " changes is", called->name);
-    else {
-        const methods over = overriders(l, called, called->owner);
-        for (int i = 0; i < over.count; i++) // The class the pointer is to may be any of them
-            if (!over.items[i]->reached) check_shown(l, over.items[i]);
-        if (!called->reached) check_shown(l, called);
+        return;
     }
+    if (called->mark == M_VIEW_CALL) { // A plain call here: it plays now
+        if (!probe.on) check_shown(l, called);
+        return;
+    }
+    if (called->local) showed(at, called->name, false, NULL);
+    if (called->mark && !called->local) {
+        say_undone(at, m, STR_FMT " is", called->name);
+        return;
+    }
+    // The class the pointer is to may be any of them
+    const methods over = overriders(l, called, called->owner);
+    bool changes = changes_any(l, called), mixed = false;
+    const method *by = NULL;
+    for (int i = -1; i < over.count; i++) {
+        method *const one = i < 0 ? called : over.items[i];
+        if (one->local) continue;
+        const bool here = changes_here(l, one);
+        if (!here && !changes && one->shows_at.line) showed(at, one->name, false, one);
+        if (!here) continue;
+        if (!by) by = one;
+        changes = true;
+        mixed |= !one->reached && is_helper(one) && one->shows_at.line;
+    }
+    if (changes && probe.on) {
+        probed(at, by && by->changes_what ? by->changes_what : text("by " STR_FMT, STR_ARG(called->name)));
+        return;
+    }
+    if (mixed) { // Which is what's wrong, whoever calls it
+        for (int i = -1; i < over.count; i++) check_mixed(l, i < 0 ? called : over.items[i]);
+        return;
+    }
+    if (changes) {
+        const char *const what = text(by && by->changes_what ? "what " STR_FMT " changes (%s) is" : "what " STR_FMT " changes is", STR_ARG(called->name), by ? by->changes_what : "");
+        diag_error(at, "PUE0006: " STR_FMT " is this machine's, and %s the match's, which writes over this", STR_ARG(m->name), what);
+        say_where(m, "it", "");
+        return;
+    }
+    for (int i = -1; i < over.count && !probe.on; i++)
+        if (!(i < 0 ? called : over.items[i])->reached) check_shown(l, i < 0 ? called : over.items[i]);
 }
 
 // A handle of the match's own timers, in this machine's code: Unreal's timer manager there has no timer of its
 static void say_match_timer(const loc at, const method *m, const str name)
 {
+    if (probed_ask(at, text(STR_FMT, STR_ARG(name)))) return;
     diag_error(at, "PUE0006: " STR_FMT " names a timer of the match's, and " STR_FMT " is this machine's, whose own timers it isn't among", STR_ARG(name), STR_ARG(m->name));
     diag_note("to show how long is left, keep it where the match sets it: UPROPERTY() float " STR_FMT "Left = 0, and " STR_FMT "Left = GetWorldTimerManager().GetTimerRemaining(" STR_FMT ") in a "
         "SIMULATE method. For a timer of this machine's own, write an FTimerHandle of its own", STR_ARG(name), STR_ARG(name), STR_ARG(name));
@@ -7135,6 +7375,11 @@ static void say_match_timer(const loc at, const method *m, const str name)
 // Destroy(), and how long the Actor lasts
 static void check_shown_end(const method *m, const tok *name)
 {
+    if (probe.on && (str_eq_c(name->s, "Destroy") || str_eq_c(name->s, "SetLifeSpan") || str_eq_c(name->s, "GetLifeSpan"))) {
+        if (str_eq_c(name->s, "GetLifeSpan")) probed_ask(name->at, "how long it lasts");
+        else probed(name->at, "how long it lasts");
+        return;
+    }
     if (str_eq_c(name->s, "Destroy") || str_eq_c(name->s, "SetLifeSpan")) {
         diag_error(name->at, "PUE0006: when an Actor of the match's ends is the match's to say, and " STR_FMT " is this machine's", STR_ARG(m->name));
         say_where(m, text(STR_FMT "(%s)", STR_ARG(name->s), str_eq_c(name->s, "Destroy") ? "" : "2"), "");
@@ -7148,10 +7393,12 @@ static void check_shown_end(const method *m, const tok *name)
 static void say_stops(const method *m, const tok *name)
 {
     if (str_starts_with_c(name->s, "SetReplicate")) {
+        if (probe.on) return;
         diag_error(name->at, "PUE0020: " STR_FMT " is Unreal's own replication, which carries nothing of a match", STR_ARG(name->s));
         diag_note("take it off: every machine has the match by itself");
         return;
     }
+    if (probed(name->at, "whether something meets it")) return;
     diag_error(name->at, "PUE0006: whether something meets the Actor is the match's, and " STR_FMT " is this machine's", STR_ARG(m->name));
     say_where(m, text(STR_FMT "(...)", STR_ARG(name->s)), "");
 }
@@ -7163,6 +7410,7 @@ static void check_shown_level(const method *m, const tok *name)
     bool is = false;
     for (size_t i = 0; tok_is(name + 1, "(") && i < sizeof loads / sizeof *loads; i++) is |= str_eq_c(name->s, loads[i]);
     if (!is) return;
+    if (probed(name->at, "which levels the match is in")) return;
     const bool opens = str_starts_with_c(name->s, "Open");
     diag_error(name->at, "PUE0006: " STR_FMT " is this machine's, and which levels the match is in is the match's: %s", STR_ARG(m->name),
         opens ? "this would take this machine alone out of it" : "this would do it on this machine alone");
@@ -7192,7 +7440,7 @@ static void check_shown(const lowering *l, method *m)
         "SetActorRelativeRotation", "SetActorRelativeTransform", "SetActorRelativeScale3D", "TeleportTo", "AttachToActor", "DetachFromActor"};
     static const char *const stops[] = {"SetActorEnableCollision", "SetReplicates", "SetReplicateMovement"};
     if (m->shown || !m->from) return;
-    m->shown = true;
+    m->shown = !probe.on;
     const tok *const end = cpp_past(m->from);
     VEC(shown) own = {0};
     for (int i = 0; i < m->params.count; i++) {
@@ -7220,6 +7468,10 @@ static void check_shown(const lowering *l, method *m)
             if (called) check_shown_method(l, m, t->at, called);
         }
         if (tok_is(t - 1, "::") && str_eq_c(t[-2].s, "UGameplayStatics")) check_shown_level(m, t);
+        if (probe.on && tok_is(t - 1, "::") && tok_is(t + 1, "(")) {
+            if ((str_eq_c(t[-2].s, "UGameplayStatics") && (str_starts_with_c(t->s, "Play") || str_starts_with_c(t->s, "Spawn"))) || str_eq_c(t[-2].s, "UNiagaraFunctionLibrary"))
+                showed(t[-2].at, str_from(text(STR_FMT "::" STR_FMT, STR_ARG(t[-2].s), STR_ARG(t->s))), false, NULL);
+        }
         if (tok_is(t - 1, "::") && t[-2].kind == T_NAME && str_starts_with_c(t->s, "Execute_")) { // IOpens::Execute_Open(Lock)
             const decl *d = cpp_find(&l->prog, t[-2].s);
             method *called = d && d->face ? method_of(d, (str){t->s.ptr + 8, t->s.len - 8}) : NULL;
@@ -7248,6 +7500,9 @@ static void check_shown(const lowering *l, method *m)
                 break;
             }
             if (in->collider) {
+                bool known = !tok_is(next, "(") || sizes_one(name->s) || !collider_shows(name->s);
+                for (size_t i = 0; i < sizeof collider_calls / sizeof *collider_calls; i++) known |= str_eq_c(name->s, collider_calls[i]);
+                if (!known) showed(name->at, name->s, false, NULL);
                 if (in->used && (str_starts_with_c(name->s, "SetCollisionEnabled") || (l->sizes && sizes_one(name->s)))) say_nothing(m, name, "collision");
                 break;
             }
@@ -7256,11 +7511,15 @@ static void check_shown(const lowering *l, method *m)
                 method *called = tok_is(next, "(") ? method_of(in, name->s) : NULL;
                 if (called) check_shown_method(l, m, name->at, called);
                 for (size_t i = 0; !called && !in->component && tok_is(next, "(") && i < sizeof places / sizeof *places; i++)
-                    if (str_eq_c(name->s, places[i])) say_undone(name->at, m, "the Actor's place (" STR_FMT ") is", name->s);
+                    if (str_eq_c(name->s, places[i])) {
+                        if (!probed(name->at, "its place")) say_undone(name->at, m, "the Actor's place (" STR_FMT ") is", name->s);
+                    }
                 for (size_t i = 0; !called && !in->component && tok_is(next, "(") && i < sizeof stops / sizeof *stops; i++)
                     if (str_eq_c(name->s, stops[i])) say_stops(m, name);
                 if (!called && !in->component && tok_is(next, "(")) check_shown_end(m, name);
                 if (!in->component) check_shown_tag(l, m, name);
+                if (!called && plain_of(in, name->s)) showed(name->at, name->s, true, NULL);
+                if (!called && tok_is(next, "(") && (str_eq_c(name->s, "SetActorHiddenInGame") || str_starts_with_c(name->s, "DrawDebug"))) showed(name->at, name->s, false, NULL);
                 break;
             }
             if ((f->type->kind == K_BODY || f->type->kind == K_ANIMATOR) && tok_is(next, "->") && next[1].kind == T_NAME) check_shown_call(l, m, f->type->kind, next + 1);
@@ -7268,7 +7527,10 @@ static void check_shown(const lowering *l, method *m)
                 if (f->timed) say_match_timer(name->at, m, f->name);
                 break;
             }
-            if (f->constant || unheld(f->type) || (holds_collider(f->type) && !f->asked) || (f->type->kind == K_OBJECT && (!f->type->of || !points_at(f->type->of)))) break;
+            if (f->constant || unheld(f->type) || (holds_collider(f->type) && !f->asked) || (f->type->kind == K_OBJECT && (!f->type->of || !points_at(f->type->of)))) {
+                if ((f->type->kind == K_OBJECT || unreals(f->type)) && tok_is(next, "->")) showed(name->at, f->name, false, NULL);
+                break;
+            }
             const type *is = f->type;
             while (tok_is(next, "[")) {
                 next = cpp_past(next);
@@ -7309,51 +7571,100 @@ static bool sets_starts(const method *m)
 }
 
 // ...and so does what it calls of `of`'s. `m` is a constructor too, which is no method of its class's
-static void pass_starts(const decl *of, const method *m)
+static void pass_starts(const lowering *l, const decl *of, const method *m)
 {
     const tok *const end = cpp_past(m->from);
     for (const tok *t = m->sets ? m->sets : m->from + 1; t < end; t++) {
+        if (t->kind == T_NAME && tok_is(t - 1, "::") && t[-2].kind == T_NAME && tok_is(t - 3, "&") && !tok_is(t - 4, "<")) { // OnComponentHit.AddDynamic(this, &AGun::Struck)
+            const decl *d = str_eq_c(t[-2].s, "ThisClass") ? of : cpp_find(&l->prog, t[-2].s);
+            method *heard = d && d->simulated ? method_of(d, t->s) : NULL;
+            if (heard && !heard->mark) check_shown_method(l, m, t->at, heard);
+            continue;
+        }
         if (t->kind != T_NAME || !tok_is(t + 1, "(") || tok_is(t - 1, ".") || tok_is(t - 1, "::") || (tok_is(t - 1, "->") && !tok_is(t - 2, "this"))) continue;
         method *called = method_of(of, t->s);
         if (!called || called->mark || called->reached || called->shown || !called->from) continue;
         called->shown = true;
-        pass_starts(called->owner, called);
+        pass_starts(l, called->owner, called);
     }
 }
 
 static void pass_constructors(const lowering *l, const decl *d)
 {
-    for (int i = 0; i < d->constructs.count; i++) pass_starts(d, d->constructs.items[i]);
+    for (int i = 0; i < d->constructs.count; i++) pass_starts(l, d, d->constructs.items[i]);
     for (int i = 0; i < l->prog.bodies.count; i++) { // AHero::AHero() { ... }
         const method *b = l->prog.bodies.items[i];
-        if (str_eq(b->owner->name, d->name) && str_eq(b->name, d->name)) pass_starts(d, b);
+        if (str_eq(b->owner->name, d->name) && str_eq(b->name, d->name)) pass_starts(l, d, b);
     }
 }
 
-// The methods of each state machine and behavior tree nothing runs
-static void find_unrun(const lowering *l)
+// One that has what's this machine's and changes the match, which no caller makes right
+static void check_mixed(const lowering *l, method *m)
 {
-    for (int i = 0; i < l->machines.count; i++) {
-        const state_machine *machine = l->machines.items[i];
-        for (int k = 0; !machine->used && k < machine->states.count; k++) {
-            const state_entry *state = &machine->states.items[k];
-            method *const its[] = {state->enter, state->simulate, state->exit};
-            for (size_t n = 0; n < sizeof its / sizeof *its; n++)
-                if (its[n]) its[n]->unrun = machine->name;
+    if (!m->said_mixed && !m->shown && m->from && !m->reached && is_helper(m) && changes_here(l, m) && m->shows_at.line) say_mixed(m);
+}
+
+// Code of a class that isn't simulated, a widget's or a Player Controller's, from `t` to `end`, which calls a method that
+// changes the match. Its types are read off its tokens: the class may be any C++
+static void check_outside(const lowering *l, const method *m, const tok *t, const tok *end, shown_names *own)
+{
+    for (; t < end; t++) {
+        if (t->kind != T_NAME) continue;
+        const decl *d = cpp_find(&l->prog, t->s);
+        const tok *after = t + 1;
+        if (tok_is(t - 1, "Cast") || (tok_is(t - 1, "<") && tok_is(t - 2, "Cast"))) after = tok_is(after, ">") && tok_is(after + 1, "(") ? cpp_past(after + 1) : after;
+        else {
+            while (tok_is(after, "*") || tok_is(after, "&") || tok_is(after, ">") || tok_is(after, "const")) after++;
+            // APurse* Purse, TObjectPtr<APurse> Purse, and another's Purse that hides one
+            if (after > t && after->kind == T_NAME && !tok_is(t, "return") && (tok_is(after + 1, ";") || tok_is(after + 1, "=") || tok_is(after + 1, ",") || tok_is(after + 1, ")") || tok_is(after + 1, "{") || tok_is(after + 1, ":")) && !tok_is(t, "auto"))
+                vec_push(*own, ((shown){after->s, d && d->simulated && after > t + 1 ? d : NULL}));
+            if (tok_is(t, "auto") && after->kind == T_NAME && tok_is(after + 1, "=")) { // auto* Purse = Cast<APurse>(Hit)
+                const decl *to = tok_is(after + 2, "Cast") && tok_is(after + 3, "<") ? cpp_find(&l->prog, after[4].s) : NULL;
+                vec_push(*own, ((shown){after->s, to && to->simulated ? to : NULL}));
+            }
+            after = t + 1;
+            if (tok_is(t - 1, "::") && t[-2].kind == T_NAME && tok_is(t - 3, "&") && !tok_is(t - 4, "<")) { // &APurse::Refill, for a delegate
+                const decl *of = cpp_find(&l->prog, t[-2].s);
+                method *called = of && of->simulated ? method_of(of, t->s) : NULL;
+                if (called && !called->mark) check_shown_method(l, m, t->at, called);
+                continue;
+            }
+            if (tok_is(t - 1, ".") || tok_is(t - 1, "->") || tok_is(t - 1, "::")) continue;
+            d = NULL;
+            for (int i = own->count - 1; i >= 0; i--)
+                if (str_eq(own->items[i].name, t->s)) {
+                    d = own->items[i].of;
+                    break;
+                }
+        }
+        if (!d || !d->simulated || !tok_is(after, "->") || after[1].kind != T_NAME || !tok_is(after + 2, "(")) continue;
+        method *called = method_of(d, after[1].s);
+        if (called && !called->mark) check_shown_method(l, m, after[1].at, called);
+    }
+}
+
+static void check_outsides(const lowering *l, const int first_library)
+{
+    for (int i = 0; i < l->prog.decls.count; i++) {
+        const decl *d = l->prog.decls.items[i];
+        if (d->kind != D_CLASS || d->simulated || d->free || d->space || d->unreals || d->shared || d->row_of || !d->body || d->at.file >= first_library) continue;
+        const method m = {.name = d->name, .owner = (decl *)(uintptr_t)d};
+        shown_names own = {0};
+        check_outside(l, &m, d->body, cpp_past(d->body - 1), &own);
+        const int members = own.count;
+        for (int k = 0; k < l->prog.bodies.count; k++) {
+            const method *b = l->prog.bodies.items[k];
+            if (!b->from || !str_eq(b->owner->name, d->name)) continue;
+            own.count = members;
+            check_outside(l, &m, b->open ? b->open : b->from, cpp_past(b->from), &own);
         }
     }
-    for (int i = 0; i < l->trees.count; i++) {
-        const behavior_tree *tree = l->trees.items[i];
-        for (int k = 0; !tree->run->reached && k < tree->nodes.count; k++)
-            if (tree->nodes.items[k].leaf) tree->nodes.items[k].leaf->unrun = tree->name;
-    }
 }
 
-// What Unreal runs here first, with what it calls. Then each method with no mark that nothing the match runs calls: one that
-// changes what is the match's would do nothing
+// What Unreal runs here first, with what it calls. Then each method with no mark that nothing
+// the match runs calls, which is right as long as it's one thing: the match's or this machine's
 static void check_machines(const lowering *l)
 {
-    find_unrun(l);
     for (int step = 0; step < 3; step++)
         for (int i = 0; i < l->prog.decls.count; i++) {
             const decl *d = l->prog.decls.items[i];
@@ -7364,8 +7675,8 @@ static void check_machines(const lowering *l)
                 if (step == 0 && !starts && (m->local || m->mark == M_VIEW_CALL || unreal_runs(m))) check_shown(l, m);
                 else if (step == 1 && starts && !m->shown && m->from) {
                     m->shown = true;
-                    pass_starts(m->owner, m);
-                } else if (step == 2 && !m->mark && !m->reached && !m->tree && !d->library) check_shown(l, m);
+                    pass_starts(l, m->owner, m);
+                } else if (step == 2 && !starts && !d->library) check_mixed(l, m);
             }
         }
 }
@@ -7611,12 +7922,14 @@ bool unreal_lower(source *sources, const int count, const unreal_game *game, unr
     do pass(&l, game);
     while (l.grew && diag_error_count() == had);
     if (diag_error_count() == had) {
+        find_helpers(&l);
         l.said = true;
         l.lost = false; // What an earlier pass couldn't read yet, this one does or says
         pass(&l, game);
     }
     if (diag_error_count() == had) say_result_unset(&l);
     if (diag_error_count() == had) check_machines(&l);
+    if (diag_error_count() == had) check_outsides(&l, game->own < count ? sources[game->own].file : INT_MAX);
     if (l.lost && diag_error_count() == had)
         diag_error(l.lost_at.line ? l.lost_at : (loc){1, 1, sources[0].file}, "PUE0000: purr can't read this, and has no error that says why, which is purr's mistake. Write it another way, and please report the line");
     sb map = {0};

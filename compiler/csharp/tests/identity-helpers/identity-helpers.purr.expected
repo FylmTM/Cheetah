@@ -1,0 +1,82 @@
+settings
+{
+    title = "Helpers";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+component Turret
+{
+    int ammo = 5;
+    int heat;
+    local float shownHeat;
+}
+
+[Tick]
+system Turret_Tick(mut Turret turret)
+{
+    if (!Turret_CanFire()) return;
+    Turret_Spend(1);
+    Send(PurrShown_Game { self = this, line = 1751814 });
+    Send(PurrShown_Game_int { self = this, line = 1862439305, a0 = turret.ammo });
+    Send(PurrShown_Game { self = this, line = 1826083067 });
+    Send(PurrShown_Game { self = this, line = 1232645706 });
+    Send(PurrShownVerified_Game { self = this, line = 1201624671 });
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Turret);
+}
+
+bool Turret_CanFire() given (Turret turret)
+{
+    return turret.ammo > 0 && Turret_Share() < 1.0;
+}
+
+void Turret_Spend(int count) given (mut Turret turret, Entity self)
+{
+    turret.ammo -= count;
+    Turret_Warm(count);
+    Send(PurrShown_Game { self = self, line = 1647073683 });
+    Send(PurrShown_Game_int { self = self, line = 1212914557, a0 = count });
+}
+
+float Turret_Share() given (Turret turret)
+{
+    return Turret_Clamp(turret.heat / 10.0);
+}
+
+void Turret_Warm(int by) given (mut Turret turret)
+{
+    turret.heat += by;
+}
+
+float Turret_Clamp(float value)
+{
+    return value > 1.0 ? 1.0 : value;
+}
+
+[Shown]
+event PurrShownVerified_Game
+{
+    Entity self;
+    int line;
+}
+
+[Shown]
+event PurrShown_Game
+{
+    Entity self;
+    int line;
+}
+
+[Shown]
+event PurrShown_Game_int
+{
+    Entity self;
+    int line;
+    int a0;
+}

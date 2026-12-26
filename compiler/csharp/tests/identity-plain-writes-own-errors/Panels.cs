@@ -32,7 +32,7 @@ public class Panel : MonoBehaviour
         int floors = tower.floors;
         floors++;
         this.tower.floors = floors; // expect: PCS0506
-        new Row { health = 1, tower = tower }.Show();
+        new Row { health = 1, tower = tower }.Show(); // expect: PCS0506
     }
 
     // A class in it has its own first, then the simulated object's
@@ -44,7 +44,7 @@ public class Panel : MonoBehaviour
         public void Show()
         {
             health--;
-            tower.health = health; // expect: PCS0506
+            tower.health = health;
         }
     }
 }

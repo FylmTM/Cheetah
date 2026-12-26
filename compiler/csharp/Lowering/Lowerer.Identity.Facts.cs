@@ -715,6 +715,7 @@ namespace PurrNet.Cheetah.CSharp
             // Run reaches leaves through the field initializer. Both the generator and full lowering
             // need those call edges before Learn visits a caller, including helpers below each leaf.
             DiscoverBehaviorTrees();
+            helpersKnown = !porting; // (Identity.Helpers)
             var entries = new List<Facts>();
             foreach (var tree in GameTrees())
             {
@@ -1251,6 +1252,9 @@ namespace PurrNet.Cheetah.CSharp
                     f.Entity = true;
                 return;
             }
+            // A helper that is the engine's: said at the call as it is written, and nothing of it is followed (Identity.Helpers)
+            if (EngineHelper(original) != null)
+                return;
             var site = new CallSite { Node = call, Callee = original };
             // Through an interface classes of the simulation implement: open, to each class's body (Identity.Interfaces)
             bool through = InterfaceSite(site, receiver);

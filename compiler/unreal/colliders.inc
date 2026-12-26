@@ -164,8 +164,19 @@ static bool sizing_call(lowering *l, const expr *call, const str n, const value 
 
 static const char *const collider_calls[] = {"SetCollisionEnabled", "GetCollisionEnabled", "IsCollisionEnabled", "IsQueryCollisionEnabled", "IsPhysicsCollisionEnabled", "GetOwner"};
 
+// What's seen of one, which only this machine has: SetVisibility, SetMaterial. The rest the match has another way
+static bool collider_shows(const str n)
+{
+    static const char *const matchs[] = {"SetGenerateOverlapEvents", "DestroyComponent", "GetComponentLocation", "SetSimulatePhysics"};
+    bool other = str_starts_with_c(n, "SetCollision");
+    for (size_t i = 0; i < sizeof matchs / sizeof *matchs; i++) other |= str_eq_c(n, matchs[i]);
+    for (size_t i = 0; i < sizeof force_names / sizeof *force_names; i++) other |= str_eq_c(n, force_names[i]);
+    return !other;
+}
+
 static void say_no_collider(lowering *l, const loc at, const str n)
 {
+    if (collider_shows(n) && shows(l, at, n, false)) return;
     SAY(l, at, "PUE0007: a collision component has no " STR_FMT " in simulated code", STR_ARG(n));
     static const named instead[] = {
         {"SetCollisionProfileName", "write what the preset turns on or off, SetCollisionEnabled(ECollisionEnabled::NoCollision), and what the Actor meets by its body: Body->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);"},

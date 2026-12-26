@@ -92,15 +92,18 @@ await build(quiet);
 const againMs = performance.now() - againStart;
 check('a build of a project that didn\'t change runs no purr web', statSync(gameModule).mtimeMs === writtenAt);
 console.log(`   the unchanged build took ${againMs.toFixed(0)} ms`);
-// A method that changes the match, with no mark and no caller: an error at its line
+// A method that changes the match, with no mark and no caller, is let be. One that uses the page too is an error at that line
 const starter = readFileSync(gameFile, 'utf8');
-const unmarked = starter.replace('    @simulate ', '    update() { this.speed += 1; }\n    @simulate ');
-const unmarkedLine = unmarked.split(/\r?\n/).findIndex(line => line.includes('update()')) + 1;
-writeFileSync(gameFile, unmarked);
+writeFileSync(gameFile, starter.replace('    @simulate ', '    update() { this.speed += 1; }\n    @simulate '));
+const uncalled = await build(quiet).then(() => null, error => error);
+check('a build takes a method nothing calls', !uncalled, String(uncalled));
+const mixed = starter.replace('    @simulate ', '    update() { this.speed += 1; document.title = ""; }\n    @simulate ');
+const mixedLine = mixed.split(/\r?\n/).findIndex(line => line.includes('update()')) + 1;
+writeFileSync(gameFile, mixed);
 warned.length = 0;
-const uncalled = await build({ ...quiet, logLevel: 'warn', customLogger: listening }).then(() => false, () => true);
-check('a build refuses a method nothing calls', uncalled && warned.some(text =>
-    text.includes(`src/runner.ts:${unmarkedLine}:5: error PTS0015: Nothing calls update`)), warned.join('\n'));
+const mixes = await build({ ...quiet, logLevel: 'warn', customLogger: listening }).then(() => false, () => true);
+check('...and refuses one that changes the match and uses the page', mixes && warned.some(text =>
+    new RegExp(`src/runner\\.ts:${mixedLine}:\\d+: error PTS0003: update uses document`).test(text)), warned.join('\n'));
 writeFileSync(gameFile, starter);
 await build(quiet);
 const assets = readdirSync(join(app, 'dist', 'assets'));

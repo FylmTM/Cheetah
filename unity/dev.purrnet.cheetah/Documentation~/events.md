@@ -540,6 +540,8 @@ Refused, each with what to write instead (PCS0581, said at the `+=`):
   physics.** Do it in a `[Simulate]` method and keep what you need in a field.
 - **A method that changes the object it is handed** (`dead.hp = 0;`): call a method of that object's instead
   (`dead.Hit(...)`), which changes the object itself.
+- **A method that uses the engine's objects.** Subscribe it in an unmarked method such as `Start`, which runs on each
+  machine.
 - **A method with another count of values than the event hands.**
 
 ### Raises that can't end
