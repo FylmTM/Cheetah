@@ -80,6 +80,13 @@ namespace Identities.Editor
             PlayerSettings.SetScriptingBackend(named, backend);
             PlayerSettings.SetManagedStrippingLevel(named, ManagedStrippingLevel.High);
             PlayerSettings.productName = "Identities";
+            var development = Array.IndexOf(Environment.GetCommandLineArgs(), "-purr-development") >= 0;
+            var ticked = development;
+#if UNITY_7000_0_OR_NEWER
+            // A development build is the Debug variant's, whatever Development Build says (PurrPlayerBuild.IsDevelopment)
+            PlayerSettings.SetManagedCodeVariant(named, development ? ManagedCodeVariant.Debug : ManagedCodeVariant.Release);
+            ticked = Array.IndexOf(Environment.GetCommandLineArgs(), "-purr-release") >= 0;
+#endif
             var listed = EditorBuildSettings.scenes;
             const string menu = "Assets/Scenes/Menu.unity";
             var opensInMenu = Array.IndexOf(Environment.GetCommandLineArgs(), "-purr-menu") >= 0;
@@ -99,7 +106,7 @@ namespace Identities.Editor
                 locationPathName = output,
                 target = target,
                 targetGroup = BuildPipeline.GetBuildTargetGroup(target),
-                options = Array.IndexOf(Environment.GetCommandLineArgs(), "-purr-development") >= 0 ? BuildOptions.Development : BuildOptions.None,
+                options = ticked ? BuildOptions.Development : BuildOptions.None,
             };
             var started = DateTime.UtcNow;
             var report = BuildPipeline.BuildPlayer(options);

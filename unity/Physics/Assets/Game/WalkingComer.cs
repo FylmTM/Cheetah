@@ -3,10 +3,11 @@ using UnityEngine;
 
 namespace Yard
 {
-    // The Speeds scene's character, which walks at 2 m/s from a crate that comes after it (Comes.Walks): a class of its own,
+    // The Speeds scene's characters, which walk at 2 m/s as a crate comes at them (Comes.Walks and on): a class of its own,
     // since an object whose class asks for a body and a controller would have both. It hears as Comer does.
     public class WalkingComer : SimulatedIdentity
     {
+        public Vector3 walks;
         public int heard;
         public Vector3 met;
         PurrCharacterController controller;
@@ -15,7 +16,7 @@ namespace Yard
         void OnEarlySpawned() => controller = GetComponent<PurrCharacterController>();
 
         [Simulate]
-        void Walk() => controller.Move(Vector3.right * 2 * Match.deltaTime);
+        void Walk() => controller.Move(walks * Match.deltaTime);
 
         [On<Events.Touched>]
         void OnCollisionEnter(Collision collision)

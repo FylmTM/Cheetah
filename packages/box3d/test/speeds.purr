@@ -20,6 +20,7 @@ enum Way
     Pushed,     // ...which an impulse makes 2 there, once the two have met
     Made,       // Spawned in the crate after the step of tick 5, at 5 m/s, with an impulse
     Holds,      // A kinematic body sent 2 m/s that a part touches for
+    Walks,      // A character sent 2 m/s at the crate, which comes at it at 5: it counts as still
 }
 
 component Lane
@@ -35,23 +36,23 @@ struct Met
     float3 speed;
 }
 
-const float[12] STARTS = [-1.2, -1.2, -1.05, -1.05, -2.05, -1.95, -0.7, -1.2, -1.45, -1.45, -5, -1.2];
+const float[13] STARTS = [-1.2, -1.2, -1.05, -1.05, -2.05, -1.95, -0.7, -1.2, -1.45, -1.45, -5, -1.2, -1.5];
 
 singleton Speeds
 {
     int tick;
-    Met[12] movers;
-    Met[12] crates;
+    Met[13] movers;
+    Met[13] crates;
     Met held; // What Holds's part heard, which its body does
 }
 
 event(EarlySpawned) Setup(with Main)
 {
-    for (int i = 0; i < 12; i++)
+    for (int i = 0; i < 13; i++)
     {
         Way way = Way(i);
         float z = 10 * i;
-        Spawn(Body { position = float3(0, 0, z), velocity = way == Way.Thrown ? float3(-2, 0, 0) : float3(0, 0, 0), gravityScale = 0 },
+        Spawn(Body { position = float3(0, 0, z), velocity = float3(way == Way.Thrown ? -2.0 : way == Way.Walks ? -5.0 : 0.0, 0, 0), gravityScale = 0 },
               Box, Lane { way = way });
         if (way == Way.Made) continue;
         bool dynamic = way == Way.Thrown || way == Way.Slowed || way == Way.Pushed;
@@ -61,6 +62,7 @@ event(EarlySpawned) Setup(with Main)
         if (way == Way.Turned) mover.Add(Box { size = float3(0.2, 1, 4), offset = float3(0, 0, 2) });
         else if (way == Way.Holds) Spawn(Part { of = mover }, Box);
         else mover.Add(Box);
+        if (way == Way.Walks) mover.Add(CharacterController);
     }
 }
 
@@ -86,7 +88,7 @@ system Move(Speeds speeds, Lane lane, mut Body body, mut Target target)
     }
     if (sixth && lane.way == Way.Slowed) body.velocity.x = 1;
     if (sixth && lane.way == Way.Pushed) body.impulse = float3(-3000, 0, 0);
-    float by = lane.way == Way.Sent || lane.way == Way.Holds ? 0.04
+    float by = lane.way == Way.Sent || lane.way == Way.Holds || lane.way == Way.Walks ? 0.04
              : fifth && (lane.way == Way.SentOnce || lane.way == Way.SentSlower || lane.way == Way.PutAndSent) ? 0.1
              : sixth && lane.way == Way.SentSlower ? 0.02 : 0.0;
     if (by == 0) return;

@@ -496,7 +496,7 @@ jobs:
       # hub.docker.com/r/unityci/editor/tags. A new Unity line is added here.
       # 6000.0's last without extended support: the builds after it start with an Enterprise or Industry license alone
       matrix:
-        editor: [6000.0.85f2, 6000.3.31f1, 6000.4.12f1, 6000.5.11f1, 6000.6.12f1, 6000.7.1f1]
+        editor: [2022.3.62f3, 6000.0.85f2, 6000.3.31f1, 6000.4.12f1, 6000.5.11f1, 6000.6.12f1, 6000.7.1f1]
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
