@@ -3906,16 +3906,34 @@ static void ensure_hierarchy(program *prog, const bool local)
     vec_push(prog->singletons, state);
 }
 
+// Gives a component of purr's own its place among the game's. Past the limit that's said at the last one the game has,
+// and nothing is added: a set of components has no bit for it. `why` is what needs it.
+static bool add_own_component(program *prog, decl *d, const char *why)
+{
+    d->index = prog->components.count;
+    if (d->index < MAX_COMPONENTS) {
+        vec_push(prog->components, d);
+        return true;
+    }
+    d->index = 0;
+    loc at = {1, 1, 0};
+    for (int i = prog->components.count - 1; i >= 0; i--) {
+        if (!prog->components.items[i]->at.line) continue;
+        at = prog->components.items[i]->at;
+        break;
+    }
+    diag_error(at, "too many components; the limit is %d for now", MAX_COMPONENTS);
+    diag_note("%s needs one of its own", why);
+    return false;
+}
+
 // Visibility is ordinary match state. Opaque group IDs never get reused, and
 // typed override keys are stable qualified component names rather than indices.
 static void ensure_visibility(program *prog)
 {
     if (prog->visibility_state) return;
     prog->audience->named = prog->visibility_group->named = true;
-    if (prog->visibility->index < 0) {
-        prog->visibility->index = prog->components.count;
-        vec_push(prog->components, prog->visibility);
-    }
+    if (prog->visibility->index < 0) add_own_component(prog, prog->visibility, "Visibility");
     decl *policy = NEW(decl);
     policy->kind = DECL_STRUCT;
     policy->builtin = true;
@@ -3995,8 +4013,7 @@ static void ensure_shards(program *prog)
     f.name = str_from("source"); // The shard whose entity it is
     f.type = T_INT_;
     vec_push(ghost->fields, f);
-    ghost->index = prog->components.count;
-    vec_push(prog->components, ghost);
+    add_own_component(prog, ghost, "'shards = true;'");
     prog->shard_ghost = ghost;
     // An entity whose destroy waits on a border, until its Destroyed handlers can
     // run: nothing else runs for it meanwhile
@@ -4007,8 +4024,7 @@ static void ensure_shards(program *prog)
     dying->c_name = "purr_dying";
     f.name = str_from("since"); // The tick its destroy first waited
     vec_push(dying->fields, f);
-    dying->index = prog->components.count;
-    vec_push(prog->components, dying);
+    add_own_component(prog, dying, "'shards = true;'");
     prog->shard_dying = dying;
     // An entity spawned with no position goes where the entity whose code
     // spawned it is
@@ -4020,8 +4036,7 @@ static void ensure_shards(program *prog)
     f.name = str_from("of");
     f.type = (type){TY_ENTITY, NULL};
     vec_push(anchor->fields, f);
-    anchor->index = prog->components.count;
-    vec_push(prog->components, anchor);
+    add_own_component(prog, anchor, "'shards = true;'");
     prog->shard_anchor = anchor;
     f.type = T_INT_;
 
@@ -18119,8 +18134,7 @@ static void check_settings(checker *c)
         far->builtin = true;
         far->name = far->qualified = str_from("purr_far");
         far->c_name = "purr_far";
-        far->index = prog->components.count;
-        vec_push(prog->components, far);
+        add_own_component(prog, far, prog->owned_prediction ? "'prediction = Prediction.Owned;'" : "'predictionRange'");
         prog->predict_far = far;
     }
 }
@@ -18145,8 +18159,7 @@ static decl *far_filter(const checker *c, const param *p, const decl *found)
         far->builtin = true;
         far->name = far->qualified = str_from("purr_far");
         far->c_name = "purr_far";
-        far->index = prog->components.count;
-        vec_push(prog->components, far);
+        if (!add_own_component(prog, far, "'Far'")) return NULL;
         prog->far_absent = far;
     }
     return prog->far_absent;
