@@ -1854,7 +1854,8 @@ namespace PurrNet.Cheetah.CSharp
                 }
             }
             line.EveryTick = unconditional && Has(f.Method, "Simulate");
-            line.MayKeep = unconditional && SetOrRaise(line.Node, m, out _) != null && line.Values.Count > 0 && line.Values.All(v => v.Field != null)
+            // (Godot keeps no line true: a raise calls its listeners each time it is passed, as a C# event does)
+            line.MayKeep = !IsGodotHost && unconditional && SetOrRaise(line.Node, m, out _) != null && line.Values.Count > 0 && line.Values.All(v => v.Field != null)
                 && line.Declares.Count == 0 && !line.Node.Under<IdentifierNameSyntax>().Any(id => m.GetSymbolInfo(id).Symbol is ILocalSymbol local && f.ShownLocals.Contains(local))
                 && !RaisesHeard(line.Node, m); // a raise the simulation's code hears is its own call, each time it is passed (Identity.Events)
         }
@@ -2136,7 +2137,7 @@ namespace PurrNet.Cheetah.CSharp
             if (literal != null)
                 Report(line.Node, "PCS0922", $"Shown once: {once}{values} To follow the fields instead, write {literal}.");
             else if (line.EveryTick)
-                Report(line.Node, "PCS0923", $"Shown every tick: `{shown}` runs on each machine every tick for each `{f.Identity.Name}`.{values} To follow fields at no cost, set a Unity member from them alone (`bar.fillAmount = health / (float)maxHealth;`). To show something that happens, put it under an `if`.");
+                Report(line.Node, "PCS0923", $"Shown every tick: `{shown}` runs on each machine every tick for each `{f.Identity.Name}`.{values}{(IsGodotHost ? " To show a field as it is, read it in a [View] method." : " To follow fields at no cost, set a Unity member from them alone (`bar.fillAmount = health / (float)maxHealth;`).")} To show something that happens, put it under an `if`.");
             else
                 Report(line.Node, "PCS0920", $"Shown once: {once}{values}");
         }

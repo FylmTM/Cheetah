@@ -1,0 +1,48 @@
+settings
+{
+    title = "EventsPlainListeners";
+    tickRate = 60;
+}
+
+scene Main { }
+
+component Fighter
+{
+    int Hp;
+    int MaxHp = 10;
+    int Age;
+}
+
+event(PlayerJoined e) Fighter_Joined()
+{
+    Spawn(Fighter { Hp = 5 }, Owner { player = e.player });
+}
+
+command() Fighter_Heal(mut Fighter fighter, with ownership)
+{
+    fighter.Hp++;
+    Send(PurrShown_Game_int { self = this, line = 1685333788, a0 = fighter.Hp });
+}
+
+command() Fighter_HealTwice(mut Fighter fighter, with ownership)
+{
+    fighter.Hp++;
+    Send(PurrShown_Game_int { self = this, line = 91325744, a0 = fighter.Hp });
+    fighter.Hp++;
+    Send(PurrShown_Game_int { self = this, line = 1612485616, a0 = fighter.Hp });
+}
+
+[Tick]
+system Fighter_Live(mut Fighter fighter)
+{
+    fighter.Age++;
+    Send(PurrShown_Game_int { self = this, line = 403750159, a0 = fighter.Age });
+}
+
+[Shown]
+event PurrShown_Game_int
+{
+    Entity self;
+    int line;
+    int a0;
+}

@@ -1,0 +1,3 @@
+# What a message advises, where the advice is the point: `<ID> <text>` (compiler/csharp/Cli/Program.cs, CheckErrors).
+
+PCS0923 To show a field as it is, read it in a [View] method. To show something that happens, put it under an `if`.
