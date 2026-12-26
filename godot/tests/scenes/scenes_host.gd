@@ -15,9 +15,12 @@ const RIG := "res://tests/scenes/rig.tscn"
 const LEVEL_2 := "res://tests/scenes/level_2.tscn"
 const RESULT := "user://scenes_client.json"
 const SHOWN := "user://scenes_client_shown.txt"   # how many of the levels the client has shown
+const PART := "user://scenes_client_part.txt"     # what the client shows of the scene beside the level (part_seen)
 const LIMIT_MS := 90000
 
 var opened := false
+var part_step := 0
+var part_asked := false
 var inspecting := false
 var client := -1
 var phase := 0
@@ -31,6 +34,7 @@ var level_ticks: Array[int] = []   # the tick each level shown came at, by Match
 func _initialize() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(RESULT))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SHOWN))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(PART))
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
 
 
@@ -42,6 +46,9 @@ func _process(_delta: float) -> bool:
 		return _finish(["the host's runner failed: " + runner.error])
 	if Time.get_ticks_msec() > LIMIT_MS:
 		if phase == 0 and inspecting:
+			if part_asked:
+				return _finish(["the scene beside the level isn't %s: here it is \"%s\", and on the client \"%s\"" % [
+					["open", "gone"][part_step], part_seen(self), FileAccess.get_file_as_string(PART)]])
 			return _finish(["the spawner command didn't distinguish the assigned PackedScene from null"])
 		return _finish(["at step %d after %d ms: %s" % [phase, LIMIT_MS, seen(self, RIG if phase < 3 else LEVEL_2, born)]])
 	if not opened and runner.simulation and runner.packet and runner.packet.tick > 5:
@@ -65,6 +72,9 @@ func _process(_delta: float) -> bool:
 						return _finish(["couldn't send inspect_scene"])
 					inspecting = true
 				if not spawner.command_saw_body:
+					return false
+				if part_step < 2:
+					_part_beside()
 					return false
 				level_ticks.append(level_tick())
 				_next(runner, "restart", tick)
@@ -95,6 +105,39 @@ func _process(_delta: float) -> bool:
 				failures.append("Match.time_since_level_load: the levels came at ticks %s on the host and %s on the client" % [level_ticks, theirs])
 			return _finish(failures, "ok: two machines with no window, each showing the match's scene changes (host: %s; client: %s)" % ["; ".join(said), r.get("seen", "")])
 	return false
+
+
+# A second scene beside the level (part.tscn), opened, seen whole on both machines, and let go of on both
+func _part_beside() -> void:
+	var arena: SceneArena = Simulated.find_all(SceneArena)[0]
+	var wanted: String = ["open", "gone"][part_step]
+	if not part_asked:
+		part_asked = true
+		if not Simulated.send_command(arena.open_part if part_step == 0 else arena.close_part, []):
+			_finish(["the host couldn't have the second scene %s: the error above says why" % wanted])
+	elif part_seen(self) == wanted and FileAccess.file_exists(PART) and FileAccess.get_file_as_string(PART) == wanted:
+		said.append("a scene beside the level %s at tick %d" % [wanted, Match.tick])
+		part_asked = false
+		part_step += 1
+
+
+## "open" where this machine shows the second scene whole beside the level, its nodes with no script and its simulated
+## node, which stands on that scene's ground; "gone" where nothing of it is left; else what there is of it
+static func part_seen(tree: SceneTree) -> String:
+	var parts := Simulated.find_all(ScenePart)
+	var guards := Simulated.find_all(SceneGuard)
+	var left := tree.root.find_children("Ground", "StaticBody3D", true, false).size()
+	if parts.is_empty() and guards.is_empty() and left == 0:
+		return "gone"
+	if parts.size() != 1 or guards.size() != 1:
+		return "%d parts, %d guards and %d grounds" % [parts.size(), guards.size(), left]
+	var part: ScenePart = parts[0]
+	var guard: SceneGuard = guards[0]
+	if part.get_parent() != tree.current_scene or not part.has_node("Sign") or not part.has_node("Ground/Shape") or part.get_node_or_null("Room/Guard") != guard:
+		return "the second scene's nodes aren't as it has them"
+	if part.opened_at < 0 or guard.steps < 5 or not guard.on_ground or not guard.global_position.is_equal_approx(Vector3(20, 1, 0)):
+		return "opened at tick %d, its guard at step %d, on its ground: %s, at %s" % [part.opened_at, guard.steps, guard.on_ground, guard.global_position]
+	return "open"
 
 
 # How many levels the client has shown: it can be seconds behind on a machine that builds

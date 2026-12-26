@@ -1,0 +1,25 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/scenes/scene_part.gd" id="part"]
+[ext_resource type="Script" path="res://tests/scenes/scene_guard.gd" id="guard"]
+
+[sub_resource type="BoxShape3D" id="box"]
+size = Vector3(4, 1, 4)
+
+[node name="Part" type="Node3D"]
+script = ExtResource("part")
+
+[node name="Sign" type="Label3D" parent="."]
+text = "Shop"
+
+[node name="Ground" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="Ground"]
+shape = SubResource("box")
+
+[node name="Room" type="Node3D" parent="."]
+
+[node name="Guard" type="Node3D" parent="Room"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+script = ExtResource("guard")
