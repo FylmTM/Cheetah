@@ -558,6 +558,12 @@ namespace PurrNet.Cheetah.Editor
             // While the game plays, Unity says it compiles (isCompiling) from a script's change until the scripts are
             // loaded, which is Play's end where they wait for it: asked there is whether its compile goes on now
             if (EditorApplication.isUpdating || (EditorApplication.isPlaying ? PlayWaitsForUnity : EditorApplication.isCompiling)) return;
+            // The package is another version whose C# is the same: Unity compiles nothing for it, and would load nothing
+            if (PurrUpdate.Unloaded != null && !EditorUtility.scriptCompilationFailed && !EditorApplication.isPlayingOrWillChangePlaymode)
+            {
+                EditorUtility.RequestScriptReload();
+                return;
+            }
             // The package's own purr isn't here yet: it is fetched, begun here where the scripts have only just
             // loaded, and what is owed is built when it is here, which it says (Changed). Nothing is an error meanwhile.
             if (PurrToolchain.Coming()) return;
