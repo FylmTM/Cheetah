@@ -540,7 +540,7 @@ the spawn point. For a stationary respawn, set the position and clear velocity b
   is `transform.basis * direction` (`Transform.Basis * direction` in C#).
 - `get_slide_collision_count()`, `get_slide_collision(i)` and `get_last_slide_collision()` give what its move met, a
   `KinematicCollision3D` with `get_normal()`, `get_position()`, `get_collider()`, `get_travel()`, `get_remainder()` and
-  `get_angle(up)`; `get_real_velocity()` and `get_last_motion()` too. Where it stopped against several things at once,
+  `get_angle(0, up)`; `get_real_velocity()` and `get_last_motion()` too. Where it stopped against several things at once,
   `get_collision_count()` is how many, one contact for each shape it touches, and `get_collider(1)`, `get_normal(1)`,
   `get_position(1)` and `get_angle(1, up)` ask the second.
 - `move_and_collide(motion)` moves it once along `motion` and gives what stopped it, or `null`. It keeps one contact, as in
@@ -644,7 +644,8 @@ public partial class Marksman : SimulatedRigidBody3D
     void Fire()
     {
         var space = Simulated.Rewind3D();
-        var shot = space.IntersectRay(PhysicsRayQueryParameters3D.Create(Position, Position + Vector3.Forward * 50f));
+        var ray = PhysicsRayQueryParameters3D.Create(Position, Position + Vector3.Forward * 50f);
+        var shot = space.IntersectRay(ray);
         HitAny = shot.Count > 0;
     }
 }

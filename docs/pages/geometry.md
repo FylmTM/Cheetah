@@ -74,10 +74,13 @@ func _build() -> void:
 ```csharp godot-csharp file=Island.cs
 using System.Collections.Generic;
 
-public partial class Island : SimulatedIdentity
+public partial class Island : SimulatedStaticBody3D
 {
     public int Triangles;
     public Vector3 Middle;
+
+    [On<Events.EarlySpawned>]
+    void Prepare() => AddComponent(new PurrMeshCollider());
 
     [On<Events.Spawned>]
     void Build(PurrMeshCollider collider)
@@ -269,8 +272,15 @@ Mesh->CreateMeshSection(0, Ground.Vertices, Ground.GetTriangles(), Ground.Normal
 
 ## The mesh as a collider
 
+:::unity web unreal
 A mesh collider is a static body's shape: dynamic and kinematic bodies don't collide with one. Set it again whenever
 the mesh changes, or clear it.
+:::
+
+:::godot godot-csharp
+Only a static body can have a mesh collider. Dynamic and kinematic bodies collide with it. Set it again whenever the
+mesh changes, or clear it.
+:::
 
 :::unity
 - Add a `PurrMeshCollider` to an object with no dynamic `PurrRigidbody`, and call `Set(mesh)` on it (or
@@ -278,16 +288,16 @@ the mesh changes, or clear it.
 :::
 
 :::godot-csharp
-- Give the entity a `PurrMeshCollider` (`Spawn(new Island(), new PurrMeshCollider())`, or a `PurrMeshCollider` child
-  node), take it as a parameter, and call `Set(mesh)` on it (or `Set(vertices, indices)`). `Clear()` removes the shape.
+- Put the script on a `StaticBody3D` in your scene and extend `SimulatedStaticBody3D`. Add a `PurrMeshCollider` in
+  `EarlySpawned`, take it as a parameter in a later method, and call `Set(mesh)` on it (or `Set(vertices, indices)`).
+  `Clear()` removes the shape.
 :::
 
 :::godot
-- `PurrMeshCollider.set_mesh(node, mesh)` sets it (`set_triangles(node, vertices, indices)` from your own lists), and
-  `PurrMeshCollider.clear(node)` removes it.
-- Only a `StaticBody3D` collides with a mesh. To spawn pieces of ground, make a scene with a `SimulatedIdentity` root,
-  a `StaticBody3D` child and a `SimulatedComponent` child, and set the mesh from a `SimulatedSystem` registered
-  `.before(Stages.PHYSICS)`.
+- `PurrMeshCollider.set_mesh(node, mesh)` sets it on a `StaticBody3D` (`set_triangles(node, vertices, indices)` from
+  your own lists), and `PurrMeshCollider.clear(node)` removes it.
+- To spawn pieces of ground, make a scene with a `SimulatedIdentity` root, a `StaticBody3D` child and a
+  `SimulatedComponent` child, and set the mesh from a `SimulatedSystem` registered `.before(Stages.PHYSICS)`.
 :::
 
 :::web

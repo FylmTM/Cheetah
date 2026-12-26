@@ -458,6 +458,9 @@ of its script, and changes that node's own state, as `queue_free()` here ([Event
 :::godot-csharp
 `QueueFree()` is the same as the entity's `Destroy()`. `other.QueueFree()` destroys another simulated node, and
 `Destroy(entity)` or `entity.Destroy()` an `Entity` you hold.
+
+A destroyed node that you placed in the scene stays in Godot's tree, hidden, and its `_Process` still runs. Begin
+`_Process` with `if (!Alive) return;`.
 :::
 
 :::web
@@ -858,11 +861,18 @@ slower to ask. An Actor that isn't simulated is in no match, so no tag finds it 
 simulated code asks for. In `Tick`, code of yours may give an Actor any tag simulated code doesn't name.
 :::
 
-:::unity godot-csharp
+:::unity
 Every simulated object is also an entity of the match, an `Entity`. A field of a simulated class's type
 (`public Target target;`) names another object and reads better, but an `Entity` kept in a field does the same: it
 stays valid after the object is gone, and tests as gone. An entity is sent events (`target.Send(...)`), destroyed
 (`entity.Destroy()`) and snapped (`entity.Snap()`, below).
+:::
+
+:::godot-csharp
+Every simulated object is also an entity of the match, an `Entity`. A field of a simulated class's type
+(`public Target Target;`) names another object, and is `null` once that is gone. Of an `Entity` kept in a field, ask
+`world.Exists(target)`, with a `World world` parameter on the method. An entity is sent events (`target.Send(...)`),
+destroyed (`entity.Destroy()`) and snapped (`entity.Snap()`, below).
 :::
 
 :::unity
