@@ -19,6 +19,7 @@
         { "name": "rider", "key": "rider", "kind": "state", "serialized": true, "shape": 8 },
         { "name": "walker", "key": "walker", "kind": "state", "serialized": true, "shape": 9 },
         { "name": "climber", "key": "climber", "kind": "state", "serialized": true, "shape": 10 },
+        { "name": "chased", "key": "chased", "kind": "state", "serialized": true, "shape": 11 },
         { "name": "spare", "key": "spare", "kind": "unity", "serialized": true },
         { "name": "seen", "key": "seen", "kind": "unity", "serialized": true }
       ],
@@ -84,7 +85,13 @@
       "requires": ["Box3D.CharacterController"],
       "methods": [],
       "commands": [],
-      "views": [{ "method": "Steps", "kind": "view", "takes": ["own"], "line": 36 }] }
+      "views": [{ "method": "Steps", "kind": "view", "takes": ["own"], "line": 36 }] },
+    { "name": "Views.Needle", "class": "Views.Needle", "file": "Tread.cs", "line": 42, "transform": false,
+      "fields": [{ "name": "at", "key": "at", "kind": "unity", "serialized": true }],
+      "requires": ["Box3D.Car"],
+      "methods": [],
+      "commands": [],
+      "views": [{ "method": "Turns", "kind": "view", "takes": ["own"], "line": 46 }] }
   ],
   "shapes": [
     { "form": "number", "type": "int" },
@@ -97,7 +104,8 @@
     { "form": "list", "type": "List<Views.Axle>", "element": 6 },
     { "form": "entity", "type": "Entity", "of": "PurrAnimator" },
     { "form": "entity", "type": "Entity", "of": "PurrCharacterController" },
-    { "form": "entity", "type": "Entity", "of": "CharacterController" }
+    { "form": "entity", "type": "Entity", "of": "CharacterController" },
+    { "form": "entity", "type": "Entity", "of": "PurrCar" }
   ],
   "enums": [],
   "staticViews": [

@@ -203,7 +203,15 @@ func _open_match() -> void:
 			_fail("Cheetah: stale simulation (%s). Rebuild with tests/build_game.gd as in the Testing guide before running this test." % changed)
 			get_tree().quit(1)
 			return
-	if not simulation.open(folder, _words(), tick_rate, project_key()):
+	# Project Settings > Cheetah > Testing: hosting the test room or joining it by itself
+	var start := PurrStarts.ask(arguments, opens_consensus(hosting_mode) and not godot_network)
+	var words := _words()
+	if not godot_network and start == PurrStarts.Start.HOST:
+		words = words + PackedStringArray(["--host", "--room", PurrStarts.room()])
+	elif not godot_network and start == PurrStarts.Start.JOIN:
+		words = words + PackedStringArray(["--join", PurrStarts.room()])
+		_joined_room = PurrStarts.room()
+	if not simulation.open(folder, words, tick_rate, project_key()):
 		# A script's run that built the game, failed and said why (PurrBuild.FAILED_MARK), then quits: the game that
 		# isn't there is that build's, and saying so again reads as another failure
 		if Engine.has_meta(&"purr_build_failed"):
@@ -252,6 +260,10 @@ func _open_match() -> void:
 		simulation.travel_keep(keep_s)
 	_supply()
 	_authentication.start(simulation)
+	if godot_network and start == PurrStarts.Start.HOST:
+		request(Request.OPEN, "", PurrStarts.port())
+	elif godot_network and start == PurrStarts.Start.JOIN:
+		request(Request.JOIN, "127.0.0.1:%d" % PurrStarts.port())
 
 
 # What carries the next match: Godot's UDP (godot_network), or Purr's rooms
@@ -3543,6 +3555,8 @@ func request(kind: Request, text := "", number := 0) -> bool:
 		return false
 	if not simulation.request(kind, text, number):
 		return false
+	if kind in [Request.START, Request.JOIN, Request.CONNECT, Request.LEAVE, Request.CLOSE, Request.END]:
+		PurrStarts.left()
 	if kind == Request.JOIN:
 		_joined_room = text
 	elif kind == Request.START or kind == Request.CONNECT or kind == Request.LEAVE or kind == Request.END:

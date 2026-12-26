@@ -166,6 +166,8 @@ It isn't simulated code, so it isn't part of the match: it runs on this machine 
 3. In one, press **Host**. After a moment it shows a room code.
 4. In the other, type the code and press **Join**. Both windows now show two cubes.
 
+To skip the code while you test, use [start flags](network.md#start-flags-for-testing).
+
 The same works between two computers anywhere: the room is on PurrNet's relay, so nobody opens a port. Both machines
 need the same build of the game. A Join from another is refused with a sentence that says so.
 

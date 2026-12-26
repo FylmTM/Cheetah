@@ -17,6 +17,7 @@
 #   purr_godot_consensus_rooms: Consensus rooms (rooms/): a new project's Hosting Mode, a room of the editor's Play whose
 #     build the editor registers, a second game that plays on in it, and an export's build registered as it's made; the
 #     relay and purrnet.dev are this machine's (consensus_rooms.mjs)
+#   purr_godot_start_flags: two games that host or join by themselves as they start (start_flags.mjs)
 #   purr_godot_headless: a project set up with no editor (the plugin on in project.godot, no autoload), built by a script,
 #     a test that adds the main scene, a run and the editor, each with no error, warning or leak (headless.mjs)
 #   purr_godot_menu_scene, purr_godot_csharp_menu_scene: a game that opens in a menu, with the scripts of docs/pages/scenes.md:
@@ -163,6 +164,11 @@ if(PURR_TEST_INSTALLATION)
                 --addon "${CMAKE_BINARY_DIR}/godot/addons/purr" --purr "${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
                 --work "${CMAKE_CURRENT_BINARY_DIR}/consensus_rooms")
         set_tests_properties(purr_godot_consensus_rooms PROPERTIES TIMEOUT 1800 LABELS godot)
+        add_test(NAME purr_godot_start_flags
+            COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/start_flags.mjs" --godot "${PURR_GODOT}"
+                --addon "${CMAKE_BINARY_DIR}/godot/addons/purr" --purr "${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
+                --work "${CMAKE_CURRENT_BINARY_DIR}/start_flags")
+        set_tests_properties(purr_godot_start_flags PROPERTIES TIMEOUT 600 LABELS godot)
     endif()
     if(PURR_NODE)
         add_test(NAME purr_godot_headless

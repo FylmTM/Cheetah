@@ -316,11 +316,13 @@ const PEDALS_CSHARP := "PurrNet.Cheetah.PurrCar"
 const PEDALS_CSHARP_SCRIPT := "res://addons/purr/csharp/PurrCar.cs"
 
 
-## A game's scripts with PurrCar's own beside them where one names it or the main scene has one
-static func with_pedals(scripts: Array, scene: Array) -> Array:
+## A game's scripts with PurrCar's own beside them where one names it, or the main scene or (as `finder` says) another of
+## the project's has one
+static func with_pedals(scripts: Array, scene: Array, finder: Callable) -> Array:
 	var named := RegEx.create_from_string("\\b%s\\b" % PEDALS)
 	if not scripts.any(func(s: Dictionary) -> bool: return named.search(s.text) != null) \
-			and not scene.any(func(n: Dictionary) -> bool: return not _pedals_of(n).is_empty()):
+			and not scene.any(func(n: Dictionary) -> bool: return not _pedals_of(n).is_empty()) \
+			and not (finder.is_valid() and finder.call()):
 		return scripts
 	return scripts + [{"path": PEDALS_SCRIPT, "text": FileAccess.get_file_as_string(PEDALS_SCRIPT)}]
 

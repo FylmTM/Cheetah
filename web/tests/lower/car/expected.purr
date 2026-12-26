@@ -1,0 +1,107 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+using Box3D;
+settings
+{
+    title = "car";
+}
+
+scene Main { }
+
+input Pedals
+{
+    float gas;
+    float turn;
+    bool drift;
+}
+
+component Racer
+{
+    float fastest;
+}
+
+/// A class of the game's own that is called as the package's component is.
+component Car
+{
+    float seats = 4.0;
+}
+
+component Garage
+{
+}
+
+component Truck { }
+
+/// The frontLeft of an entity: a WheelCollider that is a part of it, on an entity of its own
+component PurrWheel_frontLeft { Entity<Box3D.Wheel> of; }
+
+/// The frontRight of an entity: a WheelCollider that is a part of it, on an entity of its own
+component PurrWheel_frontRight { Entity<Box3D.Wheel> of; }
+
+/// The rearLeft of an entity: a WheelCollider that is a part of it, on an entity of its own
+component PurrWheel_rearLeft { Entity<Box3D.Wheel> of; }
+
+/// The rearRight of an entity: a WheelCollider that is a part of it, on an entity of its own
+component PurrWheel_rearRight { Entity<Box3D.Wheel> of; }
+
+[Tick]
+system Racer_drive(Pedals pedals, mut Racer purrSelf, mut Box3D.Car car)
+{
+    car.throttle = pedals.gas;
+    car.steer = pedals.turn;
+    car.brake = 0.0;
+    car.handbrake = pedals.drift;
+    purrSelf.fastest = Math.Max(purrSelf.fastest, car.speed);
+}
+
+[Tick]
+system Racer_boost(Racer purrSelf, mut Box3D.Car car)
+{
+    if (purrSelf.fastest < 20.0)
+    {
+        return;
+    }
+    car.topSpeed *= 1.5;
+    car.acceleration += 2.0;
+    car.drive = car.drive == Box3D.CarDrive.Rear ? Box3D.CarDrive.All : Box3D.CarDrive.Front;
+}
+
+command(bool everyWheel) Racer_tune(with Racer, mut Box3D.Car car, PlayerID _sender)
+{
+    car.drive = everyWheel ? Box3D.CarDrive.All : Box3D.CarDrive.Rear;
+}
+
+event(EarlySpawned) Garage_open(with Main)
+{
+    purrAttachParts_Truck(Spawn(Truck, Racer, Car, Body { position = float3(0.0, 1.0, 0.0), mass = 1500.0 }, Box { size = float3(1.8, 0.5, 4.0) }, Box3D.Car { drive = Box3D.CarDrive.All, topSpeed = 60.0, reverseSpeed = 8.0, acceleration = 7.0, brakeForce = 10.0, steerAngle = 30.0, steerAngleAtTopSpeed = 6.0, steerSpeed = 90.0, antiRoll = 0.4, downforce = 0.2 }, PurrWheel_frontLeft { of = purrPart_Wheel(Box3D.Wheel { radius = 0.35, center = float3(0.8, -0.1, 1.3), category = 1 }, out var purrPart1) }, PurrWheel_frontRight { of = purrPart_Wheel(Box3D.Wheel { radius = 0.35, center = float3(-0.8, -0.1, 1.3), category = 1 }, out var purrPart2) }, PurrWheel_rearLeft { of = purrPart_Wheel(Box3D.Wheel { radius = 0.35, center = float3(0.8, -0.1, -1.3), category = 1 }, out var purrPart3) }, PurrWheel_rearRight { of = purrPart_Wheel(Box3D.Wheel { radius = 0.35, center = float3(-0.8, -0.1, -1.3), category = 1 }, out var purrPart4) }), purrPart1, purrPart2, purrPart3, purrPart4);
+}
+
+[Tick]
+system Garage_limit(query (with Truck) purrAllTruck, mut World purrWorld)
+{
+    foreach (var purrRow1 in purrAllTruck)
+    {
+        if (purrWorld.Get<Box3D.Car>(purrRow1.entity).speed > 30.0)
+        {
+            purrWorld.Edit<Box3D.Car>(purrRow1.entity, purrEdit2)
+            {
+                purrEdit2.brake = 1.0;
+            }
+        }
+    }
+}
+
+Entity<Truck> purrAttachParts_Truck(Entity<Truck> owner, Entity<Box3D.Wheel> frontLeft, Entity<Box3D.Wheel> frontRight, Entity<Box3D.Wheel> rearLeft, Entity<Box3D.Wheel> rearRight)
+{
+    frontLeft.Add(Part { of = owner });
+    frontRight.Add(Part { of = owner });
+    rearLeft.Add(Part { of = owner });
+    rearRight.Add(Part { of = owner });
+    return owner;
+}
+
+Entity<Box3D.Wheel> purrPart_Wheel(Box3D.Wheel shape, out Entity<Box3D.Wheel> part)
+{
+    part = Spawn(Part, shape);
+    return part;
+}

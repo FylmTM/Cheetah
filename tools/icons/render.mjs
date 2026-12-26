@@ -57,6 +57,7 @@ const unreal = {
     MatchAuthenticator: 'MatchAuthenticator',
     PurrAnimatorComponent: 'PurrAnimator',
     PurrBodyComponent: 'PurrRigidbody',
+    PurrCarComponent: 'PurrWheelCollider',
     PurrCharacterMovement: 'PurrCharacterController',
     PurrChunkViewerComponent: 'PurrChunkViewer',
     PurrMatchWindow: 'CheetahStatistics',

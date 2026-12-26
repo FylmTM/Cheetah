@@ -108,6 +108,10 @@ namespace WeaverTests
             var stride = module.GetType("Views", "Stride");
             Program.Same(Made(stride.Methods.First(m => m.Name == "<Purr>View0"))[0], "IdentityWeave.Own<PurrCharacterController>", "a [View] handed its object's PurrCharacterController asks for it the same");
             Program.Check(stride.CustomAttributes.Any(a => a.AttributeType.Name == "RequireComponent" && ((TypeReference)a.ConstructorArguments[0].Value).FullName == "PurrNet.Cheetah.PurrCharacterController"), "Stride requires a PurrCharacterController");
+            // ...and the match's car
+            var needle = module.GetType("Views", "Needle");
+            Program.Same(string.Join(" ", Made(needle.Methods.First(m => m.Name == "<Purr>View0"))), "IdentityWeave.Own<PurrCar> Needle.Turns", "a [View] handed its object's PurrCar asks for it the same");
+            Program.Check(needle.CustomAttributes.Any(a => a.AttributeType.Name == "RequireComponent" && ((TypeReference)a.ConstructorArguments[0].Value).FullName == "PurrNet.Cheetah.PurrCar"), "Needle requires a PurrCar");
             // A static [View]: it keeps its name, and a call in its class hands it the singletons it takes
             var board = module.GetType("Views", "Board");
             Program.Set(board.Methods.Select(m => m.Name), "Tally Lamps Mark Seats Drifts Settles Bodies <Purr>StaticView0 <Purr>StaticView1 <Purr>StaticView2 <Purr>StaticView3 <Purr>StaticView4 <Purr>StaticView5", "a static [View] keeps its name, and a call of it is written into its class");
@@ -139,8 +143,8 @@ namespace WeaverTests
             var code = register.Body.Instructions.ToList();
             var said = code.Where(i => i.OpCode.Code == Code.Call).Select(i => Called((MethodReference)i.Operand)).Where(c => c.StartsWith("IdentityWeave.", StringComparison.Ordinal)).ToList();
             Program.Same(string.Join(" ", said.Where(c => !c.StartsWith("IdentityWeave.Class<", StringComparison.Ordinal) && !c.StartsWith("IdentityWeave.Subscribed<", StringComparison.Ordinal))),
-                "IdentityWeave.Locals<Convoy> IdentityWeave.Locals<Convoy> IdentityWeave.View IdentityWeave.Heard<Struck> IdentityWeave.View IdentityWeave.View IdentityWeave.View IdentityWeave.View IdentityWeave.Heard<Hit> IdentityWeave.Heard<Hit> IdentityWeave.Heard<Hit> IdentityWeave.Heard<Spawned> IdentityWeave.Heard<Destroyed> IdentityWeave.Heard<Shown> IdentityWeave.Heard<Hidden> IdentityWeave.View IdentityWeave.View IdentityWeave.StaticView IdentityWeave.StaticViewOn<Lamp> IdentityWeave.Ordered IdentityWeave.StaticViewOver<Owner> IdentityWeave.Ordered IdentityWeave.StaticViewOver<Owner> IdentityWeave.StaticViewOverVerified<Owner> IdentityWeave.StaticViewOver<PurrRigidbody> IdentityWeave.ViewCall IdentityWeave.ViewCall IdentityWeave.Passes IdentityWeave.Asks IdentityWeave.Asks IdentityWeave.Asks IdentityWeave.Writes",
-                "each is said to the runtime: the Convoy's [Local] field, sent and let go, and its [View], the Ringer's [On<T>, Local], the Lamp's two [View]s, three [On<T>, Local]s and four lifecycle [On<Events.*>, Local]s, the Gauge's [View], the Tread's and the Stride's, the Board's static [View]s: once a frame, over the Lamps' objects, over the Owners' rows; the Crier's two static [ViewCall]s; the classes those take, which the runtime then keeps; and the one whose [Local] field a [View] writes");
+                "IdentityWeave.Locals<Convoy> IdentityWeave.Locals<Convoy> IdentityWeave.View IdentityWeave.Heard<Struck> IdentityWeave.View IdentityWeave.View IdentityWeave.View IdentityWeave.View IdentityWeave.View IdentityWeave.Heard<Hit> IdentityWeave.Heard<Hit> IdentityWeave.Heard<Hit> IdentityWeave.Heard<Spawned> IdentityWeave.Heard<Destroyed> IdentityWeave.Heard<Shown> IdentityWeave.Heard<Hidden> IdentityWeave.View IdentityWeave.View IdentityWeave.StaticView IdentityWeave.StaticViewOn<Lamp> IdentityWeave.Ordered IdentityWeave.StaticViewOver<Owner> IdentityWeave.Ordered IdentityWeave.StaticViewOver<Owner> IdentityWeave.StaticViewOverVerified<Owner> IdentityWeave.StaticViewOver<PurrRigidbody> IdentityWeave.ViewCall IdentityWeave.ViewCall IdentityWeave.Passes IdentityWeave.Asks IdentityWeave.Asks IdentityWeave.Asks IdentityWeave.Writes",
+                "each is said to the runtime: the Convoy's [Local] field, sent and let go, and its [View], the Ringer's [On<T>, Local], the Lamp's two [View]s, three [On<T>, Local]s and four lifecycle [On<Events.*>, Local]s, the Gauge's [View], the Tread's, the Stride's and the Needle's, the Board's static [View]s: once a frame, over the Lamps' objects, over the Owners' rows; the Crier's two static [ViewCall]s; the classes those take, which the runtime then keeps; and the one whose [Local] field a [View] writes");
             Program.Set(said.Where(c => c.StartsWith("IdentityWeave.Subscribed<", StringComparison.Ordinal)),
                 "IdentityWeave.Subscribed<Hit> IdentityWeave.Subscribed<PlayerJoined> IdentityWeave.Subscribed<Spawned> IdentityWeave.Subscribed<Destroyed>",
                 "plain-C# Subscribe<T> calls emit IdentityWeave.Subscribed<T>() registrations for IL2CPP/AOT");
@@ -152,7 +156,7 @@ namespace WeaverTests
                 "Show Glow ShowHit ShowConfirmed Ping OnSpawned OnDestroyed OnShown OnHidden", "...each by its name");
             Program.Same(string.Join(" ", code.Where(i => i.OpCode.Code == Code.Ldftn && (((MethodReference)i.Operand).Name.StartsWith("<Purr>View", StringComparison.Ordinal) || ((MethodReference)i.Operand).Name.StartsWith("<Purr>Heard", StringComparison.Ordinal)))
                 .Select(i => i.Previous.Previous.OpCode.Code == Code.Ldc_I4_1 ? "verified" : i.Previous.Previous.OpCode.Code == Code.Ldc_I4_0 ? "heard" : "view")),
-                "view heard view view view view heard verified verified heard heard verified verified view view", "...an [On<T>, Local] with whether it waits for the server to confirm the tick");
+                "view heard view view view view view heard verified verified heard heard verified verified view view", "...an [On<T>, Local] with whether it waits for the server to confirm the tick");
             // A class whose object has plain code the frame goes through: the Lamp, whose [View]s read its fields
             Instruction ClassOf(TypeDefinition type) => code.First(i => i.OpCode.Code == Code.Call && i.Operand is GenericInstanceMethod g && g.Name == "Class" && g.GenericArguments[0].Name == type.Name);
             Program.Same(ClassOf(lamp).Previous.OpCode.Code, Code.Ldc_I4_1, "the class of a [View] is one the frame goes through");
@@ -295,14 +299,14 @@ namespace WeaverTests
             views.GetType("PurrNet.Cheetah.Woven.Identities", true).GetMethod("Register", Any).Invoke(null, null);
             var convoy = Sim.IdentityWeave.Classes[type];
             Program.Set(convoy.Fields.Zip(convoy.Kinds, (field, kind) => field + "/" + kind),
-                "towed/4 flat/4 loaded/4 rider/4 walker/4 climber/4 wheels/20 axles/23 axles[].left/4 axles[].motor/0 steering.left/4 steering.motor/0", "each is a reference (4), a list of them (16 + 4) or a struct's; not the one only plain C# uses");
+                "towed/4 flat/4 loaded/4 rider/4 walker/4 climber/4 chased/4 wheels/20 axles/23 axles[].left/4 axles[].motor/0 steering.left/4 steering.motor/0", "each is a reference (4), a list of them (16 + 4) or a struct's; not the one only plain C# uses");
             Program.Set((convoy.Sent ?? new string[0]).Zip(convoy.SentKinds ?? new int[0], (field, kind) => field + "/" + kind), "aimed/36", "a [Local] one the simulation reads is sent as a reference");
             Program.Check(!Sim.IdentityWeave.Asked.Any(t => t.Name.StartsWith("Purr", StringComparison.Ordinal)), "the runtime isn't asked to follow a body's class, which is no simulated class");
 
             using var host = new Host();
-            host.Types.Add(new Laid("Views.Convoy", "component", 136, "Views.Convoy.local").With("axles", 0, 8, "list", "Views.Axle", 20).With("wheels", 8, 8, "list", null, 16)
+            host.Types.Add(new Laid("Views.Convoy", "component", 152, "Views.Convoy.local").With("axles", 0, 8, "list", "Views.Axle", 20).With("wheels", 8, 8, "list", null, 16)
                 .With("steering", 16, 20, "struct", "Views.Axle").With("towed", 36, 16, "entity").With("flat", 52, 16, "entity").With("loaded", 68, 16, "entity")
-                .With("rider", 84, 16, "entity").With("walker", 100, 16, "entity").With("climber", 116, 16, "entity"));
+                .With("rider", 84, 16, "entity").With("walker", 100, 16, "entity").With("climber", 116, 16, "entity").With("chased", 132, 16, "entity"));
             host.Types.Add(new Laid("Views.Convoy.local", "local", 24).With("aimed", 8, 16, "entity"));
             host.Types.Add(new Laid("Views.Axle", "struct", 20).With("motor", 0, 1, "bool").With("left", 4, 16, "entity"));
             host.Types.Add(new Laid("Views.Convoy_Hitch", "command", 48).With("with", 0, 8, "list", null, 16).With("body", 8, 16, "entity").With("axle", 24, 20, "struct", "Views.Axle"));
@@ -326,6 +330,9 @@ namespace WeaverTests
             host.BodiesOn[model] = rider;
             host.BodiesOn[foot] = walker;
             host.BodiesOn[ledge] = climber;
+            var chased = new Sim.PurrCar();
+            var ahead = new Sim.Entity(9, 9);
+            host.BodiesOn[ahead] = chased;
             host.Wheels[front] = new Sim.IdentityWheel { Grounded = true };
             var laid = host.Named("Views.Convoy");
             var axle = host.Named("Views.Axle");
@@ -336,13 +343,14 @@ namespace WeaverTests
             {
                 new Span<byte>(row, 256).Clear();
                 void Name(int offset, Sim.Entity entity) => *(Sim.Entity*)(row + offset) = entity;
-                byte* wheels = row + 144, axles = row + 208;
+                byte* wheels = row + 160, axles = row + 208;
                 Name(laid.At("towed"), car);
                 Name(laid.At("flat"), sledge);
                 Name(laid.At("loaded"), at);
                 Name(laid.At("rider"), model);
                 Name(laid.At("walker"), foot);
                 Name(laid.At("climber"), ledge);
+                Name(laid.At("chased"), ahead);
                 Name(laid.At("steering") + axle.At("left"), behind);
                 *(int*)(row + laid.At("wheels")) = 1;
                 *(int*)(row + laid.At("axles")) = 2;
@@ -364,7 +372,7 @@ namespace WeaverTests
                 convoy.Rows[0] = (IntPtr)row;
                 convoy.Fill();
                 Program.Check(ReferenceEquals(Got("towed"), body) && ReferenceEquals(Got("flat"), flat) && ReferenceEquals(Got("loaded"), front), "a field is the component on the object showing its entity");
-                Program.Check(ReferenceEquals(Got("rider"), rider) && ReferenceEquals(Got("walker"), walker) && ReferenceEquals(Got("climber"), climber), "...another object's animator and character controllers too");
+                Program.Check(ReferenceEquals(Got("rider"), rider) && ReferenceEquals(Got("walker"), walker) && ReferenceEquals(Got("climber"), climber) && ReferenceEquals(Got("chased"), chased), "...another object's animator, character controllers and car too");
                 var listed = (List<Sim.PurrWheelCollider>)Got("wheels");
                 Program.Check(listed.Count == 3 && ReferenceEquals(listed[0], front) && ReferenceEquals(listed[1], null) && ReferenceEquals(listed[2], rear), "...a list's each, null for an entity nothing shows");
                 Program.Check(ReferenceEquals(Left(Got("steering")), rear), "...a struct's");
@@ -372,7 +380,7 @@ namespace WeaverTests
                 Program.Check(ReferenceEquals(Left(first), rear) && (bool)axleType.GetField("motor").GetValue(first), "...and a list of structs'");
                 Program.Check(ReferenceEquals(Got("spare"), spare), "one only plain C# uses is left as the Inspector set it");
                 Sim.IdentityWeave.Views.First(v => v.Class == type).Call(one);
-                Program.Same((int)Got("seen"), 11, "a [View] reads each, and the wheel's own values through it");
+                Program.Same((int)Got("seen"), 12, "a [View] reads each, and the wheel's own values through it");
                 host.Said.Clear();
                 Program.Check(ReferenceEquals(Got("aimed"), body) && one.wrote == 1, "...and writes a [Local] one");
                 var fill = 0L;

@@ -26,6 +26,7 @@ Box3D.ControllerApartUnfiltered (per entity): across threads
 Box3D.CopyBodies (once)
 Box3D.CopyParts (once)
 Box3D.DefaultBodySettings (per entity, in C)
+Box3D.DriveCars (once)
 Box3D.DropCopies (once)
 Box3D.DropPruned (once, in C)
 Box3D.DropTargets (per entity): across threads

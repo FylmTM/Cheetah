@@ -59,11 +59,12 @@ namespace PurrNet.Cheetah.CSharp
         static bool StandsFor(ITypeSymbol made, ITypeSymbol needed) => IsRigidbody(needed) && IsBody(made) || IsRigidbody2D(needed) && IsBody2D(made)
                                                                        || IsCharacterController(needed) && IsPackageController(made)
                                                                        || IsWheel(needed) && IsPackageWheel(made) // (Unity.Physics.Wheels)
+                                                                       || IsCar(needed) && IsPackageCar(made) // (Unity.Physics.Cars)
                                                                        || IsPurrAnimator(needed) && IsAnimated(made); // (Unity.Animator)
 
         // What a Spawn writes to make what an identity needs
         static string SpawnedAs(ITypeSymbol needed) => IsRigidbody(needed) ? "PurrNet.Cheetah.Game.Box3D.Body" : IsRigidbody2D(needed) ? "PurrNet.Cheetah.Game.Box2D.Body"
-            : IsWheel(needed) ? "PurrNet.Cheetah.Game.Box3D.Wheel" : IsCharacterController(needed) ? "PurrNet.Cheetah.Game.Box3D.CharacterController" : IsPurrAnimator(needed) ? "PurrNet.Cheetah.Game.Animator.Animated" : WrittenAs(needed);
+            : IsWheel(needed) ? "PurrNet.Cheetah.Game.Box3D.Wheel" : IsCar(needed) ? "PurrNet.Cheetah.Game.Box3D.Car" : IsCharacterController(needed) ? "PurrNet.Cheetah.Game.Box3D.CharacterController" : IsPurrAnimator(needed) ? "PurrNet.Cheetah.Game.Animator.Animated" : WrittenAs(needed);
 
         // A type as the game's code can write it: by its name where its namespace is one a game's file uses (none,
         // Unity's, the API's), else in full: a package's component (`PurrNet.Cheetah.Game.Box3D.Target`, which a

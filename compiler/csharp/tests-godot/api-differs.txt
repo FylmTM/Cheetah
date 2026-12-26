@@ -11,6 +11,8 @@ Purr*Joint2D: only Unity's
 PurrPhysics*: only Unity's
 PurrRigidbody*: only Unity's
 PurrWheelCollider: only Unity's
+PurrCar: only Unity's
+CarDrive: only Unity's
 Identities: Unity's * Previous(*)
 Events.JointBroke: Unity's Joint Joint
 

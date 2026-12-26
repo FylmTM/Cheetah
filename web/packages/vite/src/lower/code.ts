@@ -5,15 +5,15 @@ import ts from "@typescript/typescript6";
 import type { AnimatorUse } from "./animator.js";
 import { ownName, type Classes } from "./classes.js";
 import {
-    ANIMATOR, ANIM_STATE_INFO, ANIM_TRANSITION_INFO, AUDIENCE, BEHAVIOR_STATUS, BODY_TYPE, BOOL, CHUNK, FLOAT, GEO_BOUNDS, GEO_MESH, INT, INT3, NAV_HIT, NAV_MESH, NAV_NEAREST, NAV_PATH, NAV_PATH_STATUS, PLAYER, PLAYER_CAMERA, QUAT, TEXT, VEC2, VEC3, VISIBILITY_GROUP, VOID, WHEEL,
+    ANIMATOR, ANIM_STATE_INFO, ANIM_TRANSITION_INFO, AUDIENCE, BEHAVIOR_STATUS, BOOL, CHUNK, FLOAT, GEO_BOUNDS, GEO_MESH, INT, INT3, NAV_HIT, NAV_MESH, NAV_NEAREST, NAV_PATH, NAV_PATH_STATUS, PLAYER, PLAYER_CAMERA, QUAT, TEXT, VEC2, VEC3, VISIBILITY_GROUP, VOID, WHEEL,
     articled, CARRIED, heardByEach, holdsText, problemAt, purrLocal, purrType, purrWord, sameType, spoken, viewCallEvent, viewCallRoot,
     type Problem, type PType, type Shown, type SimBehaviorTree, type SimClass, type SimEntity, type SimEntitySlot, type SimMethod, type SimStruct,
 } from "./model.js";
 import { Out } from "./out.js";
 import { objects } from "../shared.js";
 import {
-    bodyTypePurr, jointCommonFields, jointSpec, mergeTilemapCells, physicsComponentFromOwn,
-    physicsComponentSpec, physicsEventFields, PHYSICS_WORLD_SETTINGS,
+    isWordType, jointCommonFields, jointSpec, mergeTilemapCells, physicsComponentFromOwn,
+    physicsComponentSpec, physicsEventFields, PHYSICS_WORLD_SETTINGS, wordPurr, wordsOf,
     type PhysicsDim, type PhysicsFieldSpec,
 } from "./physics.js";
 import type { Dispatch, Tree, Variant } from "./tree.js";
@@ -1626,6 +1626,7 @@ export class Code {
                         throw this.refuse("PTS0002", node.name,
                             `Physics${local.type.dim}D.${local.type.name} has no field ${name}`);
                     }
+                    if (field.read) throw this.leftByStep(node, local.type.dim, local.type.name);
                     if (field.target === "self") {
                         this.needs.param(local.componentParam.tsName, 2);
                         return { kind: "plain", code: `${local.purr}.${field.purr}`, type: field.type, ...(field.not ? { not: true } : {}) };
@@ -1693,6 +1694,7 @@ export class Code {
                 const spec = physicsComponentSpec(slot.dim, slot.tsName);
                 const field = spec?.fields[name];
                 if (!field) throw this.refuse("PTS0002", node.name, `Physics${slot.dim}D.${slot.tsName} has no field ${name}`);
+                if (field.read) throw this.leftByStep(node, slot.dim, slot.tsName);
                 return {
                     kind: "edit",
                     component: field.target === "self" ? slot.purr
@@ -2002,6 +2004,11 @@ export class Code {
     private queuedWrite(node: ts.Node, spawned: string, slot: string, field: string): Refused {
         return this.refuse("PTS0002", node, `This spawn is queued, so a write to ${node.getText()} here has no effect. Set it in ` +
             `${spawned}.spawn({ ${slot}: { ${field}: ... } }) instead.`);
+    }
+
+    /** Why a field a step leaves can't be set. */
+    private leftByStep(node: ts.PropertyAccessExpression, dim: PhysicsDim, tsName: string): Error {
+        return this.refuse("PTS0002", node.name, `Physics${dim}D.${tsName}.${node.name.text} is read-only: it's what the last step left.`);
     }
 
     // ---------------------------------------------------------------------------------------- colliders that are parts
@@ -2368,10 +2375,10 @@ export class Code {
                      type, rounded: type.k === "float" && isWhole(a) && isWhole(b) };
         }
         if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
-            if (want?.k === "bodyType") {
-                const bt = bodyTypePurr(node.text);
-                if (!bt) throw this.refuse("PTS0002", node, `Unknown BodyType ${JSON.stringify(node.text)}. Use "static", "kinematic" or "dynamic".`);
-                return { code: bt, type: BODY_TYPE };
+            if (isWordType(want)) {
+                const code = wordPurr(want, node.text), { said, list } = wordsOf(want);
+                if (!code) throw this.refuse("PTS0002", node, `Unknown ${said} ${JSON.stringify(node.text)}. Use ${list}.`);
+                return { code, type: want };
             }
             return this.textLiteral(node.text, node);
         }
@@ -4735,7 +4742,7 @@ export class Code {
         const fields: string[] = [];
         for (const [k, expr] of options) {
             const f = spec.fields[k];
-            if (!f) throw this.refuse("PTS0002", expr, `Physics${dim}D.${tsName} has no option ${k}`);
+            if (!f || f.read) throw this.refuse("PTS0002", expr, `Physics${dim}D.${tsName} has no option ${k}`);
             if (f.target === "self") fields.push(`${f.purr} = ${this.renderPhysicsField(expr, f)}`);
         }
         return fields.length ? `${purrName} { ${fields.join(", ")} }` : purrName;
@@ -5884,11 +5891,10 @@ export class Code {
         }
         const left = this.expression(node.left, want && isNumber(want) ? undefined : undefined);
         const right = this.expression(node.right, isNumber(left.type) ? undefined : left.type);
-        if (equality && (left.type.k === "bodyType" || right.type.k === "bodyType")) {
+        const words = isWordType(left.type) ? left.type : right.type;
+        if (equality && isWordType(words)) {
             const purr = op === ts.SyntaxKind.EqualsEqualsEqualsToken || op === ts.SyntaxKind.EqualsEqualsToken ? "==" : "!=";
-            const lCode = left.type.k === "bodyType" ? left.code : this.coerce(left, BODY_TYPE, node.left);
-            const rCode = right.type.k === "bodyType" ? right.code : this.coerce(right, BODY_TYPE, node.right);
-            return { code: `${lCode} ${purr} ${rCode}`, type: BOOL };
+            return { code: `${this.coerce(left, words, node.left)} ${purr} ${this.coerce(right, words, node.right)}`, type: BOOL };
         }
         if (equality && (left.type.k === "rayHit" || right.type.k === "rayHit")) {
             const purr = op === ts.SyntaxKind.EqualsEqualsEqualsToken || op === ts.SyntaxKind.EqualsEqualsToken ? "==" : "!=";
@@ -6081,13 +6087,11 @@ export class Code {
     /** A value given to a place of `type` (a variable, a field, a parameter): said where it can't be. */
     private coerce(value: Value, type: PType, node: ts.Node): string {
         if (value.optional) throw this.mayBeMissing(value, node);
-        if (type.k === "bodyType") {
-            if (value.type.k === "bodyType") return value.code;
-            if (value.textLiteral !== undefined) {
-                const bt = bodyTypePurr(value.textLiteral);
-                if (bt) return bt;
-            }
-            throw this.refuse("PTS0001", node, `Expected "static", "kinematic" or "dynamic", got ${spoken(value.type)}`);
+        if (isWordType(type)) {
+            if (value.type.k === type.k) return value.code;
+            const word = value.textLiteral === undefined ? null : wordPurr(type, value.textLiteral);
+            if (word) return word;
+            throw this.refuse("PTS0001", node, `Expected ${wordsOf(type).list}, got ${spoken(value.type)}`);
         }
         if (type.k === "rayHit" && value.code === "default") return "default";
         if ((type.k === "defined" || type.k === "wheel") && value.code === "default") return "default";

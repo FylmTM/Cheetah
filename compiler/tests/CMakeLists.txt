@@ -1056,6 +1056,14 @@ if(NOT PURR_TOOLS_ONLY)
         "${CMAKE_CURRENT_BINARY_DIR}/identity_wheels_run/game.purr"
         PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr")
     target_link_libraries(purrc_e2e_identity_wheels_run PRIVATE purr_box3d)
+    # ...and cars driven by their pedals through PurrCar: by a class on the car, and by another object's references
+    # (compiler/csharp/tests/identity-car)
+    configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-car/identity-car.purr.expected"
+        "${CMAKE_CURRENT_BINARY_DIR}/identity_car_run/game.purr" COPYONLY)
+    purr_e2e_test(identity_car_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box3d/bridge.c"
+        "${CMAKE_CURRENT_BINARY_DIR}/identity_car_run/game.purr"
+        PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr")
+    target_link_libraries(purrc_e2e_identity_car_run PRIVATE purr_box3d)
     # ...and Unity's NonAlloc queries into an array the class keeps: the corpus's separation, read to the count the call
     # returns, a ray into an array as long as what it meets and one shorter, and the other forms
     # (compiler/csharp/tests/identity-query-buffers)

@@ -863,6 +863,8 @@ It isn't simulated code, so it isn't part of the match: it runs on this machine 
 2. Press Play. Two windows open, each playing its own match.
 3. In one, press **Host**. After a moment it shows a room code.
 4. In the other, type the code and press **Join**. Both windows now show two cubes.
+
+To skip the code while you test, use [start flags](network.md#start-flags-for-testing).
 :::
 
 :::web
