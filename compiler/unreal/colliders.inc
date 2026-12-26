@@ -40,6 +40,128 @@ static void asks_collider(lowering *l, const field *f)
     ((field *)(uintptr_t)f)->asked = true;
 }
 
+// ---------------------------------------------------------------------------
+// How big one is and where it is on its Actor: Box->SetBoxExtent(FVector(50)), Capsule->SetCapsuleHalfHeight(44),
+// Shield->SetRelativeLocation(FVector(0, 0, 60))
+
+static const char *const sized_names[] = {"UBoxComponent", "USphereComponent", "UCapsuleComponent"};
+
+// Which of those a pointer's class is, from 1, and 0 for any other's
+static int sized_as(const lowering *l, const type *t)
+{
+    const decl *const d = cpp_find(&l->prog, t->name);
+    for (size_t i = 0; i < sizeof sized_names / sizeof *sized_names; i++)
+        if (str_eq_c(t->name, sized_names[i]) || (d && derives(&l->prog, d, sized_names[i]))) return (int)i + 1;
+    return 0;
+}
+
+// What each is asked and told, by the kind of component (0: any). `out`: into the two floats it's handed
+static const struct {
+    const char *name;
+    int kind, values;
+    bool sets, out;
+    const char *purr; // What its value is in Purr, `$` the World and the component, or the function that sets it
+    bool vector;
+} sizings[] = {
+    {"SetBoxExtent", 1, 1, true, false, "UnrealSizeBox", true},
+    {"GetUnscaledBoxExtent", 1, 0, false, false, "UnrealSizeOf($)", true},
+    {"GetScaledBoxExtent", 1, 0, false, false, "UnrealSizeOf($) * UnrealGrown($)", true},
+    {"SetSphereRadius", 2, 1, true, false, "UnrealSizeSphere", false},
+    {"GetUnscaledSphereRadius", 2, 0, false, false, "UnrealSizeOf($).x", false},
+    {"GetScaledSphereRadius", 2, 0, false, false, "UnrealSizeOf($).x * UnrealShapeScale(UnrealGrown($))", false},
+    {"SetCapsuleSize", 3, 2, true, false, "UnrealSizePill", false},
+    {"SetCapsuleRadius", 3, 1, true, false, "UnrealSizeRound", false},
+    {"SetCapsuleHalfHeight", 3, 1, true, false, "UnrealSizeTall", false},
+    {"GetUnscaledCapsuleRadius", 3, 0, false, false, "UnrealSizeOf($).x", false},
+    {"GetUnscaledCapsuleHalfHeight", 3, 0, false, false, "UnrealSizeOf($).z", false},
+    {"GetUnscaledCapsuleHalfHeight_WithoutHemisphere", 3, 0, false, false, "UnrealStraight(UnrealSizeOf($))", false},
+    {"GetScaledCapsuleRadius", 3, 0, false, false, "UnrealPillOf($).x", false},
+    {"GetScaledCapsuleHalfHeight", 3, 0, false, false, "UnrealPillOf($).z", false},
+    {"GetScaledCapsuleHalfHeight_WithoutHemisphere", 3, 0, false, false, "UnrealStraight(UnrealPillOf($))", false},
+    {"GetUnscaledCapsuleSize", 3, 2, false, true, "UnrealSizeOf($)", false},
+    {"GetUnscaledCapsuleSize_WithoutHemisphere", 3, 2, false, true, "UnrealWithout(UnrealSizeOf($))", false},
+    {"GetScaledCapsuleSize", 3, 2, false, true, "UnrealPillOf($)", false},
+    {"GetScaledCapsuleSize_WithoutHemisphere", 3, 2, false, true, "UnrealWithout(UnrealPillOf($))", false},
+    {"SetRelativeLocation", 0, 1, true, false, "UnrealPlace", true},
+    {"AddRelativeLocation", 0, 1, true, false, "UnrealPlaceBy", true},
+    {"GetRelativeLocation", 0, 0, false, false, "UnrealPlaceOf($)", true},
+};
+
+// Whether it sets how big one is
+static bool sizes_one(const str n)
+{
+    for (size_t i = 0; i < sizeof sizings / sizeof *sizings; i++)
+        if (sizings[i].sets && sizings[i].kind && str_eq_c(n, sizings[i].name)) return true;
+    return false;
+}
+
+static void sizes(lowering *l)
+{
+    if (!l->sizes) l->grew = l->sizes = true;
+    if (l->scales) resizes(l); // By the scale it's spawned at
+}
+
+// Cast<UBoxComponent>(Which), nullptr where it's another: false for a class whose size the match knows none of
+static bool sized_cast(lowering *l, const expr *call, const value v, value *gives)
+{
+    const int kind = is_collider(v.type) ? sized_as(l, call->type) : 0;
+    if (!kind) return false;
+    use_colliders(l);
+    sizes(l);
+    type *const t = NEW(type);
+    *t = (type){.kind = K_OBJECT, .of = l->collider, .name = call->type->name};
+    *gives = made(text("UnrealSizedAs(%s, %s, %d)", world(l, false), v.s, kind), t);
+    return true;
+}
+
+// False where `n` is none of them
+static bool sizing_call(lowering *l, const expr *call, const str n, const value on, value *gives)
+{
+    size_t i = 0;
+    while (i < sizeof sizings / sizeof *sizings && !str_eq_c(n, sizings[i].name)) i++;
+    if (i == sizeof sizings / sizeof *sizings) return false;
+    const int kind = sizings[i].kind, values = sizings[i].values;
+    if (kind && sized_as(l, on.type) != kind) {
+        SAY(l, call->at, "PUE0007: a " STR_FMT " has no " STR_FMT, STR_ARG(on.type->name), STR_ARG(n));
+        NOTE(l, "a %s has it. Give the UPROPERTY that names the component its own class: UPROPERTY() %s* Shield;, or Cast<%s>(Shield)", sized_names[kind - 1], sized_names[kind - 1], sized_names[kind - 1]);
+        return *gives = lost(l), true;
+    }
+    sizes(l);
+    bool jump = false;
+    if (sizings[i].sets && !kind ? !moved_how(l, call, n, 1, &jump) : !takes(l, call, values, values + (sizings[i].sets && kind ? 1 : 0))) return *gives = lost(l), true;
+    const char *const from = text("%s, %s", world(l, sizings[i].sets), by_name(l, call->at, on));
+    if (sizings[i].sets) {
+        const char *const first = arg(l, call, 0, sizings[i].vector ? &t_vec3 : &t_float), *const second = values > 1 ? text(", %s", arg(l, call, 1, &t_float)) : "";
+        if (kind && call->args.count > values) arg(l, call, values, &t_bool); // What it overlaps is the match's to say, at the next step
+        put(l, call->at, "%s(%s, %s%s);", sizings[i].purr, from, first, second);
+        *gives = made("", &t_void);
+        return true;
+    }
+    sb asks = {0};
+    for (const char *c = sizings[i].purr; *c; c++)
+        if (*c == '$') sb_put(&asks, from);
+        else sb_printf(&asks, "%c", *c);
+    if (!sizings[i].out) {
+        *gives = (value){.s = asks.data, .type = sizings[i].vector ? &t_vec3 : &t_float, .compound = strchr(asks.data, '*') != NULL};
+        return true;
+    }
+    char *const its = text("purrSize%d", ++l->made);
+    put(l, call->at, "float3 %s = %s;", its, asks.data);
+    for (int k = 0; k < 2; k++) {
+        const expr *const to = call->args.items[k];
+        const value a = lower_place(l, to, NULL);
+        if (a.type->kind == K_BAD || !can_change(l, to, a)) return *gives = lost(l), true;
+        if (a.type->kind != K_FLOAT) {
+            SAY(l, to->at, "PUE0005: a float goes here, which it writes the %s to", k ? "half height" : "radius");
+            return *gives = lost(l), true;
+        }
+        write_to(l, a);
+        put_change(l, call->at, a, "", text(" = %s.%c", its, k ? 'z' : 'x'));
+    }
+    *gives = made("", &t_void);
+    return true;
+}
+
 static const char *const collider_calls[] = {"SetCollisionEnabled", "GetCollisionEnabled", "IsCollisionEnabled", "IsQueryCollisionEnabled", "IsPhysicsCollisionEnabled", "GetOwner"};
 
 static void say_no_collider(lowering *l, const loc at, const str n)
@@ -66,16 +188,19 @@ static void say_no_collider(lowering *l, const loc at, const str n)
         }
     suggestion near = suggest_start(n);
     for (size_t i = 0; i < sizeof collider_calls / sizeof *collider_calls; i++) suggest_consider(&near, str_from(collider_calls[i]));
+    for (size_t i = 0; i < sizeof sizings / sizeof *sizings; i++) suggest_consider(&near, str_from(sizings[i].name));
     if (suggest_close(&near)) {
         if (l->said) suggest_note(&near);
     } else if (str_starts_with_c(n, "SetCollision")) NOTE(l, "what the Actor meets is its body's, for all its components: Body->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore)");
-    else NOTE(l, "it has SetCollisionEnabled and GetCollisionEnabled. What the Actor meets and how it moves is its Purr Body's: Body->AddImpulse(...). What it shows is changed in Tick or in an ON(..., Local) method");
+    else NOTE(l, "it has SetCollisionEnabled and GetCollisionEnabled, SetRelativeLocation, and its size: SetBoxExtent, SetSphereRadius, SetCapsuleSize. What the Actor meets and how it moves is its Purr Body's: Body->AddImpulse(...). What it shows is changed in Tick or in an ON(..., Local) method");
 }
 
 // Shield->SetCollisionEnabled(ECollisionEnabled::QueryOnly) and what asks of it
 static value collider_call(lowering *l, const expr *call, const str n, const value on)
 {
     use_colliders(l);
+    value sized;
+    if (sizing_call(l, call, n, on, &sized)) return sized;
     decl *const how = cpp_find(&l->prog, str_from("ECollisionEnabled"));
     type *const t = NEW(type);
     *t = (type){.kind = K_ENUM, .of = how, .name = how->name};
@@ -113,12 +238,182 @@ static value collider_call(lowering *l, const expr *call, const str n, const val
     return lost(l);
 }
 
+// Of a match whose code sizes one or moves it on its Actor. `R` first: a line only of one that gives an Actor another scale,
+// and `S` only of one that doesn't
+static void put_sizes(lowering *l)
+{
+    static const char *const glue[] = {
+        "// What a component's size and place make its shapes with: what it is (1 a box, 2 a sphere, 3 a capsule, 0 any other), its",
+        "// own scale in the level, its Actor's then and where it was on it, and what it's attached to: that one's scale, and its turn",
+        "// on the Actor. `root`: it's what the Actor's place is of. `under`: those attached to it, which go where it does",
+        "component UnrealSized",
+        "{",
+        "    int kind;",
+        "    float3 grown = float3(1, 1, 1);",
+        "    float3 scale = float3(1, 1, 1);",
+        "    float3 at;",
+        "    float3 above = float3(1, 1, 1);",
+        "    quaternion turned = quaternion.identity;",
+        "    bool root;",
+        "    List<long> under;",
+        "}",
+        "",
+        "Entity UnrealSizedAs(World world, Entity e, int kind) { return world.TryGet<UnrealSized>(e, out var how) && how.kind == kind ? e : default; }",
+        "",
+        "float3 UnrealSizeOf(World world, Entity e)",
+        "{",
+        "    return world.Get<UPrimitiveComponent>(Expected(e, \"A component's size was asked for by a pointer to no component of the match's. Check that the UPROPERTY it's from holds one of the Actor's own, in Details or in its constructor.\")).Size;",
+        "}",
+        "",
+        "// The scale it has in the level now",
+        "float3 UnrealGrown(World world, Entity e)",
+        "{",
+        "    if (!world.TryGet<UnrealSized>(e, out var how)) return float3(1, 1, 1);",
+        "R    if (world.TryGet<Box3D.FollowsScale>(world.Parent(e), out var follows)) return how.grown * follows.scale / how.scale;",
+        "    return how.grown;",
+        "}",
+        "",
+        "// A sphere's: its shortest axis', as Unreal's GetShapeScale",
+        "float UnrealShapeScale(float3 grown)",
+        "{",
+        "    float3 by = Math.Abs(grown);",
+        "    return Math.Min(by.x, Math.Min(by.y, by.z));",
+        "}",
+        "",
+        "float UnrealStraight(float3 pill) { return pill.z - pill.x; }",
+        "float3 UnrealWithout(float3 pill) { return float3(pill.x, 0, pill.z - pill.x); }",
+        "",
+        "float3 UnrealPillOf(World world, Entity e)",
+        "{",
+        "    float3 size = UnrealSizeOf(world, e);",
+        "    float3 by = UnrealGrown(world, e);",
+        "    return float3(size.x * Math.Min(by.x, by.y), 0, size.z * by.z);",
+        "}",
+        "",
+        "bool UnrealIsSize(float size) { return size > -1000000000 && size < 1000000000; } // And no number is not",
+        "",
+        "void UnrealSize(mut World world, Entity e, float3 size)",
+        "{",
+        "    var was = world.Get<UPrimitiveComponent>(Expected(e, \"A component's size was set by a pointer to no component of the match's. Check that the UPROPERTY it's from holds one of the Actor's own, in Details or in its constructor.\"));",
+        "    if (!UnrealIsSize(size.x) || !UnrealIsSize(size.y) || !UnrealIsSize(size.z) || was.Size == size || !world.TryGet<UnrealSized>(e, out var how)) return;",
+        "    world.Edit<UPrimitiveComponent>(e, now) { now.Size = size; }",
+        "    Entity on = world.Parent(e);",
+        "    UnrealFitSize(world, on, was.Which, how.kind, size, how.grown, how.scale);",
+        "    if (!world.TryGet<UnrealShapes>(on, out var more)) return;",
+        "    foreach (var shape in more.all) UnrealFitSize(world, shape, was.Which, how.kind, size, how.grown, how.scale);",
+        "}",
+        "",
+        "void UnrealSizeBox(mut World world, Entity e, float3 extent) { UnrealSize(world, e, extent); }",
+        "void UnrealSizeSphere(mut World world, Entity e, float radius) { UnrealSize(world, e, float3(radius, 0, 0)); }",
+        "// A capsule is as tall as it's wide at least",
+        "void UnrealSizePill(mut World world, Entity e, float radius, float half) { UnrealSize(world, e, float3(Math.Max(radius, 0), 0, Math.Max(Math.Max(half, radius), 0))); }",
+        "void UnrealSizeRound(mut World world, Entity e, float radius) { UnrealSizePill(world, e, radius, UnrealSizeOf(world, e).z); }",
+        "void UnrealSizeTall(mut World world, Entity e, float half) { UnrealSizePill(world, e, UnrealSizeOf(world, e).x, half); }",
+        "",
+        "float UnrealSide(float extent) { return Math.Max(extent < 0.0001 ? 1 : extent, 0.05) * 2; } // As Unreal has one of no size",
+        "",
+        "// One of its shapes, sized as Unreal sizes it (FKBoxElem and the others' GetFinalScaled)",
+        "void UnrealFitSize(mut World world, Entity shape, long which, int kind, float3 size, float3 grown, float3 scale)",
+        "{",
+        "    if (!world.TryGet<UnrealPiece>(shape, out var piece) || piece.Which != which) return;",
+        "    float3 by = Math.Abs(grown);",
+        "R    float3 now = world.TryGet<Box3D.FollowsScale>(shape, out var follows) ? follows.scale : scale;",
+        "    if (kind == 1 && world.Has<Box3D.Box>(shape)) world.Edit<Box3D.Box>(shape, box)",
+        "    {",
+        "        box.size = float3(UnrealSide(size.x), UnrealSide(size.y), UnrealSide(size.z)) * by;",
+        "R        float3 at = box.offset;",
+        "R        Box3D.SizeBox(box, now, scale);",
+        "R        box.offset = at;",
+        "    }",
+        "    if (kind == 2 && world.Has<Box3D.Sphere>(shape)) world.Edit<Box3D.Sphere>(shape, ball)",
+        "    {",
+        "        ball.radius = (size.x < 0.0001 ? 0.1 : size.x) * UnrealShapeScale(by);",
+        "R        float3 at = ball.offset;",
+        "R        Box3D.SizeSphere(ball, now, scale, true);",
+        "R        ball.offset = at;",
+        "    }",
+        "    if (kind == 3 && world.Has<Box3D.Capsule>(shape)) world.Edit<Box3D.Capsule>(shape, pill)",
+        "    {",
+        "        float half = Math.Max(size.z * by.z, 0.1);",
+        "        pill.radius = Math.Min(Math.Max(size.x * Math.Max(by.x, by.y), 0.1), half);",
+        "        pill.height = Math.Max((half - pill.radius) * 2, 0.1) + pill.radius * 2;",
+        "R        float3 at = pill.offset;",
+        "R        Box3D.SizeCapsule(pill, now, scale);",
+        "R        pill.offset = at;",
+        "    }",
+        "}",
+        "",
+        "// Its shapes, and those of what's attached to it, moved by what is `by` on its Actor as that was in the level",
+        "void UnrealMoveShape(mut World world, Entity shape, long which, UnrealSized how, float3 by)",
+        "{",
+        "    if (!world.TryGet<UnrealPiece>(shape, out var piece) || (piece.Which != which && !how.under.Contains(piece.Which))) return;",
+        "S    float3 to = by;",
+        "R    float3 to = world.TryGet<Box3D.FollowsScale>(shape, out var follows) ? by * follows.scale / how.scale : by;",
+        "    if (world.Has<Box3D.Box>(shape)) world.Edit<Box3D.Box>(shape, box) { box.offset = box.offset + to; }",
+        "    if (world.Has<Box3D.Sphere>(shape)) world.Edit<Box3D.Sphere>(shape, ball) { ball.offset = ball.offset + to; }",
+        "    if (world.Has<Box3D.Capsule>(shape)) world.Edit<Box3D.Capsule>(shape, pill) { pill.offset = pill.offset + to; }",
+        "    if (world.Has<Box3D.HullCollider>(shape)) world.Edit<Box3D.HullCollider>(shape, hull) { hull.moveOffset = hull.moveOffset + to; }",
+        "    if (world.Has<Box3D.MeshCollider>(shape)) world.Edit<Box3D.MeshCollider>(shape, mesh) { mesh.offset = mesh.offset + to / mesh.moveScale; }",
+        "}",
+        "",
+        "Entity UnrealPlaced(World world, Entity e) { return world.TryGet<UnrealSized>(e, out var how) && !how.root ? e : default; }",
+        "",
+        "float3 UnrealPlaceOf(World world, Entity e)",
+        "{",
+        "    return world.Get<UPrimitiveComponent>(Expected(UnrealPlaced(world, e), \"GetRelativeLocation was asked of a component that has no place on its Actor in the match: a null one, its Actor's root (GetActorLocation says where that is), or a Skeletal Mesh, whose pose says where its bones are.\")).At;",
+        "}",
+        "",
+        "void UnrealPlace(mut World world, Entity e, float3 at)",
+        "{",
+        "    var was = world.Get<UPrimitiveComponent>(Expected(UnrealPlaced(world, e), \"SetRelativeLocation was called on a component that has no place on its Actor in the match: a null one, its Actor's root (SetActorLocation moves that), or a Skeletal Mesh, whose pose says where its bones are.\"));",
+        "    if (!UnrealIsSize(at.x) || !UnrealIsSize(at.y) || !UnrealIsSize(at.z) || was.At == at) return;",
+        "    var how = world.Get<UnrealSized>(e);",
+        "    float3 by = Math.Rotate(how.turned, (at - was.At) * how.above);",
+        "    world.Edit<UPrimitiveComponent>(e, now) { now.At = at; }",
+        "    Entity on = world.Parent(e);",
+        "    UnrealMoveShape(world, on, was.Which, how, by);",
+        "    if (!world.TryGet<UnrealShapes>(on, out var more)) return;",
+        "    foreach (var shape in more.all) UnrealMoveShape(world, shape, was.Which, how, by);",
+        "}",
+        "",
+        "void UnrealPlaceBy(mut World world, Entity e, float3 by) { UnrealPlace(world, e, UnrealPlaceOf(world, e) + by); }",
+        "",
+        "// A Part that just spawned, by the size and the place its component was given before it was there",
+        "void UnrealFitNew(mut World world, Entity shape, Entity e, UPrimitiveComponent now)",
+        "{",
+        "    if (!world.TryGet<UnrealSized>(e, out var how)) return;",
+        "    if (how.kind != 0) UnrealFitSize(world, shape, now.Which, how.kind, now.Size, how.grown, how.scale);",
+        "    if (now.At != how.at) UnrealMoveShape(world, shape, now.Which, how, Math.Rotate(how.turned, (now.At - how.at) * how.above));",
+        "}",
+        "",
+        "C// How tall Match::SetCapsuleHalfHeight made an Actor's own capsule",
+        "Cvoid UnrealSaidTall(mut World world, Entity on, float half)",
+        "C{",
+        "C    if (!world.TryGet<UnrealPiece>(on, out var piece)) return;",
+        "C    for (var e = world.FirstChild(on); e != default; e = world.NextSibling(e))",
+        "C    {",
+        "C        if (!world.TryGet<UPrimitiveComponent>(e, out var its) || its.Which != piece.Which) continue;",
+        "C        float tall = Math.Max(half / Math.Max(Math.Abs(UnrealGrown(world, e).z), 0.001), its.Size.x);",
+        "C        world.Edit<UPrimitiveComponent>(e, now) { now.Size.z = tall; }",
+        "C    }",
+        "C}",
+        "C",
+    };
+    for (size_t i = 0; i < sizeof glue / sizeof *glue; i++) {
+        const char *const line = glue[i];
+        if ((*line == 'R' && !l->resizes) || (*line == 'S' && l->resizes) || (*line == 'C' && !l->uses_capsule)) continue;
+        put(l, (loc){0}, "%s", line + (*line == 'R' || *line == 'S' || *line == 'C'));
+    }
+}
+
 static void put_colliders(lowering *l, const bool touches)
 {
     static const char *const glue[] = {
         "// A collision component the code names, on an entity of its own that is its Actor's child: `Which` of its Actor's it is, and",
         "// its ECollisionEnabled: 1 that queries ask of it, and 2 that it stops what it blocks",
-        "component UPrimitiveComponent { long Which; int Enabled = 3; }",
+        "Ncomponent UPrimitiveComponent { long Which; int Enabled = 3; }",
+        "Z// ...with how big it is (a box's half sides, a sphere's radius in x, a capsule's in x and half its height in z) and where on what it's attached to",
+        "Zcomponent UPrimitiveComponent { long Which; int Enabled = 3; float3 Size; float3 At; }",
         "",
         "// On each of its shapes: whose it is, how it is now, and how it answers and what it weighs with all of it on",
         "component UnrealPiece { long Which; int enabled = 3; long mask; float density; }",
@@ -189,10 +484,16 @@ static void put_colliders(lowering *l, const bool touches)
         "event(EarlySpawned) UnrealFitPart(UnrealPiece its, Box3D.Part part, mut World world)",
         "{",
         "    for (var e = world.FirstChild(part.of); e != default; e = world.NextSibling(e))",
-        "        if (world.TryGet<UPrimitiveComponent>(e, out var now) && now.Which == its.Which) UnrealSetPiece(world, this, its.Which, now.Enabled);",
+        "N        if (world.TryGet<UPrimitiveComponent>(e, out var now) && now.Which == its.Which) UnrealSetPiece(world, this, its.Which, now.Enabled);",
+        "Z    {",
+        "Z        if (!world.TryGet<UPrimitiveComponent>(e, out var now)) continue;",
+        "Z        if (now.Which == its.Which) UnrealSetPiece(world, this, its.Which, now.Enabled);",
+        "Z        UnrealFitNew(world, this, e, now);",
+        "Z    }",
         "}",
         "",
     };
     if (!l->collider->used) return;
     put_filter_lines(l, glue, sizeof glue / sizeof *glue, touches);
+    if (l->sizes) put_sizes(l);
 }

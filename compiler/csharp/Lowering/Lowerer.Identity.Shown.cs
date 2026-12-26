@@ -343,8 +343,8 @@ namespace PurrNet.Cheetah.CSharp
             "PhysicsRayQueryParameters3D", "PhysicsRayQueryParameters2D",
             "PhysicsShapeQueryParameters3D", "PhysicsShapeQueryParameters2D",
             "PhysicsPointQueryParameters3D", "PhysicsPointQueryParameters2D",
-            "Shape3D", "BoxShape3D", "SphereShape3D", "CapsuleShape3D",
-            "Shape2D", "RectangleShape2D", "CircleShape2D", "CapsuleShape2D",
+            "Shape3D", "BoxShape3D", "SphereShape3D", "CapsuleShape3D", "CylinderShape3D",
+            "Shape2D", "RectangleShape2D", "CircleShape2D", "CapsuleShape2D", "SegmentShape2D",
             "Transform3D", "Transform2D",
             "PackedScene", "SceneTree", "SceneTreeTimer", "Variant", "KinematicCollision3D", "KinematicCollision2D",
         };

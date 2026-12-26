@@ -28,7 +28,7 @@ public class Colliders2D : SimulatedIdentity
         if (found != null) found.enabled = false;
         if (found != null) found.isTrigger = true;
         on = !(own.enabled = true); // expect: PCS0533
-        own.enabled |= true; // expect: PCS0533
+        own.enabled |= true;
         var box = GetComponent<BoxCollider2D>();
         if (TryGetComponent(out Collider2D held)) on = true;
         own = GetComponent<Collider2D>();

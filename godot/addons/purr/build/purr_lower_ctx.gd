@@ -332,7 +332,7 @@ func block(stmts: Array, depth: int) -> Array:
 				if _through(s.target):
 					_assign_through(s, pad, depth, out)
 					continue
-				if _query_assign(s) or _shape_assign(s, pad, out) or PurrLowerVehicle.assign(self, s, pad, out) or PurrLowerShape.assign(self, s, pad, out) or _layer_assign(s, pad, out) or _match_assign(s, pad, out):
+				if _query_assign(s) or _shape_assign(s, pad, out) or PurrLowerVehicle.assign(self, s, pad, out) or PurrLowerShape.assign(self, s, pad, out) or _layer_assign(s, pad, out) or _match_assign(s, pad, out) or PurrLowerRects.assign(self, s, pad, out):
 					continue
 				var spawned := _spawn_assign(s, pad, out)
 				if spawned or _pixel_kept(s):
@@ -2443,6 +2443,8 @@ func _binary(e: Dictionary) -> Array:
 	if op == "in":
 		if r[1].begins_with("Array["):
 			var elem_ctx: String = PurrLower.parse_generic(r[1])[1]
+			if PurrLowerRects.TYPES.has(elem_ctx):
+				return ["(%s >= 0)" % PurrLowerRects.found(self, r[0], elem_ctx, l[0]), "bool"]
 			if (elem_ctx == "int" or elem_ctx == "?") and l[1] == "PlayerID":
 				_record_slot(e.r, r[1], "Array[PlayerID]")
 			elif elem_ctx == "?" and l[1] != "" and l[1] != "?":
@@ -2659,6 +2661,9 @@ func _is_as(e: Dictionary, op: String) -> Array:
 		err(r, "PGD0067", "`%s` needs a class name." % op)
 		return ["", ""]
 	var cls: String = r.id
+	var of_shape := PurrLowerShape.is_as(self, l, op, cls)
+	if not of_shape.is_empty():
+		return of_shape
 	if op == "as":
 		if l[1] == "Instance" or l[1].begins_with("Instance:"):
 			return [l[0], "Instance:" + cls]
@@ -2825,6 +2830,8 @@ func _name(e: Dictionary, target: bool) -> Array:
 	match id:
 		"PI", "TAU":
 			return ["Math." + id, "float"]
+		"SIDE_LEFT", "SIDE_TOP", "SIDE_RIGHT", "SIDE_BOTTOM":
+			return [str(["SIDE_LEFT", "SIDE_TOP", "SIDE_RIGHT", "SIDE_BOTTOM"].find(id)), "int"]
 		"INF", "NAN":
 			err(e, "PGD0016", "`%s` isn't allowed in the match. Infinity and NaN can differ between machines." % id)
 			return ["", ""]
@@ -3481,6 +3488,10 @@ func _attr(e: Dictionary, target: bool) -> Array:
 		return ["%s.%s" % [o[0], name], "int" if o[1].ends_with("i") else "float"]
 	if o[1] == "Color" and name in ["r", "g", "b", "a"]:
 		return ["%s.%s" % [o[0], name], "float"]
+	if PurrLowerRects.TYPES.has(o[1]):
+		var part := PurrLowerRects.member(o, name)
+		if not part.is_empty():
+			return part
 	if o[1] == "Quaternion" and name in ["x", "y", "z", "w"]:
 		return ["%s.value.%s" % [o[0], name], "float"]
 	if lower.shared_types.has(o[1]) and lower.shared_types[o[1]].fields.has(name):
@@ -3974,6 +3985,7 @@ func _called(e: Dictionary) -> Array:
 			"Vector3i": return ["int3(%s)" % joined, "Vector3i"]
 			"Vector2i": return ["int2(%s)" % joined, "Vector2i"]
 			"Color": return ["Color(%s)" % joined, "Color"]
+			"Rect2", "Rect2i", "AABB": return PurrLowerRects.made(self, e, name, args)
 			"Quaternion":
 				if args.size() == 1 and args[0][1] == "Basis":
 					return [args[0][0], "Quaternion"]
@@ -4201,6 +4213,8 @@ func _called(e: Dictionary) -> Array:
 			return ["", ""]
 		err(e, "PGD0071", "`%s()` can't be called on another node in simulated code. Type the node with its simulated class and call a function its script has, or change its fields." % name)
 		return ["", ""]
+	if PurrLowerRects.TYPES.has(o[1]):
+		return PurrLowerRects.called(self, e, o, name, args)
 	var sum := PurrLowerMath.of(name, o[1])
 	if not sum.is_empty():
 		return _sum(e, "%s.%s" % [o[1], name], sum, o[0], o[1], args)
@@ -6070,12 +6084,18 @@ func _array_method(e: Dictionary, recv: String, arr_type: String, name: String, 
 				return ["", ""]
 			return ["%s.RemoveAt(%s)" % [recv, texts[0]], "void"]
 		"erase":
+			if PurrLowerRects.TYPES.has(elem_ctx) and args.size() == 1:
+				return ["%s(%s, %s)" % [PurrLowerLists._need(self, "Erase", elem_purr), recv, texts[0]], "void"]
 			return ["%s.Remove(%s)" % [recv, elem_arg.call(0)], "bool"] if args.size() == 1 else _bad_arity(e, "Array.erase", 1)
 		"clear":
 			return ["%s.Clear()" % recv, "void"]
 		"has":
+			if PurrLowerRects.TYPES.has(elem_ctx) and args.size() == 1:
+				return ["(%s >= 0)" % PurrLowerRects.found(self, recv, elem_ctx, texts[0]), "bool"]
 			return ["%s.Contains(%s)" % [recv, elem_arg.call(0)], "bool"] if args.size() == 1 else _bad_arity(e, "Array.has", 1)
 		"find" when args.size() == 1:
+			if PurrLowerRects.TYPES.has(elem_ctx):
+				return [PurrLowerRects.found(self, recv, elem_ctx, texts[0]), "int"]
 			return ["%s.IndexOf(%s)" % [recv, elem_arg.call(0)], "int"]
 		"duplicate":
 			return [recv, arr_type]

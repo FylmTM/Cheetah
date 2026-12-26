@@ -388,7 +388,7 @@ if(MODE MATCHES "^(shapes|carried)(2d)?(_csharp)?$")
             endforeach()
         endforeach()
         file(READ "${project}/tests/${rigs}/${rig}.tscn" scene)
-        foreach(field IN ITEMS Deck Crate Hull Wall Slab Cart)   # as C# spells them
+        foreach(field IN ITEMS Deck Crate Hull Wall Slab Cart Step)   # as C# spells them
             string(TOLOWER "${field}" name)
             if(NOT field MATCHES "Crate|Cart")   # (a scene, not a node's path)
                 string(REGEX REPLACE "(node_paths=[^\n]*)\"${name}\"" "\\1\"${field}\"" scene "${scene}")

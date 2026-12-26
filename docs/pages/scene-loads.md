@@ -286,8 +286,99 @@ joins again for these.
 :::
 
 :::godot godot-csharp
-Godot's scene tree has one current scene, so a change always replaces it. A part of a level that comes and goes is a
-scene you instantiate and free, as [spawning](spawning.md) shows.
+Godot's scene tree has one current scene, so a change always replaces it. A scene beside it is one you instantiate, add
+and free, as in Godot. Nobody joins again for these.
+:::
+
+:::godot
+```gdscript godot project=shop file=shop.gd
+class_name Shop
+extends SimulatedIdentity
+
+@export var floor_scene: PackedScene
+
+
+func _ready() -> void:
+	Simulated.command(open).with_sender()
+	Simulated.command(close).with_sender()
+
+
+func open(_sender: int) -> void:
+	for there: ShopFloor in Simulated.find_all(ShopFloor):
+		return   # it's open already
+	var made := floor_scene.instantiate() as ShopFloor
+	made.position = Vector3(40, 0, 0)
+	add_sibling(made)
+
+
+func close(_sender: int) -> void:
+	for there: ShopFloor in Simulated.find_all(ShopFloor):
+		there.queue_free()
+```
+
+The script on the root of that scene:
+
+```gdscript godot project=shop file=shop_floor.gd
+class_name ShopFloor
+extends SimulatedIdentity
+```
+
+```tscn godot support project=shop file=shop_floor.tscn
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://shop_floor.gd" id="1"]
+
+[node name="ShopFloor" type="Node3D"]
+script = ExtResource("1")
+```
+
+```tscn godot support project=shop file=main.tscn
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://shop.gd" id="1"]
+[ext_resource type="PackedScene" path="res://shop_floor.tscn" id="2"]
+
+[node name="Main" type="Node3D"]
+
+[node name="Shop" type="Node3D" parent="."]
+script = ExtResource("1")
+floor_scene = ExtResource("2")
+```
+:::
+
+:::godot-csharp
+```csharp godot-csharp project=shop file=Shop.cs
+public partial class Shop : SimulatedIdentity
+{
+    [Export] public PackedScene FloorScene;
+
+    [Command]
+    public void Open([Sender] PlayerID sender = default)
+    {
+        foreach (var there in FindAll<ShopFloor>()) return; // It's open already
+        var made = FloorScene.Instantiate<ShopFloor>();
+        made.Position = new Vector3(40, 0, 0);
+        AddSibling(made);
+    }
+
+    [Command]
+    public void Close([Sender] PlayerID sender = default)
+    {
+        foreach (var there in FindAll<ShopFloor>()) there.QueueFree();
+    }
+}
+```
+
+The script on the root of that scene:
+
+```csharp godot-csharp project=shop file=ShopFloor.cs
+public partial class ShopFloor : SimulatedIdentity { }
+```
+:::
+
+:::godot godot-csharp
+The scene's root needs a simulated script, `ShopFloor` here, which can be empty. Everything under the root comes with
+it on every machine at the same tick, and goes with it: its simulated nodes, its bodies and its plain nodes.
 :::
 
 :::unreal

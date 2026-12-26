@@ -1,0 +1,22 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// shrinker2d.gd in C#: a tilted plate that shrinks from under a ball, a pill that grows under another, and a hull that goes down
+public partial class RigShrinker2D : SimulatedAnimatableBody2D
+{
+    public int Ticks;
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+        if (Ticks == 60)
+        {
+            var plate = (RectangleShape2D)GetNode<CollisionShape2D>("Plate").Shape;
+            plate.Size = new Vector2(20, plate.Size.Y);
+            var pill = GetNode<CollisionShape2D>("Pill").Shape as CapsuleShape2D;
+            pill.Height = 80;
+            GetNode<CollisionPolygon2D>("Hull").Position += new Vector2(0, 50);
+        }
+    }
+}

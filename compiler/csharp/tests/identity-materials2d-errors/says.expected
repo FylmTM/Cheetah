@@ -4,4 +4,3 @@
 PCS0533 `ice.friction` would change a shared asset. Assign a new material: `collider.sharedMaterial = new PhysicsMaterial2D { friction = 0, bounciness = ice.bounciness };`.
 PCS0533 `ice` can't change during a match. Keep each material in its own Inspector field and assign one to the collider: `collider.sharedMaterial = onIce ? ice : rubber;`.
 PCS0533 `PurrRigidbody2D.sharedMaterial` can't be used in simulated code. Set a collider's material instead: `GetComponent<Collider2D>().sharedMaterial = ice;`.
-PCS0533 Set `GetComponent<Collider2D>().offset` in its own statement: `GetComponent<Collider2D>().offset = GetComponent<Collider2D>().offset + ...;`

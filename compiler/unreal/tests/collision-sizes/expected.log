@@ -1,0 +1,17 @@
+a lid is 1 at 300, 40 up, and 0 at 100
+again: 320 at 0, 266 at 100, 319 at 190, 2 at 380
+again, deck X=200.000 Y=200.000 Z=-5.000 is X=400.000 Y=400.000 Z=-10.000, ball 60 is 120 at X=0.000 Y=0.000 Z=100.000, pill 20 60 is 40 120
+ducked to 45, and its capsule to 45
+grown: 420 at 0, 366 at 100, 359 at 190, -1000 at 380
+grown, deck X=150.000 Y=200.000 Z=20.000 is X=300.000 Y=400.000 Z=40.000, ball 60 is 120 at X=0.000 Y=0.000 Z=150.000, pill 30 30 is 60 60
+last: 320 at 0, 266 at 100, 319 at 190, -1000 at 380
+last, deck X=100.000 Y=100.000 Z=-2.500 is X=200.000 Y=200.000 Z=-5.000, ball 60 is 120 at X=0.000 Y=0.000 Z=100.000, pill 20 60 is 40 120
+made: 90 at 0, 110 at 100, 10 at 190, -1000 at 380
+made, deck X=200.000 Y=200.000 Z=10.000 is X=200.000 Y=200.000 Z=10.000, ball 40 is 40 at X=0.000 Y=0.000 Z=50.000, pill 20 60 is 20 60
+moved: 210 at 0, 180 at 100, -1000 at 190, -1000 at 380
+moved, deck X=150.000 Y=200.000 Z=20.000 is X=150.000 Y=200.000 Z=20.000, ball 60 is 60 at X=0.000 Y=0.000 Z=150.000, pill 30 30 is 30 30
+of all it has, a box of 100
+of all it has, a ball
+sized: 110 at 0, 110 at 100, -1000 at 190, -1000 at 380
+sized, deck X=150.000 Y=200.000 Z=20.000 is X=150.000 Y=200.000 Z=20.000, ball 60 is 60 at X=0.000 Y=0.000 Z=50.000, pill 20 60 is 20 60
+stands 80, straight for 50

@@ -28,6 +28,7 @@
 #include "PhysicsEngine/PhysicsConstraintComponent.h"
 #include "PurrAnimator.h"
 #include "PurrAssetRows.h"
+#include "PurrBodies.h"
 #include "PurrBody.h"
 #include "PurrWheel.h"
 #include "PurrGraphShown.h"
@@ -842,9 +843,9 @@ FString FPurrBlueprints::Text(const FWritten& Class, FNodes& Nodes) const
 			{
 				Put(FString::Printf(TEXT("	UPROPERTY() UPhysicsConstraintComponent* %s;"), *Purr::CodeName(Node->GetVariableName().ToString())));
 			}
-			else if (Node->ComponentClass && Node->ComponentClass->IsChildOf(UPrimitiveComponent::StaticClass())) // In the match where a graph turns its collision off or on
+			else if (Node->ComponentClass && Node->ComponentClass->IsChildOf(UPrimitiveComponent::StaticClass())) // In the match where a graph turns its collision off or on, or sizes it
 			{
-				Put(FString::Printf(TEXT("	UPROPERTY() UPrimitiveComponent* %s;"), *Purr::CodeName(Node->GetVariableName().ToString())));
+				Put(FString::Printf(TEXT("	UPROPERTY() %s* %s;"), FPurrBodies::TypeOf(Node->ComponentClass), *Purr::CodeName(Node->GetVariableName().ToString())));
 			}
 			else if (Node->ComponentClass && Node->ComponentClass->IsChildOf(USimulatedComponent::StaticClass()))
 			{

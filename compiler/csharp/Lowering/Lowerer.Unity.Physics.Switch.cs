@@ -56,12 +56,11 @@ namespace PurrNet.Cheetah.CSharp
                 return RefuseAt(m, "PCS0521", trigger
                     ? "A collider can't be made a trigger here. Do it inside a method, not in a property, operator or constant."
                     : "A collider can't be turned off here. Do it inside a method, not in a property, operator or constant.");
-            if (!a.IsKind(SyntaxKind.SimpleAssignmentExpression) || !IsStatementOfItsOwn(a))
+            if (!IsStatementOfItsOwn(a))
                 return RefuseAt(a, "PCS0533", $"Set `{m}` in its own statement: `{m} = {value};`");
-            string helper = trigger ? UnityColliderTrigger() : UnityColliderEnabled();
             objectLayers |= !trigger;
             layerMatrix |= !trigger;
-            return helper + "(" + TheWorld(m) + ", " + ColliderEntity(m.Expression, m) + ", " + Expression(a.Right) + ")";
+            return MemberSet(a, m, () => trigger ? UnityColliderIsTrigger() : UnityColliderOn(), () => trigger ? UnityColliderTrigger() : UnityColliderEnabled(), "bool");
         }
 
         // `collider.enabled`, read: whether its filter meets anything. `collider.isTrigger`: whether its shape is a sensor. Set any other way than in a statement of its own, said. Null for any other member

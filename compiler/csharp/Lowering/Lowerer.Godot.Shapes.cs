@@ -1,5 +1,6 @@
-// One collision shape of a body, turned off and on by a Godot .NET game's simulated C#: `Deck.Disabled = true`, `Deck` a
-// [Export] field that holds a CollisionShape3D, CollisionShape2D or CollisionPolygon2D, or `GetNode<CollisionShape3D>("Deck")`.
+// One collision shape of a body, turned off and on, moved and resized by a Godot .NET game's simulated C#: `Deck.Disabled = true`,
+// `Deck.Position += up`, `((BoxShape3D)Deck.Shape).Size = size`, `Deck` a [Export] field that holds a CollisionShape3D,
+// CollisionShape2D or CollisionPolygon2D, or `GetNode<CollisionShape3D>("Deck")`.
 // GDScript's do the same (godot/addons/purr/build/purr_lower_shape.gd): a shape code can reach
 // is an entity of its own, a Part of its body, with a Godot.CollisionShape (packages/godot/shapes.purr); any other stays
 // its body's.
@@ -145,26 +146,176 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         string GodotShapeUnknown(SyntaxNode at, string name, string shape) =>
-            RefuseAt(at, "PGC0012", $"`{name}` of a {shape} isn't part of the match: simulated code reads and sets its `Disabled`. Set the shape's size and place in the scene, or give the body two shapes and swap which one is disabled.");
+            RefuseAt(at, "PGC0012", $"`{name}` of a {shape} isn't part of the match: simulated code reads and sets its `Disabled`, its `Position` and the size of its `Shape` (`((BoxShape3D)shape.Shape).Size`). Set anything else in the scene, or give the body two shapes and swap which one is disabled.");
+
+        // ---- Where a shape is and how large: `Position`, and the Shape resource it has ----
+
+        // A Shape resource's classes, by the kind of one the match can size (Godot.ShapeSize.kind in packages/godot/shapes.purr)
+        static readonly Dictionary<string, int> GodotShapeKinds = new Dictionary<string, int>(StringComparer.Ordinal)
+        {
+            ["Shape3D"] = 0, ["Shape2D"] = 0, ["BoxShape3D"] = 1, ["RectangleShape2D"] = 1, ["SphereShape3D"] = 2, ["CircleShape2D"] = 2,
+            ["CapsuleShape3D"] = 3, ["CapsuleShape2D"] = 3, ["CylinderShape3D"] = 4, ["SegmentShape2D"] = 5,
+        };
+
+        static bool IsGodotShapeResource(ITypeSymbol type) => type != null && GodotShapeKinds.ContainsKey(type.Name) && IsGodot(type);
+
+        // The Shape of a node's an expression names, and not one the code made (`new BoxShape3D()`, which a query takes): the
+        // node's `Shape`, a cast of it, a local that holds it and what `is BoxShape3D box` names. What names it, or null
+        static ExpressionSyntax GodotHeldShape(ExpressionSyntax e, CachedModel m)
+        {
+            e = Strip(e);
+            if (!IsGodotShapeResource(m.GetTypeInfo(e).Type))
+                return null;
+            switch (e)
+            {
+                case MemberAccessExpressionSyntax member:
+                    return member.Name.Identifier.ValueText == "Shape" && IsGodotShape(m.GetTypeInfo(member.Expression).Type) ? e : null;
+                case CastExpressionSyntax cast:
+                    return GodotHeldShape(cast.Expression, m) != null ? e : null;
+                case BinaryExpressionSyntax b when b.IsKind(SyntaxKind.AsExpression):
+                    return GodotHeldShape(b.Left, m) != null ? e : null;
+                case IdentifierNameSyntax name when m.GetSymbolInfo(name).Symbol is ILocalSymbol local:
+                    var made = local.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax();
+                    if (made is VariableDeclaratorSyntax { Initializer: { } first })
+                        return GodotHeldShape(first.Value, m) != null ? e : null;
+                    return made is SingleVariableDesignationSyntax && made.Ancestors().OfType<IsPatternExpressionSyntax>().FirstOrDefault() is IsPatternExpressionSyntax test
+                        && GodotHeldShape(test.Expression, m) != null ? e : null;
+            }
+            return null;
+        }
+
+        // ...as the entity of that node, which is none where the Shape is of another class. Null for any other expression
+        string GodotShapeOf(ExpressionSyntax e)
+        {
+            if (!IsGodotHost || code == null || GodotHeldShape(e, model) == null)
+                return null;
+            switch (Strip(e))
+            {
+                case MemberAccessExpressionSyntax member: return EntityText(member.Expression);
+                case CastExpressionSyntax cast: return GodotShapeAs(cast, cast.Expression, cast.Type);
+                case BinaryExpressionSyntax b: return GodotShapeAs(b, b.Left, b.Right);
+                case IdentifierNameSyntax name:
+                    var made = model.GetSymbolInfo(name).Symbol.DeclaringSyntaxReferences[0].GetSyntax();
+                    return made is VariableDeclaratorSyntax ? name.Identifier.ValueText : GodotShapeOf(made.Ancestors().OfType<IsPatternExpressionSyntax>().First().Expression);
+            }
+            return null;
+        }
+
+        string GodotShapeAs(SyntaxNode at, ExpressionSyntax shape, SyntaxNode type)
+        {
+            int kind = model.GetTypeInfo(type).Type is ITypeSymbol to && GodotShapeKinds.TryGetValue(to.Name, out int its) ? its : 0;
+            return kind == 0 ? GodotShapeOf(shape) : "Godot.ShapeAs(" + TheWorld(at) + ", " + GodotShapeOf(shape) + ", " + kind + ")";
+        }
+
+        // `Deck.Shape is BoxShape3D box`, `box is not null`. Null for any other test
+        string GodotShapeTest(ExpressionSyntax test)
+        {
+            if (!IsGodotHost || code == null)
+                return null;
+            var asked = test is IsPatternExpressionSyntax p ? p.Expression : test is BinaryExpressionSyntax { RawKind: (int)SyntaxKind.IsExpression } b ? b.Left : null;
+            if (asked == null || GodotHeldShape(asked, model) == null)
+                return null;
+            var pattern = (test as IsPatternExpressionSyntax)?.Pattern;
+            bool not = pattern is UnaryPatternSyntax;
+            if (pattern is UnaryPatternSyntax u)
+                pattern = u.Pattern;
+            if (pattern is ConstantPatternSyntax none && IsNull(none.Expression))
+                return GodotShapeOf(asked) + (not ? " != default" : " == default");
+            var type = pattern == null ? model.GetTypeInfo(((BinaryExpressionSyntax)test).Right).Type : ClassOf(pattern, model);
+            if (type == null || !GodotShapeKinds.TryGetValue(type.Name, out int kind))
+                return RefuseAt(test, "PGC0012", $"The match knows a shape's `Shape` as one of {string.Join(", ", GodotShapeKinds.Keys.Where(k => GodotShapeKinds[k] != 0 && k.EndsWith("2D", StringComparison.Ordinal) == (type == null || type.Name.EndsWith("2D", StringComparison.Ordinal))))}.");
+            return (kind == 0 ? GodotShapeOf(asked) : "Godot.ShapeAs(" + TheWorld(test) + ", " + GodotShapeOf(asked) + ", " + kind + ")") + (not ? " == default" : " != default");
+        }
+
+        // `var box = (BoxShape3D)Deck.Shape;`: the local holds the node. Null for any other declaration
+        string GodotShapeLocal(VariableDeclaratorSyntax local)
+        {
+            if (local.Initializer == null || !(GodotShapeOf(local.Initializer.Value) is string shape))
+                return null;
+            return "Entity " + local.Identifier.ValueText + " = " + shape + ";";
+        }
+
+        // A member of a shape's or of its Shape's that the match reads and sets: what does each, and its type in Purr
+        (string Get, string Set, string Type)? GodotShapeSize(MemberAccessExpressionSyntax m, CachedModel of)
+        {
+            var type = of.GetTypeInfo(m.Expression).Type;
+            string name = m.Name.Identifier.ValueText;
+            string vector = type == null || !type.Name.EndsWith("2D", StringComparison.Ordinal) ? "float3" : "float2";
+            if (IsGodotShape(type))
+                return name == "Position" ? ("Godot.ShapePositionOf", "Godot.SetShapePosition", vector) : ((string, string, string)?)null;
+            if (GodotHeldShape(m.Expression, of) == null)
+                return null;
+            return name switch
+            {
+                "Size" => ("Godot.SizeOf", "Godot.SetShapeSize", vector),
+                "Radius" => ("Godot.RadiusOf", "Godot.SetShapeRadius", "float"),
+                "Height" => ("Godot.HeightOf", "Godot.SetShapeHeight", "float"),
+                "A" => ("Godot.EndAOf", "Godot.SetShapeEndA", "float2"),
+                "B" => ("Godot.EndBOf", "Godot.SetShapeEndB", "float2"),
+                _ => ((string, string, string)?)null,
+            };
+        }
+
+        string GodotShapeEntity(MemberAccessExpressionSyntax m) => IsGodotShape(model.GetTypeInfo(m.Expression).Type) ? EntityText(m.Expression) : GodotShapeOf(m.Expression);
+
+        // `box.Size`, read; null for what isn't a node's Shape's
+        string GodotShapeSizeRead(ExpressionSyntax at)
+        {
+            if (!IsGodotHost || code == null || !(at is MemberAccessExpressionSyntax m) || GodotHeldShape(m.Expression, model) == null)
+                return null;
+            if (!(GodotShapeSize(m, model) is (string get, _, _)))
+                return RefuseAt(m, "PGC0012", $"`{m.Name}` of a {model.GetTypeInfo(m.Expression).Type.Name} isn't part of the match: simulated code reads and sets the `Size` of a box or a rectangle, the `Radius` of a sphere, a circle, a capsule or a cylinder, the `Height` of the last two, and a segment's `A` and `B`.");
+            return IsWritten(m) ? RefuseAt(m, "PGC0012", $"Set `{m}` in its own statement: `{m} = ...;`") : get + "(" + TheWorld(m) + ", " + GodotShapeEntity(m) + ")";
+        }
+
+        // `box.Size = v;`, `Deck.Position += v;`, `ball.Radius++;`, each a statement of its own. Null for any other
+        string GodotShapeSizeSet(ExpressionSyntax written)
+        {
+            var target = written is AssignmentExpressionSyntax a ? a.Left
+                : written is PostfixUnaryExpressionSyntax post && (post.IsKind(SyntaxKind.PostIncrementExpression) || post.IsKind(SyntaxKind.PostDecrementExpression)) ? post.Operand
+                : written is PrefixUnaryExpressionSyntax pre && (pre.IsKind(SyntaxKind.PreIncrementExpression) || pre.IsKind(SyntaxKind.PreDecrementExpression)) ? pre.Operand : null;
+            if (!IsGodotHost || code == null || target == null || !(Strip(target) is MemberAccessExpressionSyntax m) || !(GodotShapeSize(m, model) is (string get, string set, string type)))
+                return null;
+            if (ParallelEditRefused(written, "Godot.CollisionShape"))
+                return "";
+            return MemberSet(written, m, () => get, () => set, type, GodotShapeEntity(m));
+        }
+
+        // The facts of a node's Shape named, or a member of one. False for a Shape the code made
+        static bool GodotLearnHeldShape(Facts f, SyntaxNode node)
+        {
+            if (!(node is MemberAccessExpressionSyntax m) || GodotHeldShape(m.Expression, f.Model) == null)
+                return false;
+            f.World = Max(f.World, IsWritten(m) ? Access.Write : Access.Read);
+            return true;
+        }
 
         // A shape's member read. A write that is no statement of its own ends here too
         string GodotShapeMember(ExpressionSyntax m, string name, ITypeSymbol of, string shape)
         {
-            if (name != "Disabled")
+            if (name == "Position" && !IsWritten(m))
+                return "Godot.ShapePositionOf(" + TheWorld(m) + ", " + shape + ")";
+            if (name != "Disabled" && name != "Position")
                 return GodotShapeUnknown(m, name, of.Name);
             return IsWritten(m)
-                ? RefuseAt(m, "PGC0012", $"Set `{m}` whole, in a statement of its own: `{m} = true;`.")
+                ? RefuseAt(m, "PGC0012", $"Set `{m}` whole, in a statement of its own: `{m} = {(name == "Position" ? "..." : "true")};`.")
                 : TheWorld(m) + ".Get<Godot.CollisionShape>(" + shape + ").disabled";
         }
 
         // `Deck.Disabled = value;`. Null for any other assignment
         string GodotShapeAssignment(AssignmentExpressionSyntax a)
         {
+            if (GodotShapeSizeSet(a) is string sized)
+                return sized;
             if (!IsGodotHost || code == null || !(Strip(a.Left) is MemberAccessExpressionSyntax left) || !IsGodotShape(model.GetTypeInfo(left.Expression).Type))
                 return null;
             var of = model.GetTypeInfo(left.Expression).Type;
             string name = left.Name.Identifier.ValueText;
-            if (name != "Disabled" || !a.IsKind(SyntaxKind.SimpleAssignmentExpression) || !IsStatementOfItsOwn(a))
+            if (name == "Shape")
+                return RefuseAt(a, "PGC0012", $"Simulated code can't give a {of.Name} another `Shape`. Set the size of the one it has (`((BoxShape3D){left}).Size = ...;`), or give the body two shapes and swap which one is disabled.");
+            if (name == "Disabled" && !a.IsKind(SyntaxKind.SimpleAssignmentExpression)) // `Deck.Disabled |= hit;`
+                return ParallelEditRefused(a, "Godot.CollisionShape") ? "" : MemberSet(a, left, () => "Godot.DisabledOf", () => "Godot.DisableShape", "bool", EntityText(left.Expression));
+            if (name != "Disabled" || !IsStatementOfItsOwn(a))
                 return name == "Disabled" ? RefuseAt(a, "PGC0012", $"Set `{left}` whole, in a statement of its own: `{left} = true;`.") : GodotShapeUnknown(left, name, of.Name);
             return GodotShapeSet(a, left.Expression, a.Right);
         }

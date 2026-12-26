@@ -95,7 +95,9 @@ static char *facts_of(const char *test)
     return out;
 }
 
-static const char *const fixture_files[] = {"Yard.prefab", "Yard.prefab.meta", "Scripts/Door.cs.meta", "Scripts/Level.cs.meta", "Scripts/Poker.cs.meta"};
+// A fixture has these, those of its classes among them
+static const char *const fixture_files[] = {"Yard.prefab", "Yard.prefab.meta", "Scripts/Door.cs.meta", "Scripts/Level.cs.meta", "Scripts/Poker.cs.meta",
+                                            "Scripts/Ball.cs.meta", "Scripts/Crouch.cs.meta", "Scripts/Meddler.cs.meta", "Scripts/Pill.cs.meta"};
 
 // The bake of the fixture `from` with the facts `facts`, in the scratch folder `name`
 static bool baked(const char *name, const char *from, const char *facts, const unity_package *package, unity_sources *s)
@@ -108,7 +110,7 @@ static bool baked(const char *name, const char *from, const char *facts, const u
         snprintf(at, sizeof at, "%s/Assets/%s", from, fixture_files[i]);
         snprintf(file, sizeof file, "Assets/%s", fixture_files[i]);
         char *text = lines_of(at);
-        good = text && put(root, file, text);
+        good = text ? put(root, file, text) : i > 1;
         free(text);
     }
     char *assets = path_join(root, "Assets");
@@ -188,6 +190,47 @@ PURR_TEST(unity_moved_parts_2d)
     PURR_CHECK(has(glue, "BodyAtTransform") && has(glue, "PartPolygonAtTransform"));
     unity_sources_free(&s);
     free(facts);
+}
+
+// What bakes write of colliders whose own size code sets (tests/unity_sizes, unity_sizes2d), with the facts of the C# tests
+// identity-sizes-run and identity-sizes-run2d: what the code reads and sets beside each shape, and the shape as it is before
+// any scale, a sphere as short a capsule as it is
+PURR_TEST(unity_sizes_kept)
+{
+    static const unity_package box3d = {PURR_BOX3D_PACKAGE, "Box3D"}, box2d = {PURR_BOX2D_PACKAGE, "Box2D"};
+    char *facts = facts_of("identity-sizes-run"), *facts_2d = facts_of("identity-sizes-run2d");
+    unity_sources s;
+    PURR_REQUIRE(baked("sizes", PURR_UNITY_SIZES_FIXTURE, facts, &box3d, &s));
+    PURR_CHECK(kept_as_baked("identity_sizes_run_yard.tprefab", text_of(&s, "Assets/Yard.prefab")));
+    const char *glue = text_of(&s, "Library/Purr/Unity.Box3D.purr");
+    PURR_CHECK(has(glue, "PartBoxAtTransform") && has(glue, "system OwnBox(") && lacks(glue, "BodyAtTransform"));
+    unity_sources_free(&s);
+    PURR_REQUIRE(baked("sizes2d", PURR_UNITY_SIZES_FIXTURE "2d", facts_2d, &box2d, &s));
+    PURR_CHECK(kept_as_baked("identity_sizes2d_run_yard.tprefab", text_of(&s, "Assets/Yard.prefab")));
+    glue = text_of(&s, "Library/Purr/Unity.Box2D.purr");
+    PURR_CHECK(has(glue, "PartPolygonAtTransform") && has(glue, "system OwnBox(") && has(glue, "system OffsetPolygon("));
+    unity_sources_free(&s);
+    // A class that sizes its own object's takes those alone (the Meddler's are another's)...
+    char *own = with(facts, ",\n  \"sizesEveryCollider\": true", ""), *own_2d = with(facts_2d, ",\n  \"sizesEveryCollider2D\": true", "");
+    PURR_REQUIRE(baked("sizes-own", PURR_UNITY_SIZES_FIXTURE, own, &box3d, &s));
+    const char *yard = text_of(&s, "Assets/Yard.prefab");
+    PURR_CHECK(times(yard, "Box3D.BoxAt") == 1 && times(yard, "UnityBoxColliderShape") == 1 && times(yard, "UnityCapsuleColliderShape") == 1);
+    unity_sources_free(&s);
+    PURR_REQUIRE(baked("sizes-own2d", PURR_UNITY_SIZES_FIXTURE "2d", own_2d, &box2d, &s));
+    yard = text_of(&s, "Assets/Yard.prefab");
+    PURR_CHECK(times(yard, "Box2D.PolygonAt") == 1 && times(yard, "UnityBoxCollider2DShape") == 1 && times(yard, "UnityCapsuleCollider2DShape") == 1);
+    unity_sources_free(&s);
+    // ...and with no code that sizes one, nothing is written of it
+    char *none = with(own, "\"UnityColliderSized\"", "");
+    PURR_REQUIRE(baked("sizes-none", PURR_UNITY_SIZES_FIXTURE, none, &box3d, &s));
+    PURR_CHECK(lacks(text_of(&s, "Assets/Yard.prefab"), "ColliderShape") && lacks(text_of(&s, "Assets/Yard.prefab"), "BoxAt"));
+    PURR_CHECK(lacks(text_of(&s, "Library/Purr/Unity.Box3D.purr"), "OwnBox"));
+    unity_sources_free(&s);
+    free(facts);
+    free(facts_2d);
+    free(own);
+    free(own_2d);
+    free(none);
 }
 
 // A class that moves its own object takes the colliders at and under it alone; with no class that moves any, nothing is

@@ -21,7 +21,7 @@ void b2t_check(bool on, bool whenever);
 #define DT (1.0f / 50.0f)
 
 // The match after its ticks, on every platform and in every configuration
-#define TOUCHES_HASH UINT64_C(0x1696e5083bd9edb2)
+#define TOUCHES_HASH UINT64_C(0xa4517c9780f21ea2)
 
 enum { TICKS = 60 };
 
@@ -93,6 +93,9 @@ PURR_TEST(box2d_says_what_touches_a_collider_and_a_body)
     PURR_CHECK(s->capPoints == 0);
     PURR_CHECK(s->floorPoints == 2 && s->floorNormalY < -0.99f && purr_entity_equal(s->floorOther, the(&a, purr_has_Crate))
                && purr_entity_equal(s->floorPart, the(&a, purr_has_Floor)));
+    // ...and one of another kind than a box: a ball at one, a wedge at its two corners
+    PURR_CHECK(s->ballPoints == 1 && s->ballNormalY > 0.99f);
+    PURR_CHECK(s->wedgePoints == 2 && s->wedgeNormalY > 0.99f);
     purr_world_free(&a);
 }
 

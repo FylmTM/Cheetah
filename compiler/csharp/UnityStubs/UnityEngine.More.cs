@@ -32,9 +32,23 @@ namespace UnityEngine
     // Unity's MeshCollider, by hand (UnityEngine.Physics.cs's stand-ins have none yet): its mesh, which simulated code
     // is refused (Lowerer.Unity.Physics.Queries.cs, PhysicsMember)
     // The kinds of collider code asks an object for and keeps in a field
-    public class BoxCollider : Collider { }
-    public class SphereCollider : Collider { }
-    public class CapsuleCollider : Collider { }
+    public class BoxCollider : Collider
+    {
+        public Vector3 center { get => default; set { } }
+        public Vector3 size { get => default; set { } }
+    }
+    public class SphereCollider : Collider
+    {
+        public Vector3 center { get => default; set { } }
+        public float radius { get => default; set { } }
+    }
+    public class CapsuleCollider : Collider
+    {
+        public Vector3 center { get => default; set { } }
+        public int direction { get => default; set { } }
+        public float height { get => default; set { } }
+        public float radius { get => default; set { } }
+    }
     public class TerrainCollider : Collider { }
     public class MeshCollider : Collider
     {

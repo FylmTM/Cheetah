@@ -31,6 +31,7 @@ public class Lever : SimulatedIdentity
             hatch.isTrigger = true; // (the test above names it)
         if (Physics.Raycast(Vector3.zero, Vector3.up, out RaycastHit hit))
             solid = !hit.collider.isTrigger;
-        own.isTrigger |= ticks > 3; // expect: PCS0533
+        own.isTrigger |= ticks > 3;
+        if (own.isTrigger = solid) ticks++; // expect: PCS0533
     }
 }

@@ -1,0 +1,36 @@
+Wrong.cpp:5:10: error: PUE0007: a UPrimitiveComponent has no SetBoxExtent
+    5 | 	Shield->SetBoxExtent(FVector(50));
+      | 	        ^
+      = note: a UBoxComponent has it. Give the UPROPERTY that names the component its own class: UPROPERTY() UBoxComponent* Shield;, or Cast<UBoxComponent>(Shield)
+Wrong.cpp:6:7: error: PUE0007: a UBoxComponent has no SetSphereRadius
+    6 | 	Box->SetSphereRadius(50);
+      | 	     ^
+      = note: a USphereComponent has it. Give the UPROPERTY that names the component its own class: UPROPERTY() USphereComponent* Shield;, or Cast<USphereComponent>(Shield)
+Wrong.cpp:7:7: error: PUE0005: it takes 1 to 2 values, not 0
+    7 | 	Box->SetBoxExtent();
+      | 	     ^
+Wrong.cpp:8:20: error: PUE0005: this is float, and FVector goes here
+    8 | 	Box->SetBoxExtent(50.0f);
+      | 	                  ^
+Wrong.cpp:9:7: error: PUE0007: a collision component has no SetBoxExtend in simulated code
+    9 | 	Box->SetBoxExtend(FVector(50));
+      | 	     ^
+      = note: did you mean 'SetBoxExtent'?
+Wrong.cpp:10:46: error: PUE0005: SetRelativeLocation doesn't sweep in the match, so it goes through what's in the way: write false here
+   10 | 	Box->SetRelativeLocation(FVector(0, 0, 50), true);
+      | 	                                            ^
+      = note: to stop at it, ask the match first: FHitResult Hit; if (!Match::LineTrace(Hit, GetActorLocation(), To, this)) ... A UPurrCharacterMovement slides along it, as Match::MoveCapsule does
+Wrong.cpp:11:7: error: PUE0007: a collision component has no SetRelativeScale3D in simulated code
+   11 | 	Box->SetRelativeScale3D(FVector(2));
+      | 	     ^
+      = note: it has SetCollisionEnabled and GetCollisionEnabled, SetRelativeLocation, and its size: SetBoxExtent, SetSphereRadius, SetCapsuleSize. What the Actor meets and how it moves is its Purr Body's: Body->AddImpulse(...). What it shows is changed in Tick or in an ON(..., Local) method
+Wrong.cpp:12:34: error: PUE0005: a float goes here, which it writes the radius to
+   12 | 	Capsule->GetUnscaledCapsuleSize(Whole, Whole);
+      | 	                                ^
+Wrong.cpp:13:11: error: PUE0005: it takes 2 to 3 values, not 1
+   13 | 	Capsule->SetCapsuleSize(50);
+      | 	         ^
+Wrong.cpp:14:31: error: PUE0005: a collision component is only that in simulated code, whatever class it's of, so there's nothing to Cast
+   14 | 	UStaticMeshComponent* Mesh = Cast<UStaticMeshComponent>(Shield);
+      | 	                             ^
+      = note: use it as it is, or Cast it to a UBoxComponent, a USphereComponent or a UCapsuleComponent for its size. The Actor it's on is Shield->GetOwner(), and GetOwner<AShip>() that as one, or nullptr

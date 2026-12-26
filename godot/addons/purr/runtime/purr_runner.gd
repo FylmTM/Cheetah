@@ -1271,7 +1271,9 @@ func _bind_script(s: int, node: Node) -> void:
 			var child: Node = _slot_components[s][c]
 			components.append(String(c))
 			components.append(0 if child.has_method(&"_PurrSetField") else child.get_instance_id())
-	simulation._bind_script(s, 0 if node.has_method(&"_PurrSetField") else node.get_instance_id(), components)
+	# A collision shape's fields are its Shape's too, which _show_shape knows
+	var apart := node.has_method(&"_PurrSetField") or node is CollisionShape3D or node is CollisionShape2D
+	simulation._bind_script(s, 0 if apart else node.get_instance_id(), components)
 
 
 # C# gets the slot and its component nodes once, then the complete field batch each frame.
@@ -2899,13 +2901,24 @@ func _object_props_of(script: Script) -> Dictionary:
 		if script:
 			for p in script.get_script_property_list():
 				if p.type == TYPE_OBJECT:
-					objects[StringName(p.name)] = true
-					objects[p.name] = true
+					objects[StringName(p.name)] = p.class_name
+					objects[p.name] = p.class_name
 		_object_props[script] = objects
 	return _object_props[script]
 
 
+# What the match has of a collision shape: whether it's disabled and where it is, its node's, and how large, its Shape's
+func _show_shape(node: Node, fname: StringName, v) -> void:
+	if fname == &"disabled" or fname == &"position":
+		node.set(fname, v)
+	elif node.shape != null and fname in node.shape and node.shape.get(fname) != v:
+		node.shape.set(fname, v)
+
+
 func _write_field(node: Object, fname: StringName, v) -> void:
+	if (node is CollisionShape3D or node is CollisionShape2D) and node.get_script() == null:
+		_show_shape(node, fname, v)
+		return
 	if node.has_method(&"_PurrSetField"):
 		var vt := typeof(v)
 		if vt == TYPE_DICTIONARY and v.size() == 2 and v.has("birth") and v.has("lineage"):
@@ -2920,7 +2933,11 @@ func _write_field(node: Object, fname: StringName, v) -> void:
 	var objects := _object_props_of(node.get_script())
 	if objects.has(fname):
 		if typeof(v) == TYPE_DICTIONARY and v.has("birth"):
-			node.set(fname, _by_entity.get("%d:%d" % [v.birth, v.lineage]))
+			var named = _by_entity.get("%d:%d" % [v.birth, v.lineage])
+			# A field that holds a collision shape's Shape is that node in the match
+			if (named is CollisionShape3D or named is CollisionShape2D) and not named.is_class(objects[fname]):
+				named = named.shape if named.shape != null and named.shape.is_class(objects[fname]) else null
+			node.set(fname, named)
 		return
 	if typeof(v) >= TYPE_PACKED_BYTE_ARRAY:
 		_write_packed(node, fname, v)

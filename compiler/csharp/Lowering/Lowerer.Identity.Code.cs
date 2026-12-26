@@ -236,6 +236,8 @@ namespace PurrNet.Cheetah.CSharp
                     return EntityText(m.Expression);
                 if (symbol.Name == "gameObject")
                     return RefuseAt(m, "PCS0518", "`gameObject` can't be used as a value in simulated code. Use `entity`.");
+                if (ColliderKindRefused(m, symbol) is string kind) // (Unity.Physics.Sizes)
+                    return kind;
                 if (GamesObject(owner) is INamedTypeSymbol games)
                     return RefuseAt(m, "PCS0510", $"`{owner.Name}.{symbol.Name}` can't be read here. " + GamesObjectAdvice(games));
                 return RefuseAt(m, "PCS0510", NavigationWords(owner, $"`{owner.Name}.{symbol.Name}`")

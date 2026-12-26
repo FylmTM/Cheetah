@@ -99,7 +99,6 @@ PCS0538 `ghostLayer` must be a constant layer name in simulated code: `LayerMask
 PCS0538 `LayerMask.GetMask` needs a layer name, like `"Ground"`.
 PCS0533 `LayerMask.GetMask` can't take an array in simulated code. Write each layer name: `LayerMask.GetMask("Ground", "Water")`.
 PCS0533 Write the QueryTriggerInteraction directly in the query, like `QueryTriggerInteraction.Ignore`. It can't be a variable in simulated code.
-PCS0533 Set `GetComponent<Collider>().enabled` in its own statement: `GetComponent<Collider>().enabled = false;`
 PCS0533 `Physics.IgnoreLayerCollision` isn't supported in simulated code yet. Set it in Project Settings > Physics > Layer Collision Matrix.
 
 # Arrays (Tiers.cs): what [Length] says, two dimensions, one array in two places, one made inside a larger

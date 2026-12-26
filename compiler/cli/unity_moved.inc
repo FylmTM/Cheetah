@@ -7,6 +7,9 @@
 //   is baked where and as the scene or the prefab has it (physics_place_on), and beside it where that is on its own object,
 //   and how large before any scale (the package's BoxAt, SphereAt...), from which "partsMovedSource" works the shape out
 //   again through the Transforms. Only on one that may go (part_moves) or be sized (resizes).
+// - A box, a sphere or a capsule whose own size code sets (codes_size: `box.size = v;`) has what the code reads and sets
+//   beside it too, Unity's own members (UnityBoxColliderShape...), from which "partsSizedSource" sets where and how large
+//   that is before any scale.
 // - Scenery, a collider with no Rigidbody, is where its object is: it has a Transform where code may move that
 //   (scenery_moves), and none anywhere else (physics_no_transform).
 
@@ -25,6 +28,20 @@ static void moves_read(const json *facts)
 }
 
 static bool emitted_entity(const node *n);
+static const map_component *physics2d_needing(const node *n, const char *need);
+
+// Whether code sets, or reads, the size of the object's own 3D colliders: a class of its, or code that does another
+// object's (every_collider)
+static bool codes_size(const node *n)
+{
+    return every_collider.sizes_3d || physics2d_needing(n, COLLIDER_SIZE_NEED) != NULL;
+}
+
+// ...and of its 2D ones
+static bool codes_size_2d(const node *n)
+{
+    return every_collider.sizes_2d || physics2d_needing(n, COLLIDER2D_SIZE_NEED) != NULL;
+}
 
 // The entity an entity's object is under as it is written (collect), up to `top`: `top` itself where none is between
 static const node *moved_above(const node *n, const node *top)
@@ -96,9 +113,21 @@ static bool bone_goes(const node *n)
     return anim_follows(n, body, &a, &ao, &x, &bone, &b) && (resizes(a) || part_moves(a, body));
 }
 
-// Whether scenery may be moved or sized: its object, or one above it, by code or by a body of its own
+// Whether a collider of `n`'s on `body` follows a bone, if it's the one of its entity's that does (animator_bone)
+static bool bone_leads(const node *n, const node *body)
+{
+    const node *a, *b;
+    const owned *ao;
+    anim_pair *x;
+    int bone;
+    return anim_follows(n, body, &a, &ao, &x, &bone, &b);
+}
+
+// Whether scenery may be moved or sized: its object, or one above it, by code or by a body of its own; or its collider's
+// own size set, which its object's Transform then scales
 static bool scenery_moves(const node *n)
 {
+    if (codes_size(n) || codes_size_2d(n)) return true;
     for (const node *at = n; at; at = at->parent) {
         if (moved_by_code(at, false) || physics_owned(at, PHYSICS_CONTROLLER) || physics_owned(at, PHYSICS_RIGIDBODY)
             || physics_owned(at, PHYSICS_RIGIDBODY_2D)) return true;
@@ -207,6 +236,8 @@ static double part_unscaled(const double length, const double scale)
     return scale > 0 ? (float)(length / scale) : 0;
 }
 
+#define PART_LEAST 1e-6 // The smallest a size of an object's own is kept, as none is what nothing sizes (partsSizedSource)
+
 static void part_at_put(emitter *e, const char *what, text *values, const int depth)
 {
     indent(&e->out, depth);
@@ -271,6 +302,60 @@ static void part_at(emitter *e, const node *n, const node *body, const char *sha
         physics_put(&values, "height", part_unscaled(size->height, scale[is]));
     }
     part_at_put(e, strcmp(shape, "Box") == 0 ? "Box3D.BoxAt" : strcmp(shape, "Sphere") == 0 ? "Box3D.SphereAt" : "Box3D.CapsuleAt", &values, depth);
+}
+
+// The turn that takes a capsule's y to its Direction's axis, as physics_shape turns one
+static void part_along(const int direction, double turn[4])
+{
+    const double h = sqrt(0.5);
+    const double onto[4] = {direction == 2 ? h : 0, 0, direction == 0 ? -h : 0, direction == 1 ? 1 : h};
+    memcpy(turn, onto, sizeof onto);
+}
+
+// Beside the shape of a 3D collider `o` of `n`'s whose size code sets: the size and Center that code reads, as the
+// Inspector has them, and the same as the package's BoxAt, SphereAt or CapsuleAt (part_at), of which the shape is made.
+// One that `follows` a bone has none of those: its OnBone is what the size goes to (bone_sized)
+static void part_sizes(emitter *e, const owned *o, const physics_kind kind, const bool follows, const int depth)
+{
+    e->p->parts_moved_3d = e->p->parts_sized_3d = true;
+    static const char *const axes[] = {"m_Size.x", "m_Size.y", "m_Size.z"};
+    text kept = {0}, at = {0};
+    puts_(&kept, "");
+    puts_(&at, "");
+    double center[3], size[3];
+    read_vector(o, "m_Center", 3, center);
+    if (center[0] != 0 || center[1] != 0 || center[2] != 0) {
+        physics_put_vector(&kept, "center", center);
+        physics_put_vector(&at, "center", center);
+    }
+    if (kind == PHYSICS_BOX) {
+        for (int i = 0; i < 3; i++) size[i] = physics_number(o, axes[i], 1);
+        if (size[0] != 1 || size[1] != 1 || size[2] != 1) physics_put_vector(&kept, "size", size);
+        for (int i = 0; i < 3; i++) size[i] = fmax(fabs(size[i]), PART_LEAST);
+        physics_put_vector(&at, "size", size);
+    } else {
+        const double radius = physics_number(o, "m_Radius", 0.5);
+        if (radius != 0.5) physics_put(&kept, "radius", radius);
+        if (kind == PHYSICS_CAPSULE) {
+            const double height = physics_number(o, "m_Height", 2);
+            double turn[4];
+            if (height != 2) physics_put(&kept, "height", height);
+            if (physics_axis(o) != 1) putf(&kept, "%sdirection = %d", kept.n ? ", " : "", physics_axis(o));
+            part_along(physics_axis(o), turn);
+            physics_put_turn(&at, "axis", turn);
+            physics_put(&at, "radius", fmax(fabs(radius), PART_LEAST));
+            physics_put(&at, "height", fmax(fabs(height), PART_LEAST));
+        } else {
+            physics_put(&at, "radius", fmax(fabs(radius), PART_LEAST));
+        }
+    }
+    const char *shape = kind == PHYSICS_BOX ? "Box" : kind == PHYSICS_SPHERE ? "Sphere" : "Capsule";
+    char what[40];
+    snprintf(what, sizeof what, "Unity%sColliderShape", shape);
+    part_at_put(e, what, &kept, depth);
+    snprintf(what, sizeof what, "Box3D.%sAt", shape);
+    if (follows) free(at.s);
+    else part_at_put(e, what, &at, depth);
 }
 
 // What resizes a CharacterController's capsule as its object's scale changes, which its controller says it was sized by

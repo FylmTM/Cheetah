@@ -10,6 +10,7 @@ const LIMIT_MS := 80000
 var joined := false
 var step := 0
 var born := -1
+var part_shown := ""
 var said := PackedStringArray()
 var level_ticks: Array[int] = []   # the tick each level shown came at, by Match.time_since_level_load
 
@@ -49,6 +50,11 @@ func _process(_delta: float) -> bool:
 		step += 1
 		var file := FileAccess.open(ScenesHost.SHOWN, FileAccess.WRITE)
 		file.store_string(str(step))
+		file.close()
+	if step == 1 and part_shown != ScenesHost.part_seen(self):
+		part_shown = ScenesHost.part_seen(self)
+		var file := FileAccess.open(ScenesHost.PART, FileAccess.WRITE)
+		file.store_string(part_shown)
 		file.close()
 	if step == 3:
 		var resyncs := int(runner.status.get("resyncs", 0))

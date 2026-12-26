@@ -1,0 +1,22 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// ducker.gd in C#: walks into a beam it can't walk under, and crouches by its one shape's height and place
+public partial class RigDucker : SimulatedCharacterBody3D
+{
+    public int Ticks;
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+        if (Ticks == 60)
+        {
+            var shape = GetNode<CollisionShape3D>("Shape");
+            ((CapsuleShape3D)shape.Shape).Height *= 0.5f;
+            shape.Position -= new Vector3(0, 0.45f, 0);
+        }
+        Velocity = new Vector3(3, Velocity.Y - 9.8f * Match.DeltaTime, 0);
+        MoveAndSlide();
+    }
+}

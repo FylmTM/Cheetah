@@ -939,7 +939,7 @@ func _var_decl(class_level := false) -> Dictionary:
 	else:
 		if _accept(":"):
 			v.type = _type()
-		if class_level and (v.type in WHEEL_TYPES or v.type in SHAPE_TYPES) and _is(_peek(), "=") and _nodes_of(v, 1):
+		if class_level and (v.type in WHEEL_TYPES or v.type in SHAPE_TYPES or PurrLowerShape.SHAPES.has(v.type)) and _is(_peek(), "=") and _nodes_of(v, 1):
 			return v
 		# A class-level PurrAnimator field (`@onready var anim: PurrAnimator = $PurrAnimator`) binds this entity's
 		# Animator.Animated component; skip its scene-tree node initializer so `$PurrAnimator` isn't parsed as match code.
@@ -1036,8 +1036,13 @@ func _nodes_of(v: Dictionary, ahead: int) -> bool:
 			_i = from
 			return false
 		paths.append(path)
+		if _is(_peek(), ".") and _peek(1).text == "shape":   # the Shape it has, `$Door.shape`
+			_i += 2
+			if not (PurrLowerShape.SHAPES.has(type) or _is(_peek(), "as")):
+				_i = from
+				return false
 		if _accept("as"):
-			if type == "" and (_peek().text == "VehicleWheel3D" or _peek().text in SHAPE_NODES):
+			if type == "" and (_peek().text == "VehicleWheel3D" or _peek().text in SHAPE_NODES or PurrLowerShape.SHAPES.has(_peek().text)):
 				type = _peek().text
 			_i += 1
 		if not many or not _accept(","):
@@ -1060,7 +1065,11 @@ func _shape_here(at: int) -> Dictionary:
 	_i = at
 	var t: Dictionary = _peek()
 	var path := _node_path()
-	var used: bool = _is(_peek(), ".") and _peek(1).k == "ident" and _peek(1).text in ["disabled", "set_deferred"]
+	var member: String = _peek(1).text if _is(_peek(), ".") and _peek(1).k == "ident" else ""
+	# Any node has a `position`: that of one named for a shape, or that the script has another use of as one, is a shape's
+	var used: bool = member in ["disabled", "set_deferred", "shape"] or (member == "position" and (_shapes.has(path)
+		or path.get_file().contains("Shape") or path.get_file().contains("Collision")
+		or RegEx.create_from_string("[$%]\"?" + path.trim_prefix("%").replace(".", "\\.") + "\"?\\s*\\.\\s*(shape|disabled)\\b").search(_source) != null))
 	if path == "" or _nodeless or not (used or (_is(_peek(), "as") and _peek(1).text in SHAPE_NODES)):
 		_i = back
 		return {}
@@ -1101,7 +1110,7 @@ static func _literal_type(e: Dictionary) -> String:
 		"str": return "String"
 		"unary": return _literal_type(e.e)
 		"call":
-			if e.callee.k == "name" and e.callee.id in ["Vector2", "Vector3", "Vector2i", "Vector3i", "Quaternion", "Color", "int", "float", "str"]:
+			if e.callee.k == "name" and e.callee.id in ["Vector2", "Vector3", "Vector2i", "Vector3i", "Quaternion", "Color", "Rect2", "Rect2i", "AABB", "int", "float", "str"]:
 				return "String" if e.callee.id == "str" else e.callee.id
 		"attr":
 			if e.obj.k == "name" and e.obj.id in ["Vector2", "Vector3"]:
@@ -1112,6 +1121,8 @@ static func _literal_type(e: Dictionary) -> String:
 
 
 func _end_line() -> void:
+	if _i > 0 and _toks[_i - 1].k == "dedent":   # A function on lines of its own ended the statement
+		return
 	var more := _accept(";")
 	var t: Dictionary = _peek()
 	if more and t.k != "newline":
@@ -1607,8 +1618,14 @@ func _lambda(t: Dictionary) -> Dictionary:
 	while not _is(_peek(), ")") and _peek().k != "eof":
 		var p := _expect_ident()
 		var param := {"name": p.text, "type": "", "line": p.line, "col": p.col}
-		if _accept(":"):
-			param.type = _type()
+		if _accept(":="):
+			param["default"] = _expr()
+			param.type = _literal_type(param.default)
+		else:
+			if _accept(":"):
+				param.type = _type()
+			if _accept("="):
+				param["default"] = _expr()
 		params.append(param)
 		if not _accept(","):
 			break
@@ -1618,6 +1635,11 @@ func _lambda(t: Dictionary) -> Dictionary:
 		ret = _type()
 	var colon := _expect(":")
 	var body_start: int = colon.get("end", 0)
+	if _peek().k == "newline" and _peek(1).k == "indent":   # On lines of its own, under `var scaled := func(n: int):`
+		var from := _i
+		var block := _suite()
+		return {"k": "lambda", "params": params, "ret": ret, "toks": _toks.slice(from, _i), "raw": "", "body_start": body_start,
+			"body": block, "line": t.line, "col": t.col}
 	var body_toks := []
 	var d := 0
 	while _peek().k != "eof":
@@ -1641,5 +1663,10 @@ func _lambda(t: Dictionary) -> Dictionary:
 		if _i == end and errors.is_empty():
 			made["value"] = value
 		errors.clear()
+		_i = end
+	if _peek().k == "newline" and not body_toks.is_empty() and errors.is_empty():   # The rest of a line a local is given
+		var end := _i
+		_i = end - body_toks.size()
+		made["body"] = _suite()
 		_i = end
 	return made

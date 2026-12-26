@@ -406,6 +406,8 @@ namespace PurrNet.Cheetah.CSharp
                 return layer;
             if (ColliderEnabledAssignment(a) is string switched)
                 return switched;
+            if (ColliderSizeSet(a) is string sized)
+                return sized;
             if (ControllerAssignment(a) is string controller)
                 return controller;
             if (WheelAssignment(a) is string wheel)

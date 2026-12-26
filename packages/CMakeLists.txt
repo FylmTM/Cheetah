@@ -1235,6 +1235,33 @@ foreach(dimension 2 3)
     target_link_libraries(purr_box${dimension}d_unity_nested PRIVATE purr_box${dimension}d)
     add_test(NAME purr_box${dimension}d_unity_nested COMMAND purr_box${dimension}d_unity_nested)
 endforeach()
+
+# What a game whose code sets its colliders' own sizes has of unity.json, for the suites that run one
+# (compiler/tests, identity_sizes_run): "partsMovedSource" and "partsSizedSource", and in 2D its "partsOffsetSource"
+foreach(dimension 2 3)
+    set(sized_glue "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box${dimension}D.sized.purr")
+    file(READ "${CMAKE_CURRENT_SOURCE_DIR}/box${dimension}d/unity.json" sized_rules)
+    set(sized_text "// From packages/box${dimension}d/unity.json: what a game whose code sizes colliders has besides\n")
+    set(sized_keys partsMovedSource partsSizedSource)
+    if(dimension EQUAL 2)
+        set(sized_keys partsMovedSource partsOffsetSource partsSizedSource)
+    endif()
+    foreach(sized_key IN LISTS sized_keys)
+        string(JSON sized_lines LENGTH "${sized_rules}" ${sized_key})
+        math(EXPR sized_last "${sized_lines} - 1")
+        foreach(sized_line RANGE ${sized_last})
+            string(JSON sized_said GET "${sized_rules}" ${sized_key} ${sized_line})
+            string(APPEND sized_text "${sized_said}\n")
+        endforeach()
+    endforeach()
+    set(sized_was "")
+    if(EXISTS "${sized_glue}")
+        file(READ "${sized_glue}" sized_was)
+    endif()
+    if(NOT sized_was STREQUAL sized_text)
+        file(WRITE "${sized_glue}" "${sized_text}")
+    endif()
+endforeach()
 # ...and in a game whose code moves objects with physics on them by their Transforms (box3d/test/unity_moved.purr and
 # box2d's), with what unity.json adds to one besides: its "movedSource" and "partsMovedSource"
 foreach(dimension 2 3)
@@ -1335,6 +1362,14 @@ purr_add_game(purr_animator_bones_moved SOURCES box3d/bridge.c animator/animator
 target_include_directories(purr_animator_bones_moved PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_link_libraries(purr_animator_bones_moved PRIVATE purr_box3d)
 add_test(NAME purr_animator_bones_moved COMMAND purr_animator_bones_moved)
+# ...and shapes whose own size it sets
+purr_add_game(purr_animator_bones_sized SOURCES box3d/bridge.c animator/animator_bridge.c animator/test/bones_sized.purr NAME bones_sized
+    PACKAGES Box3D box3d/box3d.purr "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box3D.purr" "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box3D.sized.purr"
+        Animator animator/animator.purr animator/bones.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" animator/test/bones_sized_test.c)
+target_include_directories(purr_animator_bones_sized PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_animator_bones_sized PRIVATE purr_box3d)
+add_test(NAME purr_animator_bones_sized COMMAND purr_animator_bones_sized)
 
 # Every test here whose program links the platform layer ticks a game on its pool: the label `threads`, which the
 # tsan preset runs (cmake/ThreadTests.cmake)

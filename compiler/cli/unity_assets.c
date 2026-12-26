@@ -327,6 +327,7 @@ typedef struct project {
                                        // package's "partsSource" is in its glue (parts_glue)
     bool parts_moved_3d, parts_moved_2d; // A collider that code may move on its body, or size: its "partsMovedSource" (unity_moved.inc)
     bool parts_offset_2d;                // ...one in 2D whose Offset code may set: its "partsOffsetSource" too
+    bool parts_sized_3d, parts_sized_2d; // ...and one whose own size code may set (codes_size): its "partsSizedSource" too
     bool parts_switch_3d; // ...one in 3D whose collider code may make a trigger, or solid: its "partsSwitchedSource" too
     struct input_names *input; // The Input Manager's names the code reads and what it reads them by (unity_input.inc)
     struct action_limits *action_limits; // ...and the Input System's actions whose values it reads (unity_actions.inc)
@@ -627,6 +628,7 @@ static struct {
     bool switches_3d, switches_2d; // Turned off or on, or made a trigger or solid ("switchesEveryCollider", "...2D")
     bool apart_3d, apart_2d;       // ...or asked what one of an object's several is ("collidersApart", "collidersApart2D")
     bool shapes_2d;                // A 2D one's offset or material set ("shapesEveryCollider2D")
+    bool sizes_3d, sizes_2d;       // A box's, a sphere's or a capsule's own size set or read ("sizesEveryCollider", "...2D")
     bool platforms_2d;             // A PlatformEffector2D turned, or its offset read ("turnsEveryPlatform2D")
     bool marked;                   // The text has UnityColliderPart, the mark of an object's further ones ("namesColliderParts")
     bool kinds_2d;                 // ...or UnityCollider2DKind, which Unity's kind each 2D one is ("namesCollider2DKinds")
@@ -684,7 +686,8 @@ static void read_layers(project *p, const json *facts)
     } colliders[] = {{"switchesEveryCollider", &every_collider.switches_3d}, {"switchesEveryCollider2D", &every_collider.switches_2d},
                      {"collidersApart", &every_collider.apart_3d}, {"collidersApart2D", &every_collider.apart_2d},
                      {"shapesEveryCollider2D", &every_collider.shapes_2d}, {"turnsEveryPlatform2D", &every_collider.platforms_2d},
-                     {"namesColliderParts", &every_collider.marked}, {"namesCollider2DKinds", &every_collider.kinds_2d}};
+                     {"namesColliderParts", &every_collider.marked}, {"namesCollider2DKinds", &every_collider.kinds_2d},
+                     {"sizesEveryCollider", &every_collider.sizes_3d}, {"sizesEveryCollider2D", &every_collider.sizes_2d}};
     for (size_t i = 0; i < sizeof colliders / sizeof colliders[0]; i++) {
         const json *said = json_get(facts, colliders[i].fact);
         *colliders[i].kept = *colliders[i].kept || (said && said->kind == JSON_TRUE);
@@ -3220,6 +3223,10 @@ static bool physics2d_has_body(const node *n);
 // (Lowerer.Unity.Physics2D.Materials.cs): the object's UnityCollider2DShape, a collider's Offset and its object's axes
 // on its body, which the 2D bake writes after each of its colliders' shapes (physics2d_shaping)
 #define PHYSICS2D_SHAPE_NEED "UnityCollider2DShape"
+// ...and where its code sets or reads its own collider's size (Lowerer.Unity.Physics.Sizes.cs): marks, for which the bakes
+// write a Unity<kind>Shape beside each such collider's shape (codes_size)
+#define COLLIDER_SIZE_NEED "UnityColliderSized"
+#define COLLIDER2D_SIZE_NEED "UnityColliderSized2D"
 // ...and where its code turns its own PlatformEffector2D, or reads its Rotational Offset
 // (Lowerer.Unity.Physics2D.Platform.cs): the object's UnityPlatformEffector2D, the offset and its object's turn on its
 // body, which the 2D bake writes after the entity's OneWay (physics2d_platform_need_put). An object with no
@@ -3312,6 +3319,7 @@ static bool lacks(const node *n, const map_component *c, const int need)
     if (strcmp(c->requires[need], PHYSICS2D_BODY_NEED) == 0 && physics2d_has_body(n)) return false;
     if (strcmp(c->requires[need], PHYSICS2D_FILTER_NEED) == 0) return false;
     if (strcmp(c->requires[need], PHYSICS2D_SHAPE_NEED) == 0) return false;
+    if (strcmp(c->requires[need], COLLIDER_SIZE_NEED) == 0 || strcmp(c->requires[need], COLLIDER2D_SIZE_NEED) == 0) return false;
     if (strcmp(c->requires[need], PHYSICS2D_PLATFORM_NEED) == 0) return physics2d_platform_unturned(n) != NULL;
     if (strcmp(c->requires[need], PHYSICS_TARGET_NEED) == 0) return false;
     if (strcmp(c->requires[need], PHYSICS_SETTINGS_NEED) == 0) return false;

@@ -119,11 +119,9 @@ namespace PurrNet.Cheetah.CSharp
             // ...and a one-way platform's effector, the object's own (Unity.Physics2D.Platform)
             if (IsPlatformEffector2D(type))
                 return "Entity";
+            // Unity's number for it, as a CapsuleCollider2D keeps it (Unity.Physics.Sizes)
             if (IsCapsuleDirection2D(type))
-            {
-                Report(at, "PCS0533", CapsuleDirectionSaid);
                 return "int";
-            }
             // A ContactFilter2D, a value of its own (Unity.Physics2D.Filters)
             if (IsContactFilter2D(type))
                 return UnityContactFilter2D();

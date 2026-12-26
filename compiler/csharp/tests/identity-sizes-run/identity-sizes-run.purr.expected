@@ -1,0 +1,429 @@
+settings
+{
+    title = "Colliders sized by their code, run";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Ball
+{
+    int ticks;
+    float radius;
+    bool near;
+    bool far;
+    bool aside;
+}
+
+[Tick]
+system Ball_Grow(Transform transform, mut Ball ownBall, mut World world)
+{
+    mut var ball = UnitySphereColliderOf(world, this);
+    ownBall.ticks += 1;
+    if (ownBall.ticks == 5) UnitySphereColliderSetRadiusTimes(world, ball, 2);
+    if (ownBall.ticks == 10) UnitySphereColliderSetCenter(world, ball, float3(3, 0, 0));
+    if (ownBall.ticks == 15) UnitySphereColliderSetRadiusTake(world, ball, 1);
+    ownBall.radius = UnitySphereColliderRadius(world, ball);
+    ownBall.near = Probe_Meets(transform.position + float3(0, 1, 0));
+    ownBall.far = Probe_Meets(transform.position + float3(0, 1, 0) * 2.5);
+    ownBall.aside = Probe_Meets(transform.position + float3(1, 0, 0) * 6);
+}
+
+scene Main { }
+
+component Crouch
+{
+    int ticks;
+    bool head;
+    bool feet;
+}
+
+[Tick]
+system Crouch_Duck(mut Crouch crouch, mut World world)
+{
+    crouch.ticks += 1;
+    if (crouch.ticks == 5)
+    {
+        UnityBoxColliderSetSize(world, UnityBoxColliderOf(world, this), float3(1, 1, 1));
+        UnityBoxColliderSetCenter(world, UnityBoxColliderOf(world, this), float3(0, -0.5, 0));
+    }
+    if (crouch.ticks == 10)
+    {
+        UnityBoxColliderSetSizeAdd(world, UnityBoxColliderOf(world, this), float3(0, 1, 0));
+        UnityBoxColliderSetCenterTake(world, UnityBoxColliderOf(world, this), UnityBoxColliderCenter(world, UnityBoxColliderOf(world, this)));
+    }
+}
+
+[After(Crouch_Duck)]
+[Tick]
+system Crouch_Look(Transform transform, mut Crouch crouch)
+{
+    crouch.head = Probe_Meets(transform.position + float3(0, 0.75, 0));
+    crouch.feet = Probe_Meets(transform.position + float3(0, -0.75, 0));
+}
+
+component Level
+{
+    Prefab yard;
+}
+
+event(EarlySpawned) Level_OnEarlySpawned(Level level)
+{
+    Spawn(level.yard);
+}
+
+component Meddler
+{
+    Entity first;
+    Entity second;
+    int ticks;
+    float3 size;
+    bool wide;
+    bool flat;
+}
+
+[Tick]
+system Meddler_Meddle(mut Meddler meddler, mut World world)
+{
+    meddler.ticks += 1;
+    if (meddler.ticks == 5) UnityBoxColliderSetSize(world, meddler.first, float3(meddler.ticks * 3E+38, 9, 9));
+    if (meddler.ticks == 10) UnityBoxColliderSetSize(world, meddler.first, float3(-3, 1, 1));
+    if (meddler.ticks == 10) UnityBoxColliderSetSize(world, meddler.second, float3(0, 0, 0));
+    if (meddler.ticks == 15) UnityBoxColliderSetSize(world, meddler.first, float3(1, 1, 1) * 3E+38);
+    if (meddler.ticks == 15) UnityBoxColliderSetCenter(world, meddler.first, float3(0, 1, 0) * -3E+38);
+    if (meddler.ticks == 20) UnityBoxColliderSetSize(world, meddler.first, float3(1, 1, 1) * 3);
+    if (meddler.ticks == 20) UnityBoxColliderSetCenter(world, meddler.first, float3(0, 0, 0));
+    meddler.size = UnityBoxColliderSize(world, meddler.first);
+    meddler.wide = Probe_Meets(UnityPlace3D(world, meddler.first).c3.xyz + float3(1, 0, 0) * 1.25);
+    meddler.flat = Probe_Meets(UnityPlace3D(world, meddler.second).c3.xyz + float3(0, 1, 0) * 5.25);
+}
+
+component Pill
+{
+    int ticks;
+    int direction;
+    bool along;
+    bool up;
+}
+
+[Tick]
+system Pill_Stretch(Transform transform, mut Pill pill, mut World world)
+{
+    mut var capsule = UnityCapsuleColliderOf(world, this);
+    pill.ticks += 1;
+    if (pill.ticks == 5) UnityCapsuleColliderSetHeight(world, capsule, 4);
+    if (pill.ticks == 10) UnityCapsuleColliderSetDirection(world, capsule, 0);
+    if (pill.ticks == 15) UnityCapsuleColliderSetHeight(world, capsule, -UnityCapsuleColliderHeight(world, capsule));
+    pill.direction = UnityCapsuleColliderDirection(world, capsule);
+    pill.along = Probe_Meets(transform.position + float3(1, 0, 0) * 1.5);
+    pill.up = Probe_Meets(transform.position + float3(0, 1, 0) * 1.5);
+}
+
+bool Probe_Meets(float3 at) given (Box3D.Physics physics)
+{
+    return UnityRaycast(physics, UnityRay { origin = at + float3(0, 0, -1) * 10, direction = float3(0, 0, 1) }, 20.0, -5, true, out _);
+}
+
+// Unity's BoxCollider.center: as the Inspector set it, or code since
+float3 UnityBoxColliderCenter(World world, Entity collider)
+{
+    Expected(collider);
+    return world.TryGet<UnityBoxColliderShape>(collider, out var shape) ? shape.center : default;
+}
+
+// Unity's GetComponent<BoxCollider>() of an object: its entity where the shape is there, the first part of it that is
+// such a collider, or none
+Entity UnityBoxColliderOf(World world, Entity entity)
+{
+    if (world.Has<Box3D.Box>(entity)) return entity;
+    Entity none = default;
+    for (mut var at = world.FirstChild(entity); at != none; at = world.NextSibling(at))
+    {
+        if (world.Has<UnityColliderPart>(at) && (world.Has<Box3D.Box>(at))) return at;
+    }
+    return none;
+}
+
+// ...set: the collider's shape is so from the next step. NaN or an infinity changes nothing, as in Unity
+void UnityBoxColliderSetCenter(mut World world, Entity collider, float3 center)
+{
+    Expected(collider);
+    if (!(Math.Abs(center.x) <= 3.4028235E+38 && Math.Abs(center.y) <= 3.4028235E+38 && Math.Abs(center.z) <= 3.4028235E+38))
+    {
+        return;
+    }
+    var to = center;
+    if (!world.TryGet<UnityBoxColliderShape>(collider, out var shape) || shape.center == to)
+    {
+        return;
+    }
+    world.Edit<UnityBoxColliderShape>(collider, kept)
+    {
+        kept.center = to;
+    }
+}
+
+// ...by what it was: `-`
+void UnityBoxColliderSetCenterTake(mut World world, Entity collider, float3 by)
+{
+    UnityBoxColliderSetCenter(world, collider, UnityBoxColliderCenter(world, collider) - by);
+}
+
+// ...set: the collider's shape is so from the next step. NaN or an infinity changes nothing, as in Unity
+void UnityBoxColliderSetSize(mut World world, Entity collider, float3 size)
+{
+    Expected(collider);
+    if (!(Math.Abs(size.x) <= 3.4028235E+38 && Math.Abs(size.y) <= 3.4028235E+38 && Math.Abs(size.z) <= 3.4028235E+38))
+    {
+        return;
+    }
+    var to = size;
+    if (!world.TryGet<UnityBoxColliderShape>(collider, out var shape) || shape.size == to)
+    {
+        return;
+    }
+    world.Edit<UnityBoxColliderShape>(collider, kept)
+    {
+        kept.size = to;
+    }
+}
+
+// ...by what it was: `+`
+void UnityBoxColliderSetSizeAdd(mut World world, Entity collider, float3 by)
+{
+    UnityBoxColliderSetSize(world, collider, UnityBoxColliderSize(world, collider) + by);
+}
+
+// Unity's BoxCollider as code sizes it: its members in its object's space, before any scale. The build writes it from
+// the Inspector beside the collider's shape, which is made of it at each step
+component UnityBoxColliderShape
+{
+    float3 center;
+    float3 size = float3(1, 1, 1);
+}
+
+// Unity's BoxCollider.size: as the Inspector set it, or code since
+float3 UnityBoxColliderSize(World world, Entity collider)
+{
+    Expected(collider);
+    return world.TryGet<UnityBoxColliderShape>(collider, out var shape) ? shape.size : default;
+}
+
+// Unity's CapsuleCollider.direction: as the Inspector set it, or code since
+int UnityCapsuleColliderDirection(World world, Entity collider)
+{
+    Expected(collider);
+    return world.TryGet<UnityCapsuleColliderShape>(collider, out var shape) ? shape.direction : default;
+}
+
+// Unity's CapsuleCollider.height: as the Inspector set it, or code since
+float UnityCapsuleColliderHeight(World world, Entity collider)
+{
+    Expected(collider);
+    return world.TryGet<UnityCapsuleColliderShape>(collider, out var shape) ? shape.height : default;
+}
+
+// Unity's GetComponent<CapsuleCollider>() of an object: its entity where the shape is there, the first part of it that is
+// such a collider, or none
+Entity UnityCapsuleColliderOf(World world, Entity entity)
+{
+    if (world.Has<Box3D.Capsule>(entity)) return entity;
+    Entity none = default;
+    for (mut var at = world.FirstChild(entity); at != none; at = world.NextSibling(at))
+    {
+        if (world.Has<UnityColliderPart>(at) && (world.Has<Box3D.Capsule>(at))) return at;
+    }
+    return none;
+}
+
+// ...set: the collider's shape is so from the next step.
+void UnityCapsuleColliderSetDirection(mut World world, Entity collider, int direction)
+{
+    Expected(collider);
+    var to = direction;
+    if (!world.TryGet<UnityCapsuleColliderShape>(collider, out var shape) || shape.direction == to)
+    {
+        return;
+    }
+    world.Edit<UnityCapsuleColliderShape>(collider, kept)
+    {
+        kept.direction = to;
+    }
+}
+
+// ...set: the collider's shape is so from the next step. NaN or an infinity changes nothing, as in Unity
+void UnityCapsuleColliderSetHeight(mut World world, Entity collider, float height)
+{
+    Expected(collider);
+    if (!(Math.Abs(height) <= 3.4028235E+38))
+    {
+        return;
+    }
+    var to = height;
+    if (!world.TryGet<UnityCapsuleColliderShape>(collider, out var shape) || shape.height == to)
+    {
+        return;
+    }
+    world.Edit<UnityCapsuleColliderShape>(collider, kept)
+    {
+        kept.height = to;
+    }
+}
+
+// Unity's CapsuleCollider as code sizes it: its members in its object's space, before any scale. The build writes it from
+// the Inspector beside the collider's shape, which is made of it at each step
+component UnityCapsuleColliderShape
+{
+    float3 center;
+    float radius = 0.5;
+    float height = 2;
+    int direction = 1;
+}
+
+// A shape of one of Unity's colliders that isn't the first of its object: an entity under the object's, which the
+// build makes and marks with which of the object's colliders it is of, in the Inspector's order from 0. One of 0 is a
+// further shape of the first.
+component UnityColliderPart
+{
+    int collider;
+    int piece; // Which of its collider's shapes, from 0
+}
+
+// Where an entity a query or a touch met is, as a matrix: its Transform's, or for static scenery the build
+// gave none, its body's place and turn, with a scale of 1.
+float4x4 UnityPlace3D(World world, Entity entity)
+{
+    if (world.Has<Transform>(entity)) return world.LocalToWorld(entity);
+    var body = world.Get<Box3D.Body>(entity);
+    return float4x4.TRS(body.position, body.rotation, float3(1, 1, 1));
+}
+
+// The way a query of Unity's goes and how far, from its direction and its distance: false for one that
+// goes nowhere, which meets nothing.
+bool UnityQueryAlong(float3 direction, float distance, out float3 along, out float reach)
+{
+    along = float3(0, 0, 0);
+    reach = 0;
+    float length = Math.Length(direction);
+    if (!(length > 1.401298E-45) || !(distance > 0)) return false;
+    along = direction / length;
+    reach = distance < 10000 ? distance : 10000;
+    return true;
+}
+
+// Unity's layers as the package's filter: a collider is met where its layer's bit is in the mask.
+Box3D.QueryFilter UnityQueryFilter(int layers)
+{
+    return Box3D.QueryFilter { category = -1, mask = long(layers) };
+}
+
+// What the package met as Unity's RaycastHit, `reach` the length of the whole way.
+UnityRaycastHit UnityQueryHit(Box3D.RayHit met, float reach)
+{
+    return UnityRaycastHit { entity = met.entity, part = met.part, point = met.point, normal = met.normal, distance = met.fraction * reach };
+}
+
+// Unity's Ray: where it starts, and its direction, one long.
+struct UnityRay
+{
+    float3 origin;
+    float3 direction;
+}
+
+// Unity's Physics.Raycast: the first collider a ray meets within `distance`, passing what it starts inside.
+bool UnityRaycast(Box3D.Physics physics, UnityRay ray, float distance, int layers, bool triggers, out UnityRaycastHit hit)
+{
+    hit = default;
+    if (!UnityQueryAlong(ray.direction, distance, out var along, out var reach)) return false;
+    if (!physics.Raycast(ray.origin, ray.origin + along * reach, out var met, default, triggers, UnityQueryFilter(layers))) return false;
+    hit = UnityQueryHit(met, reach);
+    return true;
+}
+
+// Unity's RaycastHit: the entity of the body met (`transform`), that of its collider (`collider`: a part's,
+// or the body's own), where, the surface there, and how far the query went.
+struct UnityRaycastHit
+{
+    Entity entity;
+    Entity part;
+    float3 point;
+    float3 normal;
+    float distance;
+}
+
+// Unity's GetComponent<SphereCollider>() of an object: its entity where the shape is there, the first part of it that is
+// such a collider, or none
+Entity UnitySphereColliderOf(World world, Entity entity)
+{
+    if (world.Has<Box3D.Sphere>(entity)) return entity;
+    Entity none = default;
+    for (mut var at = world.FirstChild(entity); at != none; at = world.NextSibling(at))
+    {
+        if (world.Has<UnityColliderPart>(at) && (world.Has<Box3D.Sphere>(at))) return at;
+    }
+    return none;
+}
+
+// Unity's SphereCollider.radius: as the Inspector set it, or code since
+float UnitySphereColliderRadius(World world, Entity collider)
+{
+    Expected(collider);
+    return world.TryGet<UnitySphereColliderShape>(collider, out var shape) ? shape.radius : default;
+}
+
+// ...set: the collider's shape is so from the next step. NaN or an infinity changes nothing, as in Unity
+void UnitySphereColliderSetCenter(mut World world, Entity collider, float3 center)
+{
+    Expected(collider);
+    if (!(Math.Abs(center.x) <= 3.4028235E+38 && Math.Abs(center.y) <= 3.4028235E+38 && Math.Abs(center.z) <= 3.4028235E+38))
+    {
+        return;
+    }
+    var to = center;
+    if (!world.TryGet<UnitySphereColliderShape>(collider, out var shape) || shape.center == to)
+    {
+        return;
+    }
+    world.Edit<UnitySphereColliderShape>(collider, kept)
+    {
+        kept.center = to;
+    }
+}
+
+// ...set: the collider's shape is so from the next step. NaN or an infinity changes nothing, as in Unity
+void UnitySphereColliderSetRadius(mut World world, Entity collider, float radius)
+{
+    Expected(collider);
+    if (!(Math.Abs(radius) <= 3.4028235E+38))
+    {
+        return;
+    }
+    var to = radius;
+    if (!world.TryGet<UnitySphereColliderShape>(collider, out var shape) || shape.radius == to)
+    {
+        return;
+    }
+    world.Edit<UnitySphereColliderShape>(collider, kept)
+    {
+        kept.radius = to;
+    }
+}
+
+// ...by what it was: `-`
+void UnitySphereColliderSetRadiusTake(mut World world, Entity collider, float by)
+{
+    UnitySphereColliderSetRadius(world, collider, UnitySphereColliderRadius(world, collider) - by);
+}
+
+// ...by what it was: `*`
+void UnitySphereColliderSetRadiusTimes(mut World world, Entity collider, float by)
+{
+    UnitySphereColliderSetRadius(world, collider, UnitySphereColliderRadius(world, collider) * by);
+}
+
+// Unity's SphereCollider as code sizes it: its members in its object's space, before any scale. The build writes it from
+// the Inspector beside the collider's shape, which is made of it at each step
+component UnitySphereColliderShape
+{
+    float3 center;
+    float radius = 0.5;
+}

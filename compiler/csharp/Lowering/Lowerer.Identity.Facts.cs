@@ -139,6 +139,7 @@ namespace PurrNet.Cheetah.CSharp
             public bool ViewTime; public string ViewTimeName; public IParameterSymbol ViewTimeParameter; // Owning player's engine-stamped ViewTime (PurrPhysics.Rewind)
             public bool Switches2D; // Turns its object's collider on or off, itself or through what it calls (Unity.Physics2D.Colliders)
             public bool Shapes2D; // Moves its object's collider or gives it a material, or reads its offset, the same way (.Materials)
+            public bool Sizes3D, Sizes2D; // Reads or sets its object's collider's size, the same way (Unity.Physics.Sizes)
             public bool Platforms2D; // Turns its object's PlatformEffector2D or reads its offset, the same way (.Platform)
             public bool LayerReads2D; // Reads Physics 2D's Layer Collision Matrix: handed it where the code changes it (Unity.Physics2D.LayerMatrix)
             public string TouchName; // The Touched or Parted a marked OnCollisionEnter or OnTriggerExit hears (Unity.Physics.Messages), the JointBroke an OnJointBreak does (.Joints)
@@ -1790,6 +1791,12 @@ namespace PurrNet.Cheetah.CSharp
                         if (callee.Shapes2D && !f.Shapes2D)
                         {
                             f.Shapes2D = true;
+                            changed = true;
+                        }
+                        if (callee.Sizes3D && !f.Sizes3D || callee.Sizes2D && !f.Sizes2D)
+                        {
+                            f.Sizes3D |= callee.Sizes3D;
+                            f.Sizes2D |= callee.Sizes2D;
                             changed = true;
                         }
                         if (callee.Platforms2D && !f.Platforms2D)

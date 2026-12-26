@@ -5,6 +5,9 @@
 [ext_resource type="Script" path="res://tests/shapes/ghost.gd" id="ghost"]
 [ext_resource type="Script" path="res://tests/shapes/sentry.gd" id="sentry"]
 [ext_resource type="Script" path="res://tests/shapes/shelf.gd" id="shelf"]
+[ext_resource type="Script" path="res://tests/shapes/ducker.gd" id="ducker"]
+[ext_resource type="Script" path="res://tests/shapes/shrinker.gd" id="shrinker"]
+[ext_resource type="Script" path="res://tests/shapes/grower.gd" id="grower"]
 [ext_resource type="PackedScene" path="res://tests/shapes/crate.tscn" id="crate"]
 
 [sub_resource type="BoxShape3D" id="floor"]
@@ -29,6 +32,16 @@ height = 1.8
 [sub_resource type="CapsuleShape3D" id="crouched"]
 radius = 0.4
 height = 0.9
+
+[sub_resource type="CapsuleShape3D" id="ducks"]
+radius = 0.4
+height = 1.8
+
+[sub_resource type="BoxShape3D" id="plate"]
+size = Vector3(4, 0.5, 4)
+
+[sub_resource type="BoxShape3D" id="step"]
+size = Vector3(1, 1, 1)
 
 [node name="Rig" type="Node3D"]
 
@@ -136,4 +149,65 @@ shape = SubResource("ball")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 4.75, 40)
 
 [node name="Shape" type="CollisionShape3D" parent="RightBall"]
+shape = SubResource("ball")
+
+[node name="Ducker" type="CharacterBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 0.95, 50)
+script = ExtResource("ducker")
+
+[node name="Shape" type="CollisionShape3D" parent="Ducker"]
+shape = SubResource("ducks")
+
+[node name="LowBeam" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.8, 50)
+
+[node name="Shape" type="CollisionShape3D" parent="LowBeam"]
+shape = SubResource("beam")
+
+[node name="Shrinker" type="AnimatableBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4, -10)
+script = ExtResource("shrinker")
+
+[node name="Shape" type="CollisionShape3D" parent="Shrinker"]
+shape = SubResource("plate")
+
+[node name="RimBall" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.4, 4.75, -10)
+
+[node name="Shape" type="CollisionShape3D" parent="RimBall"]
+shape = SubResource("ball")
+
+[node name="MidBall" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4.75, -10)
+
+[node name="Shape" type="CollisionShape3D" parent="MidBall"]
+shape = SubResource("ball")
+
+[node name="Twin" type="AnimatableBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4, -20)
+script = ExtResource("shrinker")
+
+[node name="Shape" type="CollisionShape3D" parent="Twin"]
+shape = SubResource("plate")
+
+[node name="TwinBall" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.4, 4.75, -20)
+
+[node name="Shape" type="CollisionShape3D" parent="TwinBall"]
+shape = SubResource("ball")
+
+[node name="Grower" type="Node3D" parent="." node_paths=PackedStringArray("step")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -30)
+script = ExtResource("grower")
+step = NodePath("Step/Shape")
+
+[node name="Step" type="StaticBody3D" parent="Grower"]
+
+[node name="Shape" type="CollisionShape3D" parent="Grower/Step"]
+shape = SubResource("step")
+
+[node name="StepBall" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3, -30)
+
+[node name="Shape" type="CollisionShape3D" parent="StepBall"]
 shape = SubResource("ball")

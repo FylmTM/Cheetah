@@ -102,6 +102,9 @@ namespace PurrNet.Cheetah.CSharp
             // ...and so are a CharacterController's CollisionFlags
             if (CollisionFlagsMember(symbol) is string flag)
                 return flag;
+            // ...and the way a CapsuleCollider2D lies
+            if (symbol is IFieldSymbol lying && lying.HasConstantValue && IsCapsuleDirection2D(lying.ContainingType))
+                return Convert.ToInt32(lying.ConstantValue).ToString(System.Globalization.CultureInfo.InvariantCulture);
             // ...and HumanBodyBones, and the animator's infos' members (Lowerer.Unity.Animator.cs)
             if (HumanBodyBonesMember(symbol) is string bone)
                 return bone;

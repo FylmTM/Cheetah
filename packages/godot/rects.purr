@@ -1,0 +1,249 @@
+// Godot's Rect2, Rect2i and AABB in the match, with what their methods answer, as Godot's source has it (core/math/rect2.h,
+// rect2i.h, aabb.h). `size` is the way from `position` to the end: one below zero is kept, as Godot keeps it.
+namespace Godot;
+
+struct Rect2
+{
+    float2 position;
+    float2 size;
+
+    bool operator ==(Rect2 a, Rect2 b) { return a.position == b.position && a.size == b.size; }
+    bool operator !=(Rect2 a, Rect2 b) { return a.position != b.position || a.size != b.size; }
+}
+
+struct Rect2i
+{
+    int2 position;
+    int2 size;
+
+    bool operator ==(Rect2i a, Rect2i b) { return a.position == b.position && a.size == b.size; }
+    bool operator !=(Rect2i a, Rect2i b) { return a.position != b.position || a.size != b.size; }
+}
+
+struct AABB
+{
+    float3 position;
+    float3 size;
+
+    bool operator ==(AABB a, AABB b) { return a.position == b.position && a.size == b.size; }
+    bool operator !=(AABB a, AABB b) { return a.position != b.position || a.size != b.size; }
+}
+
+Rect2 RectOf(float2 position, float2 size) { return Rect2 { position = position, size = size }; }
+Rect2 RectOf(float x, float y, float width, float height) { return Rect2 { position = float2(x, y), size = float2(width, height) }; }
+Rect2 RectOf(Rect2 r) { return r; }
+Rect2 RectOf(Rect2i r) { return Rect2 { position = float2(r.position), size = float2(r.size) }; }
+Rect2i RectIntOf(int2 position, int2 size) { return Rect2i { position = position, size = size }; }
+Rect2i RectIntOf(int x, int y, int width, int height) { return Rect2i { position = int2(x, y), size = int2(width, height) }; }
+Rect2i RectIntOf(Rect2i r) { return r; }
+Rect2i RectIntOf(Rect2 r) { return Rect2i { position = int2(r.position), size = int2(r.size) }; } // Cut toward zero
+AABB BoxOf(float3 position, float3 size) { return AABB { position = position, size = size }; }
+AABB BoxOf(AABB b) { return b; }
+
+// ---------------------------------------------------------------------------
+// Rect2
+
+float2 End(Rect2 r) { return r.position + r.size; }
+float2 Center(Rect2 r) { return r.position + r.size * 0.5; }
+float RectArea(Rect2 r) { return r.size.x * r.size.y; }
+bool HasArea(Rect2 r) { return r.size.x > 0.0 && r.size.y > 0.0; }
+
+bool HasPoint(Rect2 r, float2 p) // Its left and top edges are in it, its right and bottom ones aren't
+{
+    float2 end = r.position + r.size;
+    return p.x >= r.position.x && p.y >= r.position.y && p.x < end.x && p.y < end.y;
+}
+
+bool Intersects(Rect2 a, Rect2 b, bool borders = false)
+{
+    float2 aEnd = a.position + a.size;
+    float2 bEnd = b.position + b.size;
+    if (borders) return a.position.x <= bEnd.x && aEnd.x >= b.position.x && a.position.y <= bEnd.y && aEnd.y >= b.position.y;
+    return a.position.x < bEnd.x && aEnd.x > b.position.x && a.position.y < bEnd.y && aEnd.y > b.position.y;
+}
+
+bool Encloses(Rect2 a, Rect2 b)
+{
+    float2 aEnd = a.position + a.size;
+    float2 bEnd = b.position + b.size;
+    return b.position.x >= a.position.x && b.position.y >= a.position.y && bEnd.x <= aEnd.x && bEnd.y <= aEnd.y;
+}
+
+Rect2 Intersection(Rect2 a, Rect2 b)
+{
+    if (!Intersects(a, b)) return default;
+    float2 from = Math.Max(a.position, b.position);
+    return Rect2 { position = from, size = Math.Min(a.position + a.size, b.position + b.size) - from };
+}
+
+Rect2 Merge(Rect2 a, Rect2 b)
+{
+    float2 from = Math.Min(a.position, b.position);
+    return Rect2 { position = from, size = Math.Max(a.position + a.size, b.position + b.size) - from };
+}
+
+Rect2 Expand(Rect2 r, float2 to)
+{
+    float2 from = Math.Min(r.position, to);
+    return Rect2 { position = from, size = Math.Max(r.position + r.size, to) - from };
+}
+
+Rect2 GrowEach(Rect2 r, float left, float top, float right, float bottom)
+{
+    return Rect2 { position = r.position - float2(left, top), size = r.size + float2(left + right, top + bottom) };
+}
+
+Rect2 Grow(Rect2 r, float by) { return GrowEach(r, by, by, by, by); }
+
+Rect2 GrowSide(Rect2 r, int side, float by) // Godot's Side: left, top, right, bottom
+{
+    return GrowEach(r, side == 0 ? by : 0.0, side == 1 ? by : 0.0, side == 2 ? by : 0.0, side == 3 ? by : 0.0);
+}
+
+Rect2 Upright(Rect2 r) { return Rect2 { position = r.position + Math.Min(r.size, float2(0, 0)), size = Math.Abs(r.size) }; }
+bool IsEqualApprox(Rect2 a, Rect2 b) { return IsEqualApprox(a.position, b.position) && IsEqualApprox(a.size, b.size); }
+
+// ---------------------------------------------------------------------------
+// Rect2i
+
+int2 End(Rect2i r) { return r.position + r.size; }
+int2 Center(Rect2i r) { return r.position + r.size / 2; }
+int RectArea(Rect2i r) { return r.size.x * r.size.y; }
+bool HasArea(Rect2i r) { return r.size.x > 0 && r.size.y > 0; }
+
+bool HasPoint(Rect2i r, int2 p)
+{
+    int2 end = r.position + r.size;
+    return p.x >= r.position.x && p.y >= r.position.y && p.x < end.x && p.y < end.y;
+}
+
+bool Intersects(Rect2i a, Rect2i b)
+{
+    int2 aEnd = a.position + a.size;
+    int2 bEnd = b.position + b.size;
+    return a.position.x < bEnd.x && aEnd.x > b.position.x && a.position.y < bEnd.y && aEnd.y > b.position.y;
+}
+
+bool Encloses(Rect2i a, Rect2i b)
+{
+    int2 aEnd = a.position + a.size;
+    int2 bEnd = b.position + b.size;
+    return b.position.x >= a.position.x && b.position.y >= a.position.y && bEnd.x <= aEnd.x && bEnd.y <= aEnd.y;
+}
+
+Rect2i Intersection(Rect2i a, Rect2i b)
+{
+    if (!Intersects(a, b)) return default;
+    int2 from = Math.Max(a.position, b.position);
+    return Rect2i { position = from, size = Math.Min(a.position + a.size, b.position + b.size) - from };
+}
+
+Rect2i Merge(Rect2i a, Rect2i b)
+{
+    int2 from = Math.Min(a.position, b.position);
+    return Rect2i { position = from, size = Math.Max(a.position + a.size, b.position + b.size) - from };
+}
+
+Rect2i Expand(Rect2i r, int2 to)
+{
+    int2 from = Math.Min(r.position, to);
+    return Rect2i { position = from, size = Math.Max(r.position + r.size, to) - from };
+}
+
+Rect2i GrowEach(Rect2i r, int left, int top, int right, int bottom)
+{
+    return Rect2i { position = r.position - int2(left, top), size = r.size + int2(left + right, top + bottom) };
+}
+
+Rect2i Grow(Rect2i r, int by) { return GrowEach(r, by, by, by, by); }
+
+Rect2i GrowSide(Rect2i r, int side, int by)
+{
+    return GrowEach(r, side == 0 ? by : 0, side == 1 ? by : 0, side == 2 ? by : 0, side == 3 ? by : 0);
+}
+
+Rect2i Upright(Rect2i r) { return Rect2i { position = r.position + Math.Min(r.size, int2(0, 0)), size = Math.Abs(r.size) }; }
+
+// ---------------------------------------------------------------------------
+// AABB
+
+float3 End(AABB b) { return b.position + b.size; }
+float3 Center(AABB b) { return b.position + b.size * 0.5; }
+float Volume(AABB b) { return b.size.x * b.size.y * b.size.z; }
+bool HasVolume(AABB b) { return b.size.x > 0.0 && b.size.y > 0.0 && b.size.z > 0.0; }
+bool HasSurface(AABB b) { return b.size.x > 0.0 || b.size.y > 0.0 || b.size.z > 0.0; }
+
+bool HasPoint(AABB b, float3 p) // Every side of it is in it, where a Rect2's right and bottom ones aren't
+{
+    float3 end = b.position + b.size;
+    return p.x >= b.position.x && p.y >= b.position.y && p.z >= b.position.z && p.x <= end.x && p.y <= end.y && p.z <= end.z;
+}
+
+bool Intersects(AABB a, AABB b)
+{
+    float3 aEnd = a.position + a.size;
+    float3 bEnd = b.position + b.size;
+    return a.position.x < bEnd.x && aEnd.x > b.position.x && a.position.y < bEnd.y && aEnd.y > b.position.y
+        && a.position.z < bEnd.z && aEnd.z > b.position.z;
+}
+
+bool Encloses(AABB a, AABB b)
+{
+    float3 aEnd = a.position + a.size;
+    float3 bEnd = b.position + b.size;
+    return a.position.x <= b.position.x && aEnd.x >= bEnd.x && a.position.y <= b.position.y && aEnd.y >= bEnd.y
+        && a.position.z <= b.position.z && aEnd.z >= bEnd.z;
+}
+
+AABB Intersection(AABB a, AABB b) // Boxes that only touch have a flat one, where Rect2s have none
+{
+    float3 aEnd = a.position + a.size;
+    float3 bEnd = b.position + b.size;
+    if (a.position.x > bEnd.x || aEnd.x < b.position.x || a.position.y > bEnd.y || aEnd.y < b.position.y
+        || a.position.z > bEnd.z || aEnd.z < b.position.z) return default;
+    float3 from = Math.Max(a.position, b.position);
+    return AABB { position = from, size = Math.Min(aEnd, bEnd) - from };
+}
+
+AABB Merge(AABB a, AABB b)
+{
+    float3 from = Math.Min(a.position, b.position);
+    return AABB { position = from, size = Math.Max(a.position + a.size, b.position + b.size) - from };
+}
+
+AABB Expand(AABB b, float3 to)
+{
+    float3 from = Math.Min(b.position, to);
+    return AABB { position = from, size = Math.Max(b.position + b.size, to) - from };
+}
+
+AABB Grow(AABB b, float by) { return AABB { position = b.position - float3(by, by, by), size = b.size + float3(by, by, by) * 2.0 }; }
+AABB Upright(AABB b) { return AABB { position = b.position + Math.Min(b.size, float3(0, 0, 0)), size = Math.Abs(b.size) }; }
+bool IsEqualApprox(AABB a, AABB b) { return IsEqualApprox(a.position, b.position) && IsEqualApprox(a.size, b.size); }
+
+float3 Endpoint(AABB b, int corner)
+{
+    if (corner < 0 || corner > 7) return float3(0, 0, 0);
+    return b.position + float3(corner >= 4 ? b.size.x : 0.0, corner / 2 % 2 == 1 ? b.size.y : 0.0, corner % 2 == 1 ? b.size.z : 0.0);
+}
+
+float3 Support(AABB b, float3 way) // The corner farthest that way
+{
+    return b.position + float3(way.x > 0.0 ? b.size.x : 0.0, way.y > 0.0 ? b.size.y : 0.0, way.z > 0.0 ? b.size.z : 0.0);
+}
+
+int LongestAxis(AABB b)
+{
+    if (b.size.z > Math.Max(b.size.x, b.size.y)) return 2;
+    return b.size.y > b.size.x ? 1 : 0;
+}
+
+int ShortestAxis(AABB b)
+{
+    if (b.size.z < Math.Min(b.size.x, b.size.y)) return 2;
+    return b.size.y < b.size.x ? 1 : 0;
+}
+
+float3 AxisOf(int axis) { return float3(axis == 0 ? 1.0 : 0.0, axis == 1 ? 1.0 : 0.0, axis == 2 ? 1.0 : 0.0); }
+float LongestSize(AABB b) { return Math.Max(b.size.x, Math.Max(b.size.y, b.size.z)); }
+float ShortestSize(AABB b) { return Math.Min(b.size.x, Math.Min(b.size.y, b.size.z)); }

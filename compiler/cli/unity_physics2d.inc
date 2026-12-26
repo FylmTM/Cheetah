@@ -90,7 +90,13 @@ static bool physics2d_moved(const node *n) { return every_collider.shapes_2d || 
 // one, or asks which of them is one, a trigger or a kind of Unity's
 static bool physics2d_apart(const node *n)
 {
-    return every_collider.apart_2d || every_collider.kinds_2d || physics2d_switchable(n) || physics2d_moved(n);
+    return every_collider.apart_2d || every_collider.kinds_2d || physics2d_switchable(n) || physics2d_moved(n) || codes_size_2d(n);
+}
+
+// Whether code sets a 2D collider's own size, or reads it: a box's, a circle's or a capsule's (codes_size_2d)
+static bool physics2d_codes(const node *n, const physics_kind kind)
+{
+    return (kind == PHYSICS_BOX_2D || kind == PHYSICS_CIRCLE_2D || kind == PHYSICS_CAPSULE_2D) && codes_size_2d(n);
 }
 
 // Whether a 2D collider is one the simulation has: on, and of a kind it reads (on a body Unity doesn't simulate too, which
@@ -334,8 +340,8 @@ static physics2d_shape physics2d_shape_of(const node *n, const owned *o, const p
         for (int i = 0; i < 2; i++) {
             for (int j = 0; j < 2; j++) largest = fmax(largest, fabs(at.m[i][j]));
         }
-        // (one code may turn on its body, or size, is a polygon from the start: unity_moved.inc)
-        const bool square = fabs(at.m[0][1]) <= 1e-7 * largest && fabs(at.m[1][0]) <= 1e-7 * largest && !physics2d_goes(n);
+        // (one code may turn on its body, or size, itself or its object, is a polygon from the start: unity_moved.inc)
+        const bool square = fabs(at.m[0][1]) <= 1e-7 * largest && fabs(at.m[1][0]) <= 1e-7 * largest && !physics2d_goes(n) && !physics2d_codes(n, kind);
         sh.unity_area = w * h * fabs(at.m[0][0] * at.m[1][1] - at.m[0][1] * at.m[1][0]); // Unity's leaves out the rounding
         if (square && edge == 0) {
             sh.form = PHYSICS2D_BOX;
@@ -366,7 +372,7 @@ static physics2d_shape physics2d_shape_of(const node *n, const owned *o, const p
         const double across = horizontal ? h : w, along = horizontal ? w : h;
         sh.radius = across / 2;
         double half = along / 2 - sh.radius;
-        const bool stays = resizes(n); // (sized again later, it's a capsule from the start, of no length till a scale makes it longer)
+        const bool stays = resizes(n) || physics2d_codes(n, kind); // (sized again later, it's a capsule from the start, of no length till a scale makes it longer)
         if (stays && !(half > 1e-6 * along)) half = 0;
         if (!stays && !(half > 1e-6 * along)) {
             sh.form = PHYSICS2D_CIRCLE; // As Unity makes one no longer than it's wide
@@ -1461,6 +1467,26 @@ static void physics2d_put_which(text *values, const char *name, const int64_t wh
 static void physics2d_shape_need_put(emitter *e, const node *n, const physics2d_frame *frame, const physics2d_collider *s,
                                      const int depth)
 {
+    if (physics2d_codes(n, s->kind)) {
+        // ...where it sets or reads the collider's own size, Unity's own members, as the Inspector has them
+        // (Lowerer.Unity.Physics.Sizes.cs), of which the package makes its PolygonAt, CircleAt or CapsuleAt
+        text kept = {0};
+        puts_(&kept, "");
+        if (s->kind == PHYSICS_CIRCLE_2D) {
+            const double radius = physics_number(s->o, "m_Radius", 0.5);
+            if (radius != 0.5) physics_put(&kept, "radius", radius);
+        } else {
+            const double width = s->kind == PHYSICS_BOX_2D ? 1 : 0.5;
+            const double size[2] = {physics_number(s->o, "m_Size.x", width), physics_number(s->o, "m_Size.y", 1)};
+            if (size[0] != width || size[1] != 1) physics2d_put_vector(&kept, "size", size);
+            const double edge = physics_number(s->o, "m_EdgeRadius", 0);
+            if (s->kind == PHYSICS_BOX_2D && edge != 0) physics_put(&kept, "edgeRadius", edge);
+            if (s->kind == PHYSICS_CAPSULE_2D && physics_number(s->o, "m_Direction", 0) != 0) putf(&kept, "%sdirection = 1", kept.n ? ", " : "");
+        }
+        part_at_put(e, s->kind == PHYSICS_BOX_2D ? "UnityBoxCollider2DShape" : s->kind == PHYSICS_CIRCLE_2D ? "UnityCircleCollider2DShape"
+                       : "UnityCapsuleCollider2DShape", &kept, depth);
+        e->p->parts_sized_2d = true;
+    }
     if (every_collider.kinds_2d && s->piece <= 1) {
         int kind = 0;
         while (kind < PHYSICS2D_KINDS && physics2d_kinds[kind] != s->kind) kind++;
@@ -1610,12 +1636,12 @@ static bool physics2d_goes(const node *n)
 // Beside a shape of the collider `o`, where it is on `n`'s own object: the point of it each point of the shape is, in the
 // package's CircleAt, CapsuleAt, SegmentAt or PolygonAt, from which the package makes the shape again (unity_moved.inc); and
 // where code may size it, a circle's and a capsule's radius before any scale, and a capsule's ends with their rounds
-static void physics2d_part_at(emitter *e, const node *n, const owned *o, const physics2d_shape *sh, const int depth)
+static bool physics2d_points_at(const node *n, const owned *o, const physics2d_shape *sh, double points[][2], int *count, double *radius)
 {
     part_map to;
     const bool sized = resizes(n);
     const node *body = physics2d_body(n) ? physics2d_body(n) : n;
-    if (!physics2d_goes(n) || !part_mapped(n, body, &to)) return;
+    if (!physics2d_goes(n) || !part_mapped(n, body, &to)) return false;
     // The body's axes are its angle's alone (physics2d_frame_of), and its object's may be turned about x and y too
     const physics2d_frame frame = physics2d_frame_of(body);
     const physics_frame whole = physics_frame_of(body);
@@ -1629,19 +1655,18 @@ static void physics2d_part_at(emitter *e, const node *n, const owned *o, const p
         else d[0] = x, d[1] = y;
     }
     const double size = m[0][0] * m[1][1] - m[0][1] * m[1][0];
-    if (!(fabs(size) > 1e-12)) return;
-    e->p->parts_moved_2d = true;
-    double points[PHYSICS2D_CORNERS][2] = {{sh->offset[0], sh->offset[1]}}, radius = 0;
-    int count = 1;
+    if (!(fabs(size) > 1e-12)) return false;
+    memcpy(points[0], sh->offset, sizeof points[0]);
+    *count = 1;
     if (sh->form == PHYSICS2D_CAPSULE || sh->form == PHYSICS2D_SEGMENT) {
         memcpy(points[0], sh->a, sizeof points[0]);
         memcpy(points[1], sh->b, sizeof points[1]);
-        count = 2;
+        *count = 2;
     } else if (sh->form == PHYSICS2D_POLYGON) {
         memcpy(points, sh->points, sizeof points[0] * (size_t)sh->count);
-        count = sh->count;
+        *count = sh->count;
     }
-    for (int i = 0; i < count; i++) {
+    for (int i = 0; i < *count; i++) {
         const double x = points[i][0] - d[0], y = points[i][1] - d[1];
         points[i][0] = (m[1][1] * x - m[0][1] * y) / size;
         points[i][1] = (m[0][0] * y - m[1][0] * x) / size;
@@ -1649,7 +1674,7 @@ static void physics2d_part_at(emitter *e, const node *n, const owned *o, const p
     if (sized && (sh->form == PHYSICS2D_CIRCLE || sh->form == PHYSICS2D_CAPSULE)) {
         const double x_axis = hypot(m[0][0], m[1][0]), y_axis = hypot(m[0][1], m[1][1]);
         const bool horizontal = physics_number(o, "m_Direction", 0) == 1;
-        radius = part_unscaled(sh->radius, sh->form == PHYSICS2D_CIRCLE ? fmax(x_axis, y_axis) : horizontal ? y_axis : x_axis);
+        *radius = part_unscaled(sh->radius, sh->form == PHYSICS2D_CIRCLE ? fmax(x_axis, y_axis) : horizontal ? y_axis : x_axis);
         if (sh->form == PHYSICS2D_CAPSULE) {
             const int along = horizontal ? 0 : 1;
             const double middle[2] = {(points[0][0] + points[1][0]) / 2, (points[0][1] + points[1][1]) / 2};
@@ -1661,6 +1686,45 @@ static void physics2d_part_at(emitter *e, const node *n, const owned *o, const p
             }
         }
     }
+    return true;
+}
+
+// ...of a box, a circle or a capsule whose own size code sets: from what the Inspector has of it alone, whatever scale its
+// object has
+static void physics2d_points_own(const owned *o, const physics_kind kind, double points[][2], int *count, double *radius)
+{
+    double offset[3];
+    read_vector(o, "m_Offset", 2, offset);
+    if (kind == PHYSICS_CIRCLE_2D) {
+        memcpy(points[0], offset, sizeof points[0]);
+        *count = 1;
+        *radius = fmax(fabs(physics_number(o, "m_Radius", 0.5)), PART_LEAST);
+        return;
+    }
+    const double half[2] = {fabs(physics_number(o, "m_Size.x", kind == PHYSICS_BOX_2D ? 1 : 0.5)) / 2, fabs(physics_number(o, "m_Size.y", 1)) / 2};
+    if (kind == PHYSICS_BOX_2D) {
+        static const double corners[4][2] = {{1, -1}, {1, 1}, {-1, 1}, {-1, -1}}; // (physics2d_shape_of's)
+        *count = 4;
+        for (int i = 0; i < 8; i++) points[i / 2][i % 2] = offset[i % 2] + corners[i / 2][i % 2] * half[i % 2];
+        return;
+    }
+    const int along = physics_number(o, "m_Direction", 0) != 0 ? 0 : 1;
+    *count = 2;
+    *radius = fmax(half[1 - along], PART_LEAST);
+    for (int i = 0; i < 2; i++) {
+        memcpy(points[i], offset, sizeof points[i]);
+        points[i][along] += i ? half[along] : -half[along];
+    }
+}
+
+// Beside a shape of the collider `o` of `n`'s, those points as the package's (physics2d_points_at)
+static void physics2d_part_at(emitter *e, const node *n, const owned *o, const physics_kind kind, const physics2d_shape *sh, const int depth)
+{
+    double points[PHYSICS2D_CORNERS][2] = {{0}}, radius = 0;
+    int count = 1;
+    if (physics2d_codes(n, kind)) physics2d_points_own(o, kind, points, &count, &radius);
+    else if (!physics2d_points_at(n, o, sh, points, &count, &radius)) return;
+    e->p->parts_moved_2d = true;
     physics2d_tidy(&points[0][0], 2 * count);
     text values = {0};
     puts_(&values, "");
@@ -1774,11 +1838,11 @@ static void physics2d_joints_write(emitter *e, node *n, int depth);
 static void physics2d_joints_unsaid(const emitter *e, const node *n);
 
 // Whether a collider of `body`'s, its object's or one's under it with no Rigidbody2D of its own, may be sized by code
-// (resizes), or with `spawned` is one at all, which the object may be spawned at another scale with
+// (resizes, codes_size_2d), or with `spawned` is one at all, which the object may be spawned at another scale with
 static bool physics2d_sized_on(const node *n, const node *body, const bool spawned)
 {
     if (n != body && physics2d_rigidbody(n)) return false;
-    if (physics2d_shaped(n) && (spawned || resizes(n))) return true;
+    if (physics2d_shaped(n) && (spawned || resizes(n) || codes_size_2d(n))) return true;
     for (int i = 0; i < n->child_count; i++) {
         if (physics2d_sized_on(n->children[i], body, spawned)) return true;
     }
@@ -1922,7 +1986,7 @@ static void physics2d_write(emitter *e, node *n, const int depth)
         const physics2d_shape *sh = &all[i].shape;
         const physics2d_material m = physics2d_material_of(e, n, all[i].o);
         physics2d_shape_put(e, sh, &m, weighs != NULL, weighs ? physics2d_density(sh, weighs, &w) : 1, depth);
-        physics2d_part_at(e, n, all[i].o, sh, depth);
+        physics2d_part_at(e, n, all[i].o, all[i].kind, sh, depth);
     }
     if (count > 0) physics2d_filter(e, n, depth, physics2d_switch_of(n, &all[0]), all[0].o);
     if (count > 0) physics2d_shape_need_put(e, n, &frame, &all[0], depth);
@@ -1942,7 +2006,7 @@ static void physics2d_write(emitter *e, node *n, const int depth)
         const physics2d_shape *sh = &all[i].shape;
         const physics2d_material m = physics2d_material_of(e, n, all[i].o);
         physics2d_shape_put(e, sh, &m, weighs != NULL, weighs ? physics2d_density(sh, weighs, &w) : 1, depth + 1);
-        physics2d_part_at(e, n, all[i].o, sh, depth + 1);
+        physics2d_part_at(e, n, all[i].o, all[i].kind, sh, depth + 1);
         made_at(e, n, "Box2D", depth + 1);
         physics2d_filter(e, n, depth + 1, physics2d_switch_of(n, &all[i]), all[i].o);
         physics2d_shape_need_put(e, n, &frame, &all[i], depth + 1);

@@ -50,6 +50,7 @@ var physics := false
 var uses_chunks := false
 ## Whether the game has cars (`VehicleBody3D`): packages/vehicles
 var uses_vehicles := false
+var shapes_sized := false   # Whether code moves or resizes a collision shape, or reads where or how large one is (PurrLowerShape)
 ## Whether a scene of the match has a wheel for the runner to show (GodotWheel)
 var wheels_shown := false
 ## What a scene has that does nothing, said beside the errors and stopping nothing: [{file, line, col, code, message}]
@@ -385,6 +386,7 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	_cur_class = ""
 	_action_map = actions
 	var parsed := []
+	var texts := {}   # class: its script's text
 	# Pre-scan class names, extends and `_ready` simulated bindings so child scripts parse overridden simulated funcs
 	var pre_name := {}
 	var pre_ext := {}
@@ -421,9 +423,7 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 		for e in c.errors:
 			errors.append(e)
 		if c.errors.is_empty():
-			_escape_locals(c, s.text)
-			for d in c.classes:
-				_escape_locals(d, s.text)
+			texts[c.name] = s.text
 			parsed.append(c)
 	# Stop before declaring/lowering if any script failed to parse, so one parse error doesn't drop a class from
 	# `_classes` and cascade into misleading unknown-class errors in other scripts.
@@ -436,6 +436,11 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	for c in parsed:
 		if c.get("extends_path", "") != "" and by_file.has(c.extends_path):
 			c.extends = by_file[c.extends_path].name
+	if not PurrLowerFunctions.new().prepare(self, parsed):
+		return false
+	for c in parsed:
+		for holder in [c] + c.classes:
+			_escape_locals(holder, texts[c.name])
 	data = PurrLowerData.new()
 	var stateless := parsed.filter(func(c): return c.extends in ["SimulatedInput", "SimulatedSystem"])
 	if not data.prepare(self, parsed.filter(func(c): return not c in stateless), stateless):
@@ -565,7 +570,7 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	if _carries:
 		_emit(follow_body(flat, carried), "", 0)
 	if carried:
-		_emit(PurrLowerCarried.glue(flat), "", 0)
+		_emit(PurrLowerCarried.glue(flat, _carries), "", 0)
 	if _parted:
 		_emit(PARTS.replace("\r", ""), "", 0)
 	if _helpers_used.has("Animate2D"):
@@ -650,7 +655,7 @@ func host_names() -> Dictionary:
 		for cls: String in holder:
 			var info: Dictionary = holder[cls]
 			for f: Dictionary in info.funcs + info.get("copies", {}).values():
-				names["%s_%s" % [cls, f.name]] = "%s.%s" % [cls, f.get("property", f.name)]
+				names["%s_%s" % [cls, f.name]] = "%s.%s" % [cls, f.get("inside", f.get("property", f.name))]
 			for b: Dictionary in info.bindings:
 				var said := "%s.%s" % [cls, b.fn]
 				if b.has("sys_name"):
@@ -696,7 +701,8 @@ static func _escape(s: String) -> String:
 # A simulated class: its component, its statics, its signals
 
 const TYPES := {"int": "int", "float": "float", "bool": "bool", "String": "string", "Vector2": "float2",
-	"Vector3": "float3", "Vector4": "float4", "Vector2i": "int2", "Vector3i": "int3", "Quaternion": "quaternion", "Color": "Color"}
+	"Vector3": "float3", "Vector4": "float4", "Vector2i": "int2", "Vector3i": "int3", "Quaternion": "quaternion", "Color": "Color",
+	"Rect2": "Godot.Rect2", "Rect2i": "Godot.Rect2i", "AABB": "Godot.AABB"}
 ## Packed*Array types accepted as Purr List<T>, and the corresponding GDScript array types
 const PACKED_ARRAYS := {
 	"PackedInt32Array": ["List<int>", "Array[int]"],
@@ -1124,7 +1130,7 @@ func _purr_type(t: String, ctx_cls := "") -> String:
 		return "PurrPlayerCamera"
 	if t == "TrackedTransform":
 		return t
-	if t in NODE_TYPES or _classes.has(t):
+	if t in NODE_TYPES or _classes.has(t) or PurrLowerShape.SHAPES.has(t):
 		return "Entity"
 	var g := parse_generic(t)
 	if g.size() == 2 and g[0] == "Array":
@@ -1167,7 +1173,7 @@ func _ctx_type(t: String, ctx_cls := "") -> String:
 		return "Entity:" + t
 	if t == "SimulatedVehicleBody3D":
 		return PurrLowerVehicle.CAR
-	if t in ["VehicleBody3D", "VehicleWheel3D"] or t in PurrLowerShape.TYPES:
+	if t in ["VehicleBody3D", "VehicleWheel3D"] or t in PurrLowerShape.TYPES or PurrLowerShape.SHAPES.has(t):
 		return "Entity:" + t   # Whose members simulated code has with no class of the game's (PurrLowerVehicle, PurrLowerShape)
 	if t in NODE_TYPES:
 		return "Entity"
@@ -2313,6 +2319,9 @@ static func _escape_words(e: Variant, held: Dictionary) -> void:
 func _field_decl_line(c: Dictionary, f: Dictionary, is_static: bool) -> String:
 	check_name(f)
 	var t := _purr_type(f.type)
+	if PurrLowerShape.SHAPES.has(f.type.trim_prefix("Array[").trim_suffix("]")) and (not f.has("shapes") or f.type.begins_with("Array[")):
+		_error(f.line, f.col, "PGD0121", "`%s` holds no node's Shape. The match resizes the one a collision shape has: `@onready var %s: %s = $CollisionShape%s.shape`." % [f.name, f.name, f.type.trim_prefix("Array[").trim_suffix("]"), "2D" if flat else "3D"])
+		return ""
 	if t == "":
 		if f.type == "":
 			if f.value != null and f.value.k == "array":
@@ -3463,7 +3472,9 @@ func _view_state(cls: String, path: PackedStringArray, names: Dictionary, inner:
 		if not BASES.has(base):
 			# A node of Godot's own that a simulated field holds: its place is the match's, and a wheel's settings, but not
 			# how it looks
-			return base in NODE_TYPES and j > start and (placed or (base in PurrLowerShape.TYPES and field == "disabled") or (base == "VehicleWheel3D" and \
+			if PurrLowerShape.SHAPES.has(base):
+				return j > start and PurrLowerShape.SIZES.has(field)
+			return base in NODE_TYPES and j > start and (placed or (base in PurrLowerShape.TYPES and field in ["disabled", "shape"]) or (base == "VehicleWheel3D" and \
 				[PurrLowerVehicle.SAID, PurrLowerVehicle.TAKES, PurrLowerVehicle.SETTINGS].any(func(names: Dictionary) -> bool: return names.has(field))))
 		if field == "owner_id" or (base != "SimulatedComponent" and placed):
 			return true
@@ -3478,7 +3489,7 @@ func _view_state(cls: String, path: PackedStringArray, names: Dictionary, inner:
 			return owner != "" and value.call(owner, "statics", field)
 		var type: String = _classes[owner][kind][field].type
 		# A `_` field's node of Godot's own is this machine's, not the match's
-		if j == path.size() - 1 or not (_classes.has(type) or BASES.has(type) or (kind == "fields" and type in NODE_TYPES)):
+		if j == path.size() - 1 or not (_classes.has(type) or BASES.has(type) or (kind == "fields" and (type in NODE_TYPES or PurrLowerShape.SHAPES.has(type)))):
 			return kind == "fields" and value.call(owner, kind, field)
 		cls = type
 	return false
@@ -3664,7 +3675,7 @@ func _keeps_nested(n: Dictionary, scene_file: String, instanced := false) -> voi
 func _scene(scene: Array, level := 0) -> void:
 	var scene_file: String = levels[level].path if level > 0 else _scene_file()
 	PurrLowerVehicle.link(self, scene, scene_file)
-	PurrLowerShape.link(self, scene, scene_file)
+	PurrLowerShape.link(self, scene, scene_file, true)
 	PurrLowerCarried.settle(scene, {}, moves, _classes_on, _linked)
 	for n in scene:
 		_keeps_nested(n, scene_file)
@@ -4257,7 +4268,11 @@ func _shapes_2d(n: Dictionary) -> Array:
 		if s.kind == "Unsupported":
 			continue   # _shapes_held said it
 		var f := PackedStringArray()
-		match s.kind:
+		# A capsule as short as it's wide is a circle, but where code can make it longer
+		var kind: String = "Capsule" if shapes_sized and s.has("linked") and s.kind == "Circle" and s.get("sized", {}).get("kind", 0) == 3 else s.kind
+		if kind != s.kind:
+			s.merge({"a": s.offset, "b": s.offset})
+		match kind:
 			"Box":
 				f.append("size = " + _float2(s.size))
 				if s.offset != Vector2.ZERO:
@@ -4281,7 +4296,7 @@ func _shapes_2d(n: Dictionary) -> Array:
 			f.append("sensor = true")
 		if s.has("off"):
 			f.append("off = true")
-		var text := "Box2D.%s { %s }" % [s.kind, ", ".join(f)]
+		var text := "Box2D.%s { %s }" % [kind, ", ".join(f)]
 		# Solid all around its up but straight sideways (an arc of a half turn would stop what comes at its sides)
 		var way := ["Box2D.OneWay { angle = %s, arc = 3.1 }" % _float(s.one_way)] if s.has("one_way") else []
 		if s.has("linked"):
@@ -4792,7 +4807,8 @@ static func _carried_at(n: Dictionary, at: String, turn: String) -> String:
 
 
 ## What a view call takes: values a `[Shown]` event carries and the runner hands a function as Godot's own
-const VIEW_CALL_TYPES := ["int", "float", "bool", "String", "Vector2", "Vector3", "Vector4", "Vector2i", "Vector3i", "Quaternion", "Color", "Entity", "PlayerID"]
+const VIEW_CALL_TYPES := ["int", "float", "bool", "String", "Vector2", "Vector3", "Vector4", "Vector2i", "Vector3i", "Quaternion", "Color",
+	"Rect2", "Rect2i", "AABB", "Entity", "PlayerID"]
 
 
 # `Simulated.view_call(_play_hit)` / `Simulated.view_call_verified(_play_death)` at the top of `_ready()`: a local
@@ -5014,6 +5030,7 @@ static func _value(v) -> String:
 		TYPE_VECTOR3I: return "int3(%d, %d, %d)" % [v.x, v.y, v.z]
 		TYPE_QUATERNION: return _quat(v)
 		TYPE_COLOR: return "Color(%s, %s, %s, %s)" % [_float(v.r), _float(v.g), _float(v.b), _float(v.a)]
+		TYPE_RECT2, TYPE_RECT2I, TYPE_AABB: return PurrLowerRects.literal(v)
 		TYPE_ARRAY:
 			var items := PackedStringArray()
 			for x in v:

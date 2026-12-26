@@ -202,6 +202,18 @@ export class TrapdoorState extends Simulated {
     }
 }
 
+/** A ledge whose own code makes it narrow at tick 60, and lowers the step beside it a metre by its offset. */
+export class LedgeState extends Simulated {
+    ticks: i32 = 0;
+
+    @simulate @before(Stages.Physics) work(top: Physics2D.BoxCollider, step: Physics2D.BoxCollider) {
+        this.ticks += 1;
+        if (this.ticks !== 60) return;
+        top.size = new Vec2(1, top.size.y);
+        step.offset = step.offset.sub(new Vec2(0, 1));
+    }
+}
+
 /** Two panels whose body, which says nothing of layers, is put on layer 2 at tick 60. */
 export class ShelfState extends Simulated {
     ticks: i32 = 0;
@@ -240,6 +252,13 @@ export const Hatch = defineEntity({
     body: new Physics2D.Body({ type: "static" }),
     tiles: new Physics2D.TilemapCollider({ columns: 6, rows: 1, tileSize: new Vec2(1, 0.5), offset: new Vec2(-3, -0.25), solid: [1, 1, 0, 0, 1, 1] }),
     rim: new Physics2D.BoxCollider({ size: new Vec2(2, 0.5), offset: new Vec2(6, 0) }),
+});
+
+export const Ledge = defineEntity({
+    state: LedgeState,
+    body: new Physics2D.Body({ type: "static" }),
+    top: new Physics2D.BoxCollider({ size: new Vec2(4, 0.5) }),
+    step: new Physics2D.BoxCollider({ size: new Vec2(2, 0.5), offset: new Vec2(5, 0) }),
 });
 
 export const Shelf = defineEntity({
@@ -311,6 +330,10 @@ export class Physics2DWorld extends Simulated {
 
         Trapdoor.spawn({ position: new Vec2(-20, 6) });
         Shelf.spawn({ position: new Vec2(-8, 6) });
+        Ledge.spawn({ position: new Vec2(-60, 6) });
+        Marble.spawn({ position: new Vec2(-60, 6.75), state: { lane: 7 } });
+        Marble.spawn({ position: new Vec2(-58.5, 6.75), state: { lane: 8 } });
+        Marble.spawn({ position: new Vec2(-55, 6.75), state: { lane: 9 } });
         Marble.spawn({ position: new Vec2(-20, 6.75), state: { lane: 0 } });
         Marble.spawn({ position: new Vec2(-15, 6.75), state: { lane: 1 } });
         Marble.spawn({ position: new Vec2(-8, 6.75), state: { lane: 2 } });

@@ -1,0 +1,67 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+using Box2D;
+settings
+{
+    title = "collider-sizes2d";
+}
+
+scene Main { }
+
+component Crouch
+{
+    bool down;
+}
+
+component Hero { }
+
+component Rock { }
+
+[Tick]
+system Crouch_duck(mut Crouch purrSelf, Body body, mut Box box, mut Circle feet)
+{
+    purrSelf.down = body.velocity.y < 0.0;
+    float height = purrSelf.down ? 1.0 : 2.0;
+    box.offset = (box.offset + float2(0.0, (height - box.size.y) / 2.0));
+    box.size = float2(box.size.x, height);
+    feet.radius = purrSelf.down ? 0.4 : 0.25;
+    feet.offset = float2(0.0, -1.0);
+}
+
+event(EarlySpawned) Crouch_begin(with Main)
+{
+    Spawn(Hero, Crouch, Body { position = float2(0, 0), fixedRotation = true }, Box { size = float2(1.0, 2.0) }, Circle { radius = 0.25, offset = float2(0.0, -1.0) });
+    Spawn(Rock, Body { position = float2(0, 0), type = BodyType.Static }, Capsule, Polygon { points = [float2(0.0, 0.0), float2(1.0, 0.0), float2(0.0, 1.0)] }, Segment { a = float2(0.0, 0.0), b = float2(1.0, 0.0) });
+}
+
+[Tick]
+system Crouch_others(query (with Rock) purrAllRock, mut World purrWorld)
+{
+    foreach (var purrRow1 in purrAllRock)
+    {
+        float2 purrValue2 = float2(0.0, -1.0);
+        purrWorld.Edit<Capsule>(purrRow1.entity, purrEdit2)
+        {
+            purrEdit2.a = purrValue2;
+        }
+        float2 purrValue3 = (purrWorld.Get<Capsule>(purrRow1.entity).b + float2(0.0, 0.1));
+        purrWorld.Edit<Capsule>(purrRow1.entity, purrEdit3)
+        {
+            purrEdit3.b = purrValue3;
+        }
+        purrWorld.Edit<Capsule>(purrRow1.entity, purrEdit4)
+        {
+            purrEdit4.radius *= 1.5;
+        }
+        List<float2> purrValue5 = [float2(0.0, 0.0), float2(2.0, 0.0), float2(0.0, 2.0)];
+        purrWorld.Edit<Polygon>(purrRow1.entity, purrEdit5)
+        {
+            purrEdit5.points = purrValue5;
+        }
+        float2 purrValue6 = (purrWorld.Get<Segment>(purrRow1.entity).a + float2(4.0, 0.0));
+        purrWorld.Edit<Segment>(purrRow1.entity, purrEdit6)
+        {
+            purrEdit6.b = purrValue6;
+        }
+    }
+}

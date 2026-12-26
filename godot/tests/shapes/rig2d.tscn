@@ -3,6 +3,8 @@
 [ext_resource type="Script" path="res://tests/shapes/lever2d.gd" id="lever"]
 [ext_resource type="Script" path="res://tests/shapes/hero2d.gd" id="hero"]
 [ext_resource type="Script" path="res://tests/shapes/ghost2d.gd" id="ghost"]
+[ext_resource type="Script" path="res://tests/shapes/ducker2d.gd" id="ducker"]
+[ext_resource type="Script" path="res://tests/shapes/shrinker2d.gd" id="shrinker"]
 
 [sub_resource type="RectangleShape2D" id="floor"]
 size = Vector2(4000, 40)
@@ -18,6 +20,16 @@ size = Vector2(20, 200)
 
 [sub_resource type="CircleShape2D" id="ball"]
 radius = 10.0
+
+[sub_resource type="RectangleShape2D" id="ducks"]
+size = Vector2(20, 60)
+
+[sub_resource type="RectangleShape2D" id="plate"]
+size = Vector2(200, 20)
+
+[sub_resource type="CapsuleShape2D" id="pill"]
+radius = 20.0
+height = 40.0
 
 [node name="Rig" type="Node2D"]
 
@@ -73,3 +85,51 @@ position = Vector2(800, 300)
 
 [node name="Shape" type="CollisionShape2D" parent="Wall"]
 shape = SubResource("wall")
+
+[node name="Ducker" type="CharacterBody2D" parent="."]
+position = Vector2(-1110, 469)
+script = ExtResource("ducker")
+
+[node name="Shape" type="CollisionShape2D" parent="Ducker"]
+shape = SubResource("ducks")
+
+[node name="LowBeam" type="StaticBody2D" parent="."]
+position = Vector2(-1000, 440)
+
+[node name="Shape" type="CollisionShape2D" parent="LowBeam"]
+shape = SubResource("beam")
+
+[node name="Shrinker" type="AnimatableBody2D" parent="."]
+position = Vector2(1400, 200)
+script = ExtResource("shrinker")
+
+[node name="Plate" type="CollisionShape2D" parent="Shrinker"]
+rotation = 0.05
+shape = SubResource("plate")
+
+[node name="Pill" type="CollisionShape2D" parent="Shrinker"]
+position = Vector2(200, 0)
+shape = SubResource("pill")
+
+[node name="Hull" type="CollisionPolygon2D" parent="Shrinker"]
+position = Vector2(400, 0)
+polygon = PackedVector2Array(-50, -40, -30, -40, -30, 0, 30, 0, 30, -40, 50, -40, 50, 20, -50, 20)
+
+[node name="PlateBall" type="RigidBody2D" parent="."]
+position = Vector2(1360, 185)
+
+[node name="Shape" type="CollisionShape2D" parent="PlateBall"]
+shape = SubResource("ball")
+
+[node name="HullBall" type="RigidBody2D" parent="."]
+position = Vector2(1800, 185)
+
+[node name="Shape" type="CollisionShape2D" parent="HullBall"]
+shape = SubResource("ball")
+
+[node name="Stone" type="RigidBody2D" parent="."]
+position = Vector2(1600, 160)
+lock_rotation = true
+
+[node name="Shape" type="CollisionShape2D" parent="Stone"]
+shape = SubResource("beam")

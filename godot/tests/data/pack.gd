@@ -19,6 +19,7 @@ class Slot:
 	var reward := Reward.new()
 	var bonus: Reward
 	var holder: DataPack
+	var room := AABB()
 
 	func _init(id: int, start := 2) -> void:
 		item = id
@@ -39,11 +40,23 @@ var by_id: Dictionary[int, Slot] = {}
 var held: Slot
 var first := Slot.new(7)
 var ticks := 0
+var zone := Rect2(1, 2, 3, 4)
+var cells := Rect2i(1, 2, 3, 4)
+var rooms: Array[AABB] = []
+var plots: Dictionary[String, Rect2] = {}
+var claimed: Array[Rect2] = []
 var _said := ""   # this machine's: what the view was handed
+var _seen := ""   # and the rectangles
 
 
 func _ready() -> void:
 	Simulated.on(tick, _step)
+	Simulated.command(claim).with_sender()
+
+
+func claim(_sender: int, area: Rect2, tiles: Rect2i, room: AABB, more: Array[Rect2]) -> void:
+	claimed = [area, Rect2(tiles), Rect2(room.position.x, room.position.z, room.size.x, room.size.z)]
+	claimed.append_array(more)
 
 
 func _step(_delta: float) -> void:
@@ -73,4 +86,11 @@ func _step(_delta: float) -> void:
 	if held != null:
 		held.bonus = Reward.new()
 		held.bonus.gold = ticks
+	zone.position.x = ticks
+	cells.size.y = ticks
+	rooms = [AABB(Vector3(ticks, 1, 2), Vector3(3, 4, 5))]
+	plots["home"] = zone.grow(1.0)
+	slot.room = rooms[0]
+	var box := rooms[0]
 	Simulated.view(func(): _said = "%d %d %d" % [slot.count, slot.worth(), slots.size()])
+	Simulated.view(func(): _seen = "%s %s" % [box, zone.end])

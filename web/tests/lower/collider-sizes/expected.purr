@@ -1,0 +1,131 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+using Box3D;
+settings
+{
+    title = "collider-sizes";
+}
+
+scene Main { }
+
+component Crouch
+{
+    bool down;
+    float tall = 2.0;
+}
+
+component Press
+{
+}
+
+component Hero { }
+
+component Wall { }
+
+/// The shelf of an entity: a BoxCollider that is a part of it, on an entity of its own
+component PurrBox_shelf { Entity<Box> of; }
+
+[Tick]
+system Crouch_duck(mut Crouch purrSelf, Body body, mut Capsule pill, mut Sphere reach)
+{
+    purrSelf.down = body.velocity.y < 0.0;
+    float height = purrSelf.down ? 2.0 / 2.0 : 2.0;
+    pill.offset = (pill.offset + float3(0.0, (height - pill.height) / 2.0, 0.0));
+    pill.height = height;
+    pill.radius = Math.Min(pill.radius, height / 2.0);
+    reach.radius *= 2.0;
+    reach.radius += 1.0;
+    purrSelf.tall = pill.height;
+}
+
+event(EarlySpawned) Crouch_begin(with Main)
+{
+    Spawn(Hero, Crouch, Body { position = float3(0, 0, 0) }, BodySettings { lockRotationX = true, lockRotationZ = true }, Capsule { radius = 0.4, height = 2.0 }, Sphere { radius = 1.0, sensor = true });
+    purrAttachParts_Wall(Spawn(Wall, Press, Body { position = float3(0, 0, 0), type = BodyType.Static }, Box { size = float3(1.0, 1.0, 1.0) }, PurrBox_shelf { of = purrPart_Box(Box { size = float3(3.0, 0.5, 0.5), offset = float3(0.0, 3.0, 0.0) }, out var purrPart1) }, HullCollider { vertices = [] }, MeshCollider { vertices = [], indices = [] }), purrPart1);
+}
+
+[Tick]
+system Press_squeeze(with Press, mut Box box, PurrBox_shelf shelf, mut World purrWorld)
+{
+    box.size = float3(1.0, 1.0, 1.0);
+    box.size = (box.size * 2.0);
+    purrWorld.Edit<Box>(shelf.of, purrEdit1)
+    {
+        purrEdit1.size = box.size;
+    }
+    float3 purrValue2 = (purrWorld.Get<Box>(shelf.of).offset + float3(0.0, 0.1, 0.0));
+    purrWorld.Edit<Box>(shelf.of, purrEdit2)
+    {
+        purrEdit2.offset = purrValue2;
+    }
+    purrWorld.Edit<Box>(shelf.of, purrEdit3)
+    {
+        purrEdit3.rotation = quaternion.identity;
+    }
+    float3 purrValue4 = Press_flatter(purrWorld.Get<Box>(shelf.of));
+    purrWorld.Edit<Box>(shelf.of, purrEdit4)
+    {
+        purrEdit4.size = purrValue4;
+    }
+    float3 size = purrWorld.Get<Box>(shelf.of).size;
+    if (size.x > 4.0)
+    {
+        float3 purrValue5 = float3(4.0, size.y, 4.0);
+        purrWorld.Edit<Box>(shelf.of, purrEdit5)
+        {
+            purrEdit5.size = purrValue5;
+        }
+    }
+}
+
+float3 Press_flatter(Box it)
+{
+    return float3(it.size.x, Math.Max(0.1, it.size.y - 0.1), it.size.z);
+}
+
+[Tick]
+system Press_others(query (with Hero) purrAllHero, query (with Wall) purrAllWall, mut World purrWorld)
+{
+    foreach (var purrRow1 in purrAllWall)
+    {
+        float3 purrValue2 = float3(2.0, 3.0, 0.2);
+        purrWorld.Edit<Box>(purrRow1.entity, purrEdit2)
+        {
+            purrEdit2.size = purrValue2;
+        }
+        float3 purrValue3 = (purrWorld.Get<Box>(purrWorld.Get<PurrBox_shelf>(purrRow1.entity).of).offset - float3(0, 1, 0));
+        purrWorld.Edit<Box>(purrWorld.Get<PurrBox_shelf>(purrRow1.entity).of, purrEdit3)
+        {
+            purrEdit3.offset = purrValue3;
+        }
+        float3 purrValue4 = (purrWorld.Get<HullCollider>(purrRow1.entity).scale * 2.0);
+        purrWorld.Edit<HullCollider>(purrRow1.entity, purrEdit4)
+        {
+            purrEdit4.scale = purrValue4;
+        }
+        float3 purrValue5 = float3(1.0, 3.0, 1.0);
+        purrWorld.Edit<MeshCollider>(purrRow1.entity, purrEdit5)
+        {
+            purrEdit5.scale = purrValue5;
+        }
+    }
+    foreach (var purrRow6 in purrAllHero)
+    {
+        purrWorld.Edit<Capsule>(purrRow6.entity, purrEdit7)
+        {
+            purrEdit7.radius -= 0.01;
+        }
+    }
+}
+
+Entity<Wall> purrAttachParts_Wall(Entity<Wall> owner, Entity<Box> shelf)
+{
+    shelf.Add(Part { of = owner });
+    return owner;
+}
+
+Entity<Box> purrPart_Box(Box shape, out Entity<Box> part)
+{
+    part = Spawn(Part, shape);
+    return part;
+}

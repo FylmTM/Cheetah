@@ -63,6 +63,20 @@ func _deep() -> void:
 	_y(55, "RightBall", 4.6, 4.9, "on the shelf")
 	_y(130, "LeftBall", -1.0, 1.0, "the shelf left its layers")
 	_y(130, "RightBall", -1.0, 1.0, "...and so did its second shape")
+	_x(58, "Ducker", -1.6, -0.5, "as tall as it starts, it can't walk under the beam")
+	_x(150, "Ducker", 1.0, 5.0, "half as tall, it can")
+	_y(150, "Ducker", 0.8, 1.05, "half as tall, it's on the floor by its shape")
+	_has(58, "Ducker/Shape", "height", 1.8)
+	_has(80, "Ducker/Shape", "height", 0.9)
+	_has(80, "Ducker/Shape", "position", Vector3(0, -0.45, 0))
+	_y(58, "RimBall", 4.6, 4.9, "it stands on the plate's rim")
+	_y(130, "RimBall", -1.0, 1.0, "the plate shrank from under it")
+	_y(130, "MidBall", 4.6, 4.9, "...and not from under the one at its middle")
+	_has(80, "Shrinker/Shape", "size", Vector3(1, 0.5, 1))
+	checks.append([80, "simulated code reads the plate 1 wide", func(scene: Node) -> bool: return scene.get_node("Shrinker").get("wide" if "wide" in scene.get_node("Shrinker") else "Wide") == 1.0,
+		func(scene: Node) -> String: return str(scene.get_node("Shrinker").get("wide"))])
+	_y(130, "TwinBall", -1.0, 1.0, "the plates have one Shape")
+	_y(130, "StepBall", 2.4, 2.6, "the step is twice as tall under a node twice as large")
 
 
 func _flat() -> void:
@@ -75,6 +89,24 @@ func _flat() -> void:
 	_off(150, "Hero/Crouched", false)
 	_x(58, "Ghost", 760.0, 795.0, "a wall stops it")
 	_x(110, "Ghost", 800.0, 1000.0, "with its shape off it goes through")
+	_x(58, "Ducker", -1080.0, -1020.0, "as tall as it starts, it can't walk under the beam")
+	_x(150, "Ducker", -950.0, -600.0, "a third as tall, it can")
+	_has(80, "Ducker/Shape", "size", Vector2(20, 20))
+	_has(80, "Ducker/Shape", "position", Vector2(0, 20))
+	_y(20, "PlateBall", 170.0, 190.0, "it stands on the tilted plate")
+	_y(150, "PlateBall", 400.0, 500.0, "the plate shrank from under it")
+	_has(80, "Shrinker/Pill", "height", 80.0)
+	_y(58, "Stone", 155.0, 165.0, "it lies on the round pill")
+	_y(200, "Stone", 135.0, 145.0, "the pill grew under it")
+	_y(58, "HullBall", 185.0, 195.0, "it stands in the hull")
+	_y(150, "HullBall", 235.0, 245.0, "the hull went down, and it with it")
+
+
+# A collision shape's place, or its Shape's size, as this machine's node shows it
+func _has(tick: int, path: String, name: String, value: Variant) -> void:
+	var held := func(scene: Node) -> Variant: return scene.get_node(path).position if name == "position" else scene.get_node(path).shape.get(name)
+	checks.append([tick, "%s's %s %s" % [path, name, value], func(scene: Node) -> bool: return is_equal_approx(held.call(scene), value) if value is float else held.call(scene).is_equal_approx(value),
+		func(scene: Node) -> String: return str(held.call(scene))])
 
 
 # What code made of crate.tscn

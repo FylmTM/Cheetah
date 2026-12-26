@@ -174,6 +174,18 @@ export class TrapdoorState extends Simulated {
     }
 }
 
+/** A ledge whose own code makes it narrow at tick 60, and lowers the step beside it a metre by its offset. */
+export class LedgeState extends Simulated {
+    ticks: i32 = 0;
+
+    @simulate @before(Stages.Physics) work(top: Physics3D.BoxCollider, step: Physics3D.BoxCollider) {
+        this.ticks += 1;
+        if (this.ticks !== 60) return;
+        top.size = new Vec3(1, top.size.y, 1);
+        step.offset = step.offset.sub(Vec3.up);
+    }
+}
+
 /** Two panels whose body, which says nothing of layers, is put on layer 2 at tick 60. */
 export class ShelfState extends Simulated {
     ticks: i32 = 0;
@@ -223,6 +235,13 @@ export const Trapdoor = defineEntity({
     body: new Physics3D.Body({ type: "static" }),
     left: new Physics3D.BoxCollider({ size: new Vec3(2, 0.5, 2) }),
     right: new Physics3D.BoxCollider({ size: new Vec3(2, 0.5, 2), offset: new Vec3(5, 0, 0) }),
+});
+
+export const Ledge = defineEntity({
+    state: LedgeState,
+    body: new Physics3D.Body({ type: "static" }),
+    top: new Physics3D.BoxCollider({ size: new Vec3(4, 0.5, 2) }),
+    step: new Physics3D.BoxCollider({ size: new Vec3(2, 0.5, 2), offset: new Vec3(5, 0, 0) }),
 });
 
 export const Shelf = defineEntity({
@@ -428,6 +447,10 @@ export class PhysicsWorld extends Simulated {
 
         Trapdoor.spawn({ position: new Vec3(-20, 6, 12) });
         Shelf.spawn({ position: new Vec3(-8, 6, 12) });
+        Ledge.spawn({ position: new Vec3(-60, 6, 12) });
+        Marble.spawn({ position: new Vec3(-60, 6.75, 12), state: { lane: 7 } });
+        Marble.spawn({ position: new Vec3(-58.5, 6.75, 12), state: { lane: 8 } });
+        Marble.spawn({ position: new Vec3(-55, 6.75, 12), state: { lane: 9 } });
         Marble.spawn({ position: new Vec3(-20, 6.75, 12), state: { lane: 0 } });
         Marble.spawn({ position: new Vec3(-15, 6.75, 12), state: { lane: 1 } });
         Marble.spawn({ position: new Vec3(-8, 6.75, 12), state: { lane: 2 } });

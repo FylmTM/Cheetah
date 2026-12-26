@@ -420,7 +420,7 @@ foreach(line IN ITEMS "skater 1: is true long true across false was false" "skat
         "at -2 1 1: 2D crate 0.50 disc 2.00 pill 1.00 edge 1.00"
         "at 0: crate none none ball 0.00 pill 0.00 none lying 0.00 none"
         "at 0: wall none board none none man 0.00"
-        "at 0: 2D crate none disc 0.00 pill 0.00 edge none"
+        "at 0: 2D crate none disc 0.00 pill none edge none" # (a 2D capsule this thin has no shape in Unity, which says NoShapes of it)
         "back at 1: crate none none ball 1.50 pill 1.00 none lying 0.50 none"
         "back at 1: wall none board -0.58 0.81 man 2.00"
         "back at 1: 2D crate none disc 1.50 pill 1.00 edge none"

@@ -11,6 +11,7 @@ import {
     Ghost,
     Hatch,
     Lander,
+    Ledge,
     Marble,
     Mover,
     Pendulum,
@@ -155,6 +156,10 @@ try {
         `y=${marbles}, left=${trapdoor.left.enabled}, right=${trapdoor.right.enabled}`);
     check("a body's layer set as the game runs is each of its colliders'",
         marbles[2]! < 5 && marbles[3]! < 5, `y=${marbles}`);
+    const ledge = sim.entities(Ledge)[0]!;
+    check("a collider made narrower drops what stood on its edge alone, one moved lets down what stood on it, and the page reads both",
+        Math.abs(marbles[7]! - 6.75) < 0.08 && marbles[8]! < 5 && Math.abs(marbles[9]! - 5.75) < 0.08 && ledge.top.size.x === 1 && ledge.step.offset.y === -1,
+        `y=${marbles}, top=${ledge.top.size.x}, step=${ledge.step.offset.y}`);
     const hatch = sim.entities(Hatch)[0]!;
     check("a tilemap turned off drops what stands on each of its pieces, and not what is on another box, and it's on again",
         marbles[4]! < 5 && marbles[5]! < 5 && Math.abs(marbles[6]! - 6.75) < 0.08 && hatch.state.wasOff && hatch.tiles.enabled,
