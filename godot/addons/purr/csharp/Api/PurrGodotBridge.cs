@@ -739,8 +739,16 @@ namespace PurrNet.Cheetah
         delegate void Setter(Node node, Variant value, Presentation presentation);
         static readonly Setter Ignore = static (_, _, _) => { };
 
-        // A collision shape simulated code can reach is no simulated node: it's shown the match's `disabled` and no more
-        static readonly NodeDispatchInfo Shape = new NodeDispatchInfo { Setters = { ["disabled"] = SwitchShape } };
+        // A collision shape simulated code can reach is no simulated node: it's shown the match's `disabled`, and where the
+        // game's code moves or resizes one its place and its Shape's sizes
+        static readonly NodeDispatchInfo Shape = new NodeDispatchInfo
+        {
+            Setters =
+            {
+                ["disabled"] = SwitchShape, ["position"] = PlaceShape, ["size"] = SizeShape("size"), ["radius"] = SizeShape("radius"),
+                ["height"] = SizeShape("height"), ["a"] = SizeShape("a"), ["b"] = SizeShape("b"),
+            }
+        };
 
         static bool IsShape(Node node) => node is CollisionShape3D or CollisionShape2D or CollisionPolygon2D;
 
@@ -750,6 +758,32 @@ namespace PurrNet.Cheetah
             else if (node is CollisionShape2D flat) flat.Disabled = value.AsBool();
             else if (node is CollisionPolygon2D polygon) polygon.Disabled = value.AsBool();
         }
+
+        static void PlaceShape(Node node, Variant value, Presentation presentation)
+        {
+            if (node is Node3D deep) deep.Position = value.AsVector3();
+            else if (node is Node2D flat) flat.Position = value.AsVector2();
+        }
+
+        // A member of its Shape, where the Shape it has is of a class with one
+        static Setter SizeShape(string member) => (node, value, presentation) =>
+        {
+            switch (node is CollisionShape3D deep ? deep.Shape : node is CollisionShape2D flat ? (Resource)flat.Shape : null)
+            {
+                case BoxShape3D box when member == "size": box.Size = value.AsVector3(); break;
+                case SphereShape3D ball when member == "radius": ball.Radius = value.AsSingle(); break;
+                case CapsuleShape3D pill when member == "radius": pill.Radius = value.AsSingle(); break;
+                case CapsuleShape3D pill when member == "height": pill.Height = value.AsSingle(); break;
+                case CylinderShape3D can when member == "radius": can.Radius = value.AsSingle(); break;
+                case CylinderShape3D can when member == "height": can.Height = value.AsSingle(); break;
+                case RectangleShape2D box when member == "size": box.Size = value.AsVector2(); break;
+                case CircleShape2D ball when member == "radius": ball.Radius = value.AsSingle(); break;
+                case CapsuleShape2D pill when member == "radius": pill.Radius = value.AsSingle(); break;
+                case CapsuleShape2D pill when member == "height": pill.Height = value.AsSingle(); break;
+                case SegmentShape2D line when member == "a": line.A = value.AsVector2(); break;
+                case SegmentShape2D line when member == "b": line.B = value.AsVector2(); break;
+            }
+        };
 
         static Setter BindSetter(NodeDispatchInfo info, string name)
         {

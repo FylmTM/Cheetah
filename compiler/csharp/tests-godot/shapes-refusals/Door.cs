@@ -11,11 +11,12 @@ public partial class Door : SimulatedStaticBody3D
     [Simulate]
     void Turn()
     {
-        Panel.Position = Vector3.Up; // expect: PGC0012
-        Panel.Position += Vector3.Up; // expect: PGC0012
+        Panel.Rotation = Vector3.Up; // expect: PGC0012
+        Panel.Rotation += Vector3.Up; // expect: PGC0012
+        Panel.Shape.Margin = 0.1f; // expect: PGC0012
+        if (Panel.Shape is ConvexPolygonShape3D) Open = true; // expect: PGC0012
         if (Panel.GlobalPosition.Y > 1f) Open = true; // expect: PGC0012
         Panel.Shape = null; // expect: PGC0012
-        Panel.Disabled |= true; // expect: PGC0012
         Panel.QueueFree(); // expect: PGC0012
         Panel.SetDeferred("shape", 1); // expect: PGC0012
         Panel.Reparent(this); // expect: PGC0012

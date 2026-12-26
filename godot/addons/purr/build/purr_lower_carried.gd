@@ -130,8 +130,13 @@ static func sized(lower: RefCounted, n: Dictionary, body := "") -> Array:
 
 ## The Purr that takes them along, once in a game that has one. In the tick's order: code moves what it moves, what a body
 ## carries is put where that has the body, each carried one goes along, and then characters ride and the step runs
-static func glue(flat: bool) -> String:
-	return (GLUE_2D if flat else GLUE_3D).replace("\r", "")
+## `carries`: whether a body has something under it, or only nodes that are none do
+static func glue(flat: bool, carries: bool) -> String:
+	var code := (GLUE_2D if flat else GLUE_3D).replace("\r", "")
+	if carries:
+		return code
+	var from := code.find("// What carries them")
+	return code.substr(0, from) + code.substr(code.find("}\n\n", from) + 3)
 
 
 const GLUE_3D := """

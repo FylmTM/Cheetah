@@ -152,7 +152,7 @@ namespace PurrNet.Cheetah.CSharp
                     && model.GetTypeInfo(b.Left).Type is ITypeSymbol made && Same(made, model.GetTypeInfo(b.Right).Type):
                     return Expression(b.Left);
                 // Between classes, one under the other (Identity.Inherit)
-                case BinaryExpressionSyntax b when (b.IsKind(SyntaxKind.AsExpression) || b.IsKind(SyntaxKind.IsExpression)) && (InterfaceAs(b) ?? InheritedAs(b) ?? GodotIsType(b)) is string classed:
+                case BinaryExpressionSyntax b when (b.IsKind(SyntaxKind.AsExpression) || b.IsKind(SyntaxKind.IsExpression)) && (GodotShapeTest(b) ?? GodotShapeOf(b) ?? InterfaceAs(b) ?? InheritedAs(b) ?? GodotIsType(b)) is string classed:
                     return classed; // ...and to and from an interface (Identity.Interfaces) or Godot entity type test
                 case BinaryExpressionSyntax b when b.IsKind(SyntaxKind.AsExpression) || b.IsKind(SyntaxKind.IsExpression):
                     Report(b, "PCS0130", "`is` and `as` type tests aren't supported on this type in simulated code. Store an enum and compare it instead.");
@@ -1165,6 +1165,8 @@ namespace PurrNet.Cheetah.CSharp
         // `x is int v` on a T? is Purr's; `x is null` is `x == null`; a constant is `==`.
         string Pattern(IsPatternExpressionSyntax pattern)
         {
+            if (GodotShapeTest(pattern) is string shaped)
+                return shaped;
             if (GodotIsPattern(pattern) is string godotPat)
                 return godotPat;
             if ((InterfacePattern(pattern) ?? InheritedPattern(pattern)) is string classed)
@@ -1256,6 +1258,9 @@ namespace PurrNet.Cheetah.CSharp
             if (IsGodotHost && IsNull(b.Left) != IsNull(b.Right)
                 && model.GetTypeInfo(IsNull(b.Right) ? b.Left : b.Right).Type is ITypeSymbol sceneType && IsGodotPackedScene(sceneType))
                 return b.IsKind(SyntaxKind.NotEqualsExpression) ? "true" : "false";
+            // `box != null`, the Shape of a node's (Godot.Shapes)
+            if (IsGodotHost && IsNull(b.Left) != IsNull(b.Right) && GodotShapeOf(IsNull(b.Right) ? b.Left : b.Right) is string shaped)
+                return shaped + (b.IsKind(SyntaxKind.NotEqualsExpression) ? " != default" : " == default");
             if (GodotCollisionCompare(b) is string touched)
                 return touched;
             // Two Transforms or GameObjects: whether they are of one entity, and whether there is one

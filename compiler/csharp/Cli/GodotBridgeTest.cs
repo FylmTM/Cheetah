@@ -325,6 +325,10 @@ static class GodotBridgeTest
         Check(deck.Disabled && hull.Disabled, "a collision shape with no script shows the match's disabled");
         batch.ApplyFields(new GodotCollections.Array { 3, "Godot.CollisionShape", "disabled", false });
         Check(!deck.Disabled && hull.Disabled, "...and again when it's on");
+        deck.Shape = new godotstubs::Godot.CapsuleShape3D();
+        batch.ApplyFields(new GodotCollections.Array { 3, "Godot.CollisionShape", "radius", 0.25f, 3, "Godot.CollisionShape", "height", 1f,
+            3, "Godot.CollisionShape", "position", new godotstubs::Godot.Vector3(0f, -0.5f, 0f), 3, "Godot.CollisionShape", "size", new godotstubs::Godot.Vector3(1f, 1f, 1f) });
+        Check(deck.Shape is godotstubs::Godot.CapsuleShape3D { Radius: 0.25f, Height: 1f } && deck.Position.Y == -0.5f, "...with its place and its Shape's sizes");
         Views.Frames = Views.Calls = 0;
         batch.DispatchAllViews();
         Check(Views.Frames == 1 && Views.FirstFrame == 1 && Views.Calls == 2 && Views.Last == high,

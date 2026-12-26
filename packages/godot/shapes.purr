@@ -1,13 +1,37 @@
-// A body's collision shape turned off and on (CollisionShape3D.disabled), for both of Godot's languages
+// A body's collision shape turned off and on (CollisionShape3D.disabled), moved and resized, for both of Godot's languages
 namespace Godot;
 
 #if PACKAGE_NAMED_CollisionShape
 
-component CollisionShape { bool disabled; } // One that simulated code can reach, on a Part of its body: its node has this `disabled` too
+// One that simulated code can reach, on a Part of its body: its node has this `disabled` too, and, in a game whose code moves
+// or resizes one, this `position`, and its Shape these sizes
+component CollisionShape
+{
+    bool disabled;
+#if PACKAGE_NAMED_ShapeSize
+#if PACKAGE_BOX3D
+    float3 position;
+    float3 size;
+#else
+    float2 position;
+    float2 size;
+    float2 a; // A SegmentShape2D's ends
+    float2 b;
+#endif
+    float radius;
+    float height;
+#endif
+}
 component ShapePiece { Entity next; } // A concave polygon is several convex ones: the piece after this one, which goes off with it
 
 // The shapes of a character that code turns off and on, in the scene's order: it moves by the first that's on
 component MovesBy { List<Entity> shapes; }
+
+bool DisabledOf(World world, Entity shape)
+{
+    Expected(shape);
+    return world.Get<CollisionShape>(Expected(shape, "This collision shape is null. Assign it in the Inspector, or check that it isn't null first.")).disabled;
+}
 
 void DisableShape(mut World world, Entity shape, bool off)
 {
@@ -42,6 +66,425 @@ void DisableShape(mut World world, Entity shape, bool off)
 #endif
 }
 
+#if PACKAGE_NAMED_ShapeSize
+// ---------------------------------------------------------------------------
+// A shape's own size (`$CollisionShape3D.shape.size`) and its place on its body (`$CollisionShape3D.position`), set by code.
+// What its node says is in its CollisionShape, and the collider is made from that and from this, which is what the scene
+// scales and turns it by. The next step of the physics has it, and a character moves by it at once.
+// ---------------------------------------------------------------------------
+component ShapeSize
+{
+    int kind; // Its Shape's class: 1 a box or a rectangle, 2 a sphere or a circle, 3 a capsule, 4 a cylinder, 5 a segment, 0 any other
+    float3 scale = float3(1, 1, 1); // Its body's in the scene
+#if PACKAGE_BOX3D
+    float3 grown = float3(1, 1, 1); // ...times its own
+    float2 made; // The radius and the height a cylinder's hull was made with
+#else
+    float2 right = float2(1, 0); // Where its own axes point on the body, scale and all
+    float2 down = float2(0, 1);
+    float2 across = float2(1, 0); // ...and the body's node's
+    float2 along = float2(0, 1);
+#endif
+}
+
+// The shape where its Shape is of a kind, as `shape as BoxShape3D` is, and else none
+Entity ShapeAs(World world, Entity shape, int kind)
+{
+    return world.TryGet<ShapeSize>(shape, out var its) && its.kind == kind ? shape : default;
+}
+
+Entity OfKind(World world, Entity shape, int first, int second, int third)
+{
+    return world.TryGet<ShapeSize>(shape, out var its) && (its.kind == first || its.kind == second || its.kind == third) ? shape : default;
+}
+
+float RadiusOf(World world, Entity shape)
+{
+    Expected(shape);
+    return world.Get<CollisionShape>(Expected(OfKind(world, shape, 2, 3, 4), "This collision shape has no `radius`: it's null, or its Shape is of another class.")).radius;
+}
+float HeightOf(World world, Entity shape)
+{
+    Expected(shape);
+    return world.Get<CollisionShape>(Expected(OfKind(world, shape, 3, 4, 4), "This collision shape has no `height`: it's null, or its Shape is of another class.")).height;
+}
+
+// Godot keeps the size a shape has where it's given one below 0, and this one that's no number too
+bool Sizes(float value) { return value >= 0 && value <= 1000000000.0; }
+
+void SetShapeRadius(mut World world, Entity shape, float radius)
+{
+    Expected(shape);
+    Entity sized = OfKind(world, shape, 2, 3, 4);
+    if (!Sizes(radius)) return;
+    bool capsule = world.TryGet<ShapeSize>(shape, out var kind) && kind.kind == 3;
+    world.Edit<CollisionShape>(Expected(sized, "This collision shape has no `radius`: it's null, or its Shape is of another class."), its)
+    {
+        its.radius = radius;
+        if (capsule && radius > its.height * 0.5) its.height = radius * 2; // As Godot's own does
+    }
+    Resized(world, shape);
+}
+
+void SetShapeHeight(mut World world, Entity shape, float height)
+{
+    Expected(shape);
+    Entity sized = OfKind(world, shape, 3, 4, 4);
+    if (!Sizes(height)) return;
+    bool capsule = world.TryGet<ShapeSize>(shape, out var kind) && kind.kind == 3;
+    world.Edit<CollisionShape>(Expected(sized, "This collision shape has no `height`: it's null, or its Shape is of another class."), its)
+    {
+        its.height = height;
+        if (capsule && its.radius > height * 0.5) its.radius = height * 0.5;
+    }
+    Resized(world, shape);
+}
+
+void Resized(mut World world, Entity shape)
+{
+#if PACKAGE_NAMED_SharedSize
+    if (world.Has<SharedSize>(shape)) world.Edit<SharedSize>(shape, its) { its.told = true; }
+#endif
+    Reshape(world, shape);
+}
+
+void MovedBy(mut World world, Entity shape)
+{
+#if PACKAGE_NAMED_MovesBy
+#if PACKAGE_BOX3D
+    if (world.TryGet<Box3D.Part>(shape, out var part) && world.TryGet<MovesBy>(part.of, out var by)) Move3DBy(world, part.of, by);
+#else
+    if (world.TryGet<Box2D.Part>(shape, out var part) && world.TryGet<MovesBy>(part.of, out var by)) Move2DBy(world, part.of, by);
+#endif
+#endif
+}
+
+#if PACKAGE_BOX3D
+float3 SizeOf(World world, Entity shape)
+{
+    Expected(shape);
+    return world.Get<CollisionShape>(Expected(OfKind(world, shape, 1, 1, 1), "This collision shape has no `size`: it's null, or its Shape is of another class.")).size;
+}
+float3 ShapePositionOf(World world, Entity shape)
+{
+    Expected(shape);
+    return world.Get<CollisionShape>(Expected(shape, "This collision shape is null. Assign it in the Inspector, or check that it isn't null first.")).position;
+}
+
+void SetShapeSize(mut World world, Entity shape, float3 size)
+{
+    Expected(shape);
+    Entity sized = OfKind(world, shape, 1, 1, 1);
+    if (!Sizes(size.x) || !Sizes(size.y) || !Sizes(size.z)) return;
+    world.Edit<CollisionShape>(Expected(sized, "This collision shape has no `size`: it's null, or its Shape is of another class."), its) { its.size = size; }
+    Resized(world, shape);
+}
+
+void SetShapePosition(mut World world, Entity shape, float3 position)
+{
+    Expected(shape);
+    float3 was = ShapePositionOf(world, shape);
+    if (!(Math.LengthSq(position) <= 1000000000000000000.0)) return;
+    if (!world.TryGet<ShapeSize>(shape, out var from)) return;
+    mut float3 by = (position - was) * from.scale;
+#if PACKAGE_NAMED_FollowsScale
+    if (world.TryGet<Box3D.FollowsScale>(shape, out var follows)) by = by * follows.scale / from.scale;
+#endif
+    world.Edit<CollisionShape>(shape, its) { its.position = position; }
+    if (world.Has<Box3D.HullCollider>(shape)) world.Edit<Box3D.HullCollider>(shape, hull) { hull.moveOffset = hull.moveOffset + by; }
+    if (world.Has<Box3D.MeshCollider>(shape)) world.Edit<Box3D.MeshCollider>(shape, mesh) { mesh.offset = mesh.offset + by / mesh.moveScale; }
+    if (world.Has<Box3D.HeightFieldCollider>(shape)) world.Edit<Box3D.Body>(shape, body) { body.position = body.position + body.rotation * by; } // A body of its own
+    Reshape(world, shape);
+}
+
+// A side too thin to be solid is as thin as one that is
+float3 Solid(float3 size) { return float3(Math.Max(size.x, 0.001), Math.Max(size.y, 0.001), Math.Max(size.z, 0.001)); }
+
+// The collider its sizes and its place make, at the scale its body has now
+void Reshape(mut World world, Entity shape)
+{
+    if (!world.TryGet<ShapeSize>(shape, out var from) || !world.TryGet<CollisionShape>(shape, out var its)) return;
+    float3 grown = Math.Abs(from.grown);
+    float3 at = its.position * from.scale;
+#if PACKAGE_NAMED_FollowsScale
+    mut float3 now = from.scale;
+    if (world.TryGet<Box3D.FollowsScale>(shape, out var follows)) now = follows.scale;
+#endif
+    if (world.Has<Box3D.Box>(shape)) world.Edit<Box3D.Box>(shape, box)
+    {
+        box.size = Solid(its.size * grown);
+        box.offset = at;
+#if PACKAGE_NAMED_FollowsScale
+        Box3D.SizeBox(box, now, from.scale);
+#endif
+    }
+    if (world.Has<Box3D.Sphere>(shape)) world.Edit<Box3D.Sphere>(shape, sphere)
+    {
+        sphere.radius = Math.Max(its.radius * Math.Max(grown.x, Math.Max(grown.y, grown.z)), 0.001);
+        sphere.offset = at;
+#if PACKAGE_NAMED_FollowsScale
+        Box3D.SizeSphere(sphere, now, from.scale, false);
+#endif
+    }
+    if (world.Has<Box3D.Capsule>(shape)) world.Edit<Box3D.Capsule>(shape, capsule)
+    {
+        capsule.radius = Math.Max(its.radius * Math.Max(grown.x, grown.z), 0.001);
+        capsule.height = its.height * grown.y;
+        capsule.offset = at;
+#if PACKAGE_NAMED_FollowsScale
+        Box3D.SizeCapsule(capsule, now, from.scale);
+#endif
+    }
+    if (from.kind == 4 && world.Has<Box3D.HullCollider>(shape)) world.Edit<Box3D.HullCollider>(shape, hull)
+    {
+        float around = from.made.x > 0 ? its.radius / from.made.x : 1;
+        hull.scale = Solid(float3(around, from.made.y > 0 ? its.height / from.made.y : 1, around)) * from.grown;
+#if PACKAGE_NAMED_FollowsScale
+        hull.scale = hull.scale * now / from.scale;
+        hull.moveOffset = hull.moveOffset + hull.offset * hull.moveScale; // All its scale is in the one now (Box3D.FollowsScale)
+        hull.offset = float3(0, 0, 0);
+        hull.moveScale = float3(1, 1, 1);
+#endif
+    }
+    MovedBy(world, shape);
+}
+#else
+float2 SizeOf(World world, Entity shape)
+{
+    Expected(shape);
+    return world.Get<CollisionShape>(Expected(OfKind(world, shape, 1, 1, 1), "This collision shape has no `size`: it's null, or its Shape is of another class.")).size;
+}
+float2 EndAOf(World world, Entity shape)
+{
+    Expected(shape);
+    return world.Get<CollisionShape>(Expected(OfKind(world, shape, 5, 5, 5), "This collision shape has no `a`: it's null, or its Shape is of another class.")).a;
+}
+float2 EndBOf(World world, Entity shape)
+{
+    Expected(shape);
+    return world.Get<CollisionShape>(Expected(OfKind(world, shape, 5, 5, 5), "This collision shape has no `b`: it's null, or its Shape is of another class.")).b;
+}
+float2 ShapePositionOf(World world, Entity shape)
+{
+    Expected(shape);
+    return world.Get<CollisionShape>(Expected(shape, "This collision shape is null. Assign it in the Inspector, or check that it isn't null first.")).position;
+}
+
+bool Placed(float2 at) { return Math.LengthSq(at) <= 1000000000000000000.0; }
+
+void SetShapeSize(mut World world, Entity shape, float2 size)
+{
+    Expected(shape);
+    Entity sized = OfKind(world, shape, 1, 1, 1);
+    if (!Sizes(size.x) || !Sizes(size.y)) return;
+    world.Edit<CollisionShape>(Expected(sized, "This collision shape has no `size`: it's null, or its Shape is of another class."), its) { its.size = size; }
+    Resized(world, shape);
+}
+
+void SetShapeEndA(mut World world, Entity shape, float2 at)
+{
+    Expected(shape);
+    Entity sized = OfKind(world, shape, 5, 5, 5);
+    if (!Placed(at)) return;
+    world.Edit<CollisionShape>(Expected(sized, "This collision shape has no `a`: it's null, or its Shape is of another class."), its) { its.a = at; }
+    Resized(world, shape);
+}
+
+void SetShapeEndB(mut World world, Entity shape, float2 at)
+{
+    Expected(shape);
+    Entity sized = OfKind(world, shape, 5, 5, 5);
+    if (!Placed(at)) return;
+    world.Edit<CollisionShape>(Expected(sized, "This collision shape has no `b`: it's null, or its Shape is of another class."), its) { its.b = at; }
+    Resized(world, shape);
+}
+
+void SetShapePosition(mut World world, Entity shape, float2 position)
+{
+    Expected(shape);
+    float2 was = ShapePositionOf(world, shape);
+    if (!Placed(position)) return;
+    if (!world.TryGet<ShapeSize>(shape, out var from)) return;
+    float2 moved = position - was;
+    mut float2 by = from.across * moved.x + from.along * moved.y;
+#if PACKAGE_NAMED_FollowsScale
+    if (world.TryGet<Box2D.FollowsScale>(shape, out var follows)) by = Box2D.RescaledPlace(by, follows.scale, from.scale);
+#endif
+    world.Edit<CollisionShape>(shape, its) { its.position = position; }
+    if (from.kind == 0) // A polygon, each piece of it moved as it is
+    {
+        mut Entity at = shape;
+        while (at != default)
+        {
+            if (world.Has<Box2D.Polygon>(at)) world.Edit<Box2D.Polygon>(at, polygon) { for (int i = 0; i < polygon.points.count; i++) polygon.points[i] = polygon.points[i] + by; }
+            if (world.Has<Box2D.Segment>(at)) world.Edit<Box2D.Segment>(at, segment) { segment.a = segment.a + by; segment.b = segment.b + by; }
+            at = world.TryGet<ShapePiece>(at, out var piece) ? piece.next : default;
+        }
+    }
+    Reshape(world, shape);
+}
+
+// The collider its sizes and its place make, at the scale its body has now
+void Reshape(mut World world, Entity shape)
+{
+    if (!world.TryGet<ShapeSize>(shape, out var from) || !world.TryGet<CollisionShape>(shape, out var its)) return;
+    float2 at = from.across * its.position.x + from.along * its.position.y;
+#if PACKAGE_NAMED_FollowsScale
+    mut float3 now = from.scale;
+    if (world.TryGet<Box2D.FollowsScale>(shape, out var follows)) now = follows.scale;
+#endif
+    if (from.kind == 1)
+    {
+        float2 half = float2(Math.Max(its.size.x, 0.01), Math.Max(its.size.y, 0.01)) * 0.5; // A side too thin to be solid is as thin as one that is
+        if (world.Has<Box2D.Box>(shape)) world.Edit<Box2D.Box>(shape, box)
+        {
+            box.size = float2(half.x * Math.Abs(from.right.x), half.y * Math.Abs(from.down.y)) * 2;
+            box.offset = at;
+#if PACKAGE_NAMED_FollowsScale
+            Box2D.SizeBox(box, now, from.scale);
+#endif
+        }
+        float2 x = from.right * half.x;
+        float2 y = from.down * half.y;
+        if (world.Has<Box2D.Polygon>(shape)) world.Edit<Box2D.Polygon>(shape, polygon)
+        {
+            polygon.points = [at - x - y, at + x - y, at + x + y, at - x + y];
+#if PACKAGE_NAMED_FollowsScale
+            Box2D.SizePolygon(polygon, now, from.scale);
+#endif
+        }
+    }
+    if (world.Has<Box2D.Circle>(shape)) world.Edit<Box2D.Circle>(shape, circle)
+    {
+        circle.radius = Math.Max(its.radius * Math.Max(Math.Length(from.right), Math.Length(from.down)), 0.01);
+        circle.offset = at;
+#if PACKAGE_NAMED_FollowsScale
+        Box2D.SizeCircle(circle, now, from.scale);
+#endif
+    }
+    if (world.Has<Box2D.Capsule>(shape)) world.Edit<Box2D.Capsule>(shape, capsule)
+    {
+        float2 end = from.down * Math.Max(its.height * 0.5 - its.radius, 0);
+        capsule.radius = Math.Max(its.radius * Math.Length(from.right), 0.01);
+        capsule.a = at - end;
+        capsule.b = at + end;
+#if PACKAGE_NAMED_FollowsScale
+        mut float2 tip = Box2D.TipOf(capsule);
+        Box2D.SizeCapsule(capsule, tip, now, from.scale);
+#endif
+    }
+    if (from.kind == 5 && world.Has<Box2D.Segment>(shape)) world.Edit<Box2D.Segment>(shape, segment)
+    {
+        segment.a = at + from.right * its.a.x + from.down * its.a.y;
+        segment.b = at + from.right * its.b.x + from.down * its.b.y;
+#if PACKAGE_NAMED_FollowsScale
+        Box2D.SizeSegment(segment, now, from.scale);
+#endif
+    }
+    MovedBy(world, shape);
+}
+#endif
+
+#if PACKAGE_NAMED_SharedSize
+// Shapes that have the same Shape resource, as every instance of a scene does whose Shape isn't Local to Scene, have the one
+// size: what code gives one, all have before the next step, and one made later is made with it
+component SharedSize
+{
+    int resource; // Its file and its name there, as a number; or 0, for one that's in one instance of its scene alone
+    Entity whose; // ...which is the one of this shape, itself where it's none
+    bool told; // Code gave this one a size since the last step
+}
+struct ShapeSizes // A resource code gave a size, as it is now
+{
+    int resource;
+    Entity whose;
+#if PACKAGE_BOX3D
+    float3 size;
+#else
+    float2 size;
+    float2 a;
+    float2 b;
+#endif
+    float radius;
+    float height;
+}
+component ShapeResource { ShapeSizes its; }
+
+#if PACKAGE_BOX3D
+[FixedStep, Stage(Box3D.PhysicsStages.Step, -4)]
+#else
+[FixedStep, Stage(Box2D.PhysicsStages.Step, -4)]
+#endif
+system ShareSizes(mut World world, query (SharedSize shared, CollisionShape shape) shapes, query (ShapeResource resource) resources)
+{
+    mut List<ShapeSizes> now = [];
+    mut List<Entity> kept = [];
+    foreach (var r in resources)
+    {
+        if (r.resource.its.whose != default && !world.Exists(r.resource.its.whose))
+        {
+            r.entity.Destroy();
+            continue;
+        }
+        now.Add(r.resource.its);
+        kept.Add(r.entity);
+    }
+    foreach (var s in shapes)
+    {
+        if (!s.shared.told) continue;
+        ShapeSizes told = ShapeSizes
+        {
+            resource = s.shared.resource, whose = WhoseShape(s.entity, s.shared), size = s.shape.size, radius = s.shape.radius, height = s.shape.height,
+#if PACKAGE_BOX2D
+            a = s.shape.a, b = s.shape.b,
+#endif
+        };
+        mut int at = 0;
+        while (at < now.count && (now[at].resource != told.resource || now[at].whose != told.whose)) at++;
+        if (at == now.count)
+        {
+            now.Add(told);
+            kept.Add(Spawn(ShapeResource { its = told }));
+        }
+        else
+        {
+            now[at] = told;
+            world.Edit<ShapeResource>(kept[at], its) { its.its = told; }
+        }
+        world.Edit<SharedSize>(s.entity, its) { its.told = false; }
+    }
+    if (now.count == 0) return;
+    foreach (var s in shapes)
+    {
+        Entity whose = WhoseShape(s.entity, s.shared);
+        for (int i = 0; i < now.count; i++)
+        {
+            ShapeSizes to = now[i];
+            if (to.resource != s.shared.resource || to.whose != whose) continue;
+            if (s.shape.size == to.size && s.shape.radius == to.radius && s.shape.height == to.height
+#if PACKAGE_BOX2D
+                && s.shape.a == to.a && s.shape.b == to.b
+#endif
+                ) continue;
+            world.Edit<CollisionShape>(s.entity, its)
+            {
+                its.size = to.size;
+                its.radius = to.radius;
+                its.height = to.height;
+#if PACKAGE_BOX2D
+                its.a = to.a;
+                its.b = to.b;
+#endif
+            }
+            Reshape(world, s.entity);
+        }
+    }
+}
+
+Entity WhoseShape(Entity shape, SharedSize shared) { return shared.resource != 0 ? default : shared.whose == default ? shape : shared.whose; }
+#endif
+
+#endif
 #if PACKAGE_BOX3D && PACKAGE_NAMED_MovesBy && PACKAGE_NAMED_Character3D
 // A character moves by the first of its shapes that's on, through everything while none is
 void Move3DBy(mut World world, Entity character, MovesBy by)

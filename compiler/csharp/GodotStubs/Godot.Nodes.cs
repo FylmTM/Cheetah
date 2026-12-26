@@ -628,10 +628,12 @@ namespace Godot
     public class AnimatableBody3D : StaticBody3D { }
     public class Area3D : CollisionObject3D { }
 
-    public class Shape3D : Resource { }
+    public class Shape3D : Resource { public float Margin { get; set; } = 0.04f; }
+    public class ConvexPolygonShape3D : Shape3D { }
     public class BoxShape3D : Shape3D { public Vector3 Size { get; set; } = Vector3.One; }
     public class SphereShape3D : Shape3D { public float Radius { get; set; } = 0.5f; }
     public class CapsuleShape3D : Shape3D { public float Radius { get; set; } = 0.5f; public float Height { get; set; } = 2f; }
+    public class CylinderShape3D : Shape3D { public float Height { get; set; } = 2f; public float Radius { get; set; } = 0.5f; }
 
     public class PhysicsRayQueryParameters3D : RefCounted
     {
@@ -778,6 +780,7 @@ namespace Godot
     public class Shape2D : Resource { }
     public class RectangleShape2D : Shape2D { public Vector2 Size { get; set; } = new Vector2(20, 20); }
     public class CircleShape2D : Shape2D { public float Radius { get; set; } = 10f; }
+    public class SegmentShape2D : Shape2D { public Vector2 A { get; set; } public Vector2 B { get; set; } = new Vector2(0f, 10f); }
     public class CapsuleShape2D : Shape2D { public float Radius { get; set; } = 10f; public float Height { get; set; } = 30f; }
 
     public class PhysicsRayQueryParameters2D : RefCounted

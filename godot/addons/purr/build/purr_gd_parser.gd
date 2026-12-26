@@ -882,7 +882,7 @@ func _var_decl(class_level := false) -> Dictionary:
 	else:
 		if _accept(":"):
 			v.type = _type()
-		if class_level and (v.type in WHEEL_TYPES or v.type in SHAPE_TYPES) and _is(_peek(), "=") and _nodes_of(v, 1):
+		if class_level and (v.type in WHEEL_TYPES or v.type in SHAPE_TYPES or PurrLowerShape.SHAPES.has(v.type)) and _is(_peek(), "=") and _nodes_of(v, 1):
 			return v
 		# A class-level PurrAnimator field (`@onready var anim: PurrAnimator = $PurrAnimator`) binds this entity's
 		# Animator.Animated component; skip its scene-tree node initializer so `$PurrAnimator` isn't parsed as match code.
@@ -979,8 +979,13 @@ func _nodes_of(v: Dictionary, ahead: int) -> bool:
 			_i = from
 			return false
 		paths.append(path)
+		if _is(_peek(), ".") and _peek(1).text == "shape":   # the Shape it has, `$Door.shape`
+			_i += 2
+			if not (PurrLowerShape.SHAPES.has(type) or _is(_peek(), "as")):
+				_i = from
+				return false
 		if _accept("as"):
-			if type == "" and (_peek().text == "VehicleWheel3D" or _peek().text in SHAPE_NODES):
+			if type == "" and (_peek().text == "VehicleWheel3D" or _peek().text in SHAPE_NODES or PurrLowerShape.SHAPES.has(_peek().text)):
 				type = _peek().text
 			_i += 1
 		if not many or not _accept(","):
@@ -1003,7 +1008,11 @@ func _shape_here(at: int) -> Dictionary:
 	_i = at
 	var t: Dictionary = _peek()
 	var path := _node_path()
-	var used: bool = _is(_peek(), ".") and _peek(1).k == "ident" and _peek(1).text in ["disabled", "set_deferred"]
+	var member: String = _peek(1).text if _is(_peek(), ".") and _peek(1).k == "ident" else ""
+	# Any node has a `position`: that of one named for a shape, or that the script has another use of as one, is a shape's
+	var used: bool = member in ["disabled", "set_deferred", "shape"] or (member == "position" and (_shapes.has(path)
+		or path.get_file().contains("Shape") or path.get_file().contains("Collision")
+		or RegEx.create_from_string("[$%]\"?" + path.trim_prefix("%").replace(".", "\\.") + "\"?\\s*\\.\\s*(shape|disabled)\\b").search(_source) != null))
 	if path == "" or _nodeless or not (used or (_is(_peek(), "as") and _peek(1).text in SHAPE_NODES)):
 		_i = back
 		return {}

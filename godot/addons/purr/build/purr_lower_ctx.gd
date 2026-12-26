@@ -2552,6 +2552,9 @@ func _is_as(e: Dictionary, op: String) -> Array:
 		err(r, "PGD0067", "`%s` needs a class name." % op)
 		return ["", ""]
 	var cls: String = r.id
+	var of_shape := PurrLowerShape.is_as(self, l, op, cls)
+	if not of_shape.is_empty():
+		return of_shape
 	if op == "as":
 		if l[1] == "Instance" or l[1].begins_with("Instance:"):
 			return [l[0], "Instance:" + cls]

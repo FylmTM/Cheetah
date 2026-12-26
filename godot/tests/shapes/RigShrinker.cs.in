@@ -1,0 +1,21 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// shrinker.gd in C#: a plate that shrinks from under a ball, and with it every other of its Shape
+public partial class RigShrinker : SimulatedAnimatableBody3D
+{
+    public float Wide; // as simulated code reads it back
+    public int Ticks;
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+        if (GetNode<CollisionShape3D>("Shape").Shape is BoxShape3D plate)
+        {
+            if (Ticks == 60)
+                plate.Size = new Vector3(1, plate.Size.Y, 1);
+            Wide = plate.Size.X;
+        }
+    }
+}

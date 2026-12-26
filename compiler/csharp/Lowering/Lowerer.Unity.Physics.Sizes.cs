@@ -64,12 +64,12 @@ namespace PurrNet.Cheetah.CSharp
 
         // `x.member = v;`: `set(world, x, v)`. `x.member += v;` and its like, and `x.member++;`: a helper that reads it,
         // works the new value out and sets it, so that `x` is named, and asked for, once. Only as a statement of its own
-        string MemberSet(ExpressionSyntax written, MemberAccessExpressionSyntax m, Func<string> get, Func<string> set, string type)
+        string MemberSet(ExpressionSyntax written, MemberAccessExpressionSyntax m, Func<string> get, Func<string> set, string type, string entity = null)
         {
             var a = written as AssignmentExpressionSyntax;
             if (a != null ? !IsStatementOfItsOwn(a) : !IsStepOfItsOwn(written))
                 return RefuseAt(written, "PCS0533", $"Set `{m}` in its own statement: `{m} = ...;`");
-            string world = TheWorld(m), of = ColliderEntity(m.Expression, m);
+            string world = TheWorld(m), of = entity ?? ColliderEntity(m.Expression, m);
             if (a != null && a.IsKind(SyntaxKind.SimpleAssignmentExpression))
                 return set() + "(" + world + ", " + of + ", " + Expression(a.Right) + ")";
             string op = a != null ? a.OperatorToken.Text.TrimEnd('=')
@@ -82,9 +82,9 @@ namespace PurrNet.Cheetah.CSharp
                 return RefuseAt(written, "PCS0533", $"Set all of `{m}` at once: `{m} = ...;`");
             // What the operator takes: a Vector3 or a float of `size *= v`, and the member's own type of a number's
             var takes = a != null && model.GetSymbolInfo(a).Symbol is IMethodSymbol { Parameters: { Length: 2 } } by
-                && by.ContainingType?.TypeKind == TypeKind.Struct && IsUnity(by.ContainingType) ? TypeName(by.Parameters[1].Type, a) : type;
+                && by.ContainingType?.TypeKind == TypeKind.Struct && (IsUnity(by.ContainingType) || IsGodot(by.ContainingType)) ? TypeName(by.Parameters[1].Type, a) : type;
             string getter = get(), setter = set();
-            string name = setter + named + (takes == type ? "" : char.ToUpperInvariant(takes[0]) + takes.Substring(1));
+            string name = setter.Substring(setter.LastIndexOf('.') + 1) + named + (takes == type ? "" : char.ToUpperInvariant(takes[0]) + takes.Substring(1));
             Use(name,
                 "// ...by what it was: `" + op + "`\n" +
                 "void " + name + "(mut World world, Entity collider, " + takes + " by)\n" +
@@ -107,6 +107,8 @@ namespace PurrNet.Cheetah.CSharp
         // `ball.radius++;`. Null for any other expression
         string ColliderStep(ExpressionSyntax step)
         {
+            if (GodotShapeSizeSet(step) is string sized)
+                return sized;
             var operand = step is PostfixUnaryExpressionSyntax post && (post.IsKind(SyntaxKind.PostIncrementExpression) || post.IsKind(SyntaxKind.PostDecrementExpression)) ? post.Operand
                 : step is PrefixUnaryExpressionSyntax pre && (pre.IsKind(SyntaxKind.PreIncrementExpression) || pre.IsKind(SyntaxKind.PreDecrementExpression)) ? pre.Operand : null;
             if (operand == null || !(Strip(operand) is MemberAccessExpressionSyntax m) || !(ColliderSizeOf(m, model) is int at) || at < 0)

@@ -1,0 +1,19 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// grower.gd in C#: grows, a step under it with it, whose shape it makes taller
+public partial class RigGrower : SimulatedIdentity
+{
+    [Export] public CollisionShape3D Step;
+    public int Ticks;
+
+    [Simulate]
+    void Run()
+    {
+        Ticks++;
+        if (Ticks == 30)
+            Scale = new Vector3(2, 2, 2);
+        if (Ticks == 60)
+            (Step.Shape as BoxShape3D).Size += new Vector3(0, 1, 0);
+    }
+}
