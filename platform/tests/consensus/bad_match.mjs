@@ -8,6 +8,9 @@
 // each half second writes a line `#bot {"at": <Unix time, ms>, "verified", "predicted", "state", "room", "player",
 // "bodies", "worst"}`: the tick it has verified and predicted, which player it is, how many it shows, and its longest frame
 // since, in milliseconds. A game whose network was lost joins its room again, and has to be the same player there.
+//
+// `words` are the program's arguments, or a function that gives a player's from { number, relay, key, join }, for a game
+// that can't read the environment. A line that matches `wrong` is a problem.
 
 import { execFileSync, spawn } from 'node:child_process';
 import { createWriteStream } from 'node:fs';
@@ -23,21 +26,22 @@ const NETWORKS = [{ delay: 15, jitter: 3, loss: 0 }, { delay: 120, jitter: 25, l
 const RATE = 60, BEHIND = 90; // How far behind the room a player may be, in ticks: a second and a half
 const CAUGHT_UP = 20000;      // ...and how long after it's back, in milliseconds, it may take to be there again
 
-export async function badMatch({ command, words = [], env = {}, minutes = 1, over = 'udp', out, say = console.log }) {
+export async function badMatch({ command, words = [], env = {}, minutes = 1, over = 'udp', out, say = console.log, wrong = /error|FAIL|desync/i }) {
     const lay = await createConsensus({ projects: [KEY], udp: over === 'udp' ? {} : null });
     const networks = [], games = [], problems = [], memory = [];
     const problem = text => { problems.push(text); say(`PROBLEM: ${text}`); };
     let ending = false, code;
 
     function start(number) {
-        const child = spawn(command, words, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, PURR_HIDDEN: '1',
+        const says = typeof words === 'function' ? words({ number: number + 1, relay: networks[number].url, key: KEY, join: number ? code : '' }) : words;
+        const child = spawn(command, says, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, PURR_HIDDEN: '1',
             PURR_EXTERNAL_DIRS: '', PURR_RELAY: networks[number].url, PURR_PROJECT_KEY: KEY, PURR_BOT: String(number + 1), PURR_BOT_JOIN: number ? code : '', ...env } });
         const game = { number, child, last: null, first: null, worst: 0, worstFrame: 0, busy: 0, held: 0, began: performance.now(), excused: performance.now() + CAUGHT_UP, ended: false, stopped: false };
         const log = createWriteStream(join(out, `player${number + 1}.log`), { flags: 'a' });
         for (const stream of [child.stdout, child.stderr]) createInterface({ input: stream }).on('line', line => {
             log.write(line + '\n');
-            const said = /^#bot (\{.*\})/.exec(line);
-            if (!said) return void (/error|FAIL|desync/i.test(line) && !game.stopped && problem(`player ${number + 1} said: ${line}`));
+            const said = /#bot (\{[^}]*\})/.exec(line);
+            if (!said) return void (wrong.test(line) && !game.stopped && problem(`player ${number + 1} said: ${line}`));
             const at = JSON.parse(said[1]), room = [...lay.rooms.values()][0];
             const was = game.last;
             game.last = at;
