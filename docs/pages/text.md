@@ -289,7 +289,7 @@ func _process(_delta: float) -> void:
 ```
 
 ```csharp godot-csharp fragment
-[View] void Show() => Label.Text = Speed.ToString("E2");      // fine: plain C#
+[View] void ShowSpeed() => Label.Text = Speed.ToString("E2"); // fine: plain C#
 ```
 
 ```ts web fragment

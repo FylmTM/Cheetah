@@ -180,12 +180,12 @@ This one goes on the `XROrigin3D`, over its `XRCamera3D` and its two `XRControll
 ```csharp godot-csharp file=VrRig.cs project=vr
 public partial class VrRig : XROrigin3D                 // plain Godot, every frame
 {
-    public static VrRig Current;
+    public static VrRig Mine;
     [Export] public XRCamera3D Head;
     [Export] public XRController3D LeftHand;
     [Export] public XRController3D RightHand;
 
-    public override void _Ready() => Current = this;
+    public override void _Ready() => Mine = this;
 
     public override void _Process(double delta)
     {
@@ -450,8 +450,8 @@ public partial class VrAvatar : SimulatedIdentity
         RightHand.Visible = !IsOwner;
         if (IsOwner)                                    // you: only where your play area is
         {
-            VrRig.Current.GlobalPosition = GlobalPosition;
-            VrRig.Current.Quaternion = Quaternion;
+            VrRig.Mine.GlobalPosition = GlobalPosition;
+            VrRig.Mine.Quaternion = Quaternion;
             return;
         }
         Head.Position = HeadAt;

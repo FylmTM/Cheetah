@@ -42,7 +42,8 @@ far it is, and Play waits until it is there.
 :::
 
 :::godot-csharp
-Then import the addon's props in your `.csproj`, with the .NET SDK 8.0.400 or newer:
+Then import the addon's props in your `.csproj`, with the .NET SDK 8.0.400 or newer (Godot 4.8 needs
+10 or newer, and `net10.0`):
 
 ```xml
 <Project Sdk="Godot.NET.Sdk/4.7.2">
