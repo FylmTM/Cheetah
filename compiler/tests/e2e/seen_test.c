@@ -10,7 +10,7 @@
 //
 // Between the two are the network and what the engine adds: the wait for a tick to sample the
 // key, how early a client's inputs are sent to be in time (the server holds each until its tick),
-// the server's own frame, and the watching player's. Inputs wait a frame at the server at the least.
+// the server's own frame, and the watching player's.
 
 typedef struct player {
     purr_client *client;
@@ -119,21 +119,22 @@ PURR_TEST(seen_how_late_other_players_see_you)
 {
     const uint32_t rates[] = {60, 30, 20};
     const double latencies[] = {0.0, 0.03};
-    const double most[3][2] = {{2.0, 5.0}, {2.5, 5.5}, {3.0, 6.1}};
+    const double most[3][2] = {{1.0, 4.0}, {1.5, 4.5}, {2.1, 5.0}};
     for (int r = 0; r < 3; r++) {
         for (int l = 0; l < 2; l++) {
             const seen s = measure(rates[r], latencies[l]);
             PURR_CHECK(s.resyncs == 0);
             PURR_CHECK(s.late == 0); // As early as they have to be: none too late
             PURR_CHECK(s.frames <= most[r][l] + 0.01);
-            // A frame at the least, and what a datagram that comes between two of the server's frames adds
-            PURR_CHECK(s.early >= 16.6 && s.early <= 21.0);
+            // Machines whose frames go in step, on an even network: next to nothing to wait for
+            printf("    %u Hz, %.0f ms/way: %.2f frames, %d at the most, inputs waited %.1f ms\n", rates[r], latencies[l] * 1000.0, s.frames, s.most, s.early);
+            PURR_CHECK(s.early >= 0.0 && s.early <= 6.0);
         }
     }
 }
 
 // A network that delays some datagrams more than others: the inputs go as
-// early as its worst moments need, so none is late, and no earlier.
+// early as all but its worst moments need, so one in a hundred is late at the most.
 PURR_TEST(seen_inputs_are_as_early_as_an_uneven_network_needs)
 {
     purr_loopback *net = purr_loopback_create(11);
@@ -163,8 +164,9 @@ PURR_TEST(seen_inputs_are_as_early_as_an_uneven_network_needs)
     }
     const purr_client_status status = purr_client_status_of(one.client);
     PURR_CHECK(status.state == PURR_SESSION_CONNECTED && status.resyncs == 0 && status.world_resends == 0);
-    PURR_CHECK(status.late_ticks - late_before <= 2u); // Up to 40 ms more for a datagram is 3 ticks: it went that early
-    PURR_CHECK(least >= 0.0f && most <= 100.0f);
+    printf("    inputs waited %.0f to %.0f ms, %u of 3000 late\n", (double)least, (double)most, status.late_ticks - late_before);
+    PURR_CHECK(status.late_ticks - late_before <= 30u); // One in a hundred: all but those are as early as it takes
+    PURR_CHECK(least >= -34.0f && most <= 100.0f);
     purr_client_destroy(one.client);
     purr_server_destroy(server);
     purr_loopback_destroy(net);
@@ -591,14 +593,14 @@ PURR_TEST(seen_a_client_that_sends_no_input_loses_what_a_server_that_stopped_put
     const double latencies[] = {0.0, 0.03};
     // The player who sends inputs, at each rate and network: ticks ahead before the server stopped (least, most),
     // then after each stop, from two seconds on (least, most) and the frames until it was within the bound for
-    // good. Taken with the session as it was before a player who sends none lost anything, and the same since.
+    // good. Taken once inputs waited only for all but one in a hundred (keep_early): a tick less ahead than before.
     static const struct {
         uint32_t settled[2];
         uint32_t after[2][2];
         int back[2];
     } as_it_was[2][2] = {
-        {{{1, 1}, {{1, 2}, {1, 2}}, {19, 21}}, {{2, 3}, {{4, 4}, {4, 4}}, {18, 26}}},
-        {{{2, 2}, {{2, 3}, {2, 3}}, {35, 35}}, {{5, 5}, {{5, 5}, {5, 5}}, {37, 37}}},
+        {{{0, 1}, {{0, 2}, {0, 2}}, {17, 19}}, {{2, 2}, {{2, 3}, {2, 3}}, {20, 22}}},
+        {{{1, 1}, {{1, 3}, {1, 3}}, {35, 35}}, {{4, 4}, {{4, 5}, {4, 5}}, {36, 36}}},
     };
     for (uint32_t r = 0; r < 2; r++) {
         for (uint32_t l = 0; l < 2; l++) {
@@ -688,18 +690,119 @@ PURR_TEST(seen_a_client_that_sends_no_input_loses_what_a_server_that_stopped_put
 static bool every_other(const int frame) { return frame % 2 == 0; }
 static bool but_one_in_97(const int frame) { return frame % 97 != 0; }
 
-// A machine with longer frames keeps its inputs one of its own frames early (a 30th of a second at 30 fps).
-PURR_TEST(seen_inputs_wait_a_frame_of_the_machine_that_sends_them)
+// A machine with longer frames, a 30th of a second, all of them even: its inputs wait no longer for it, and none is late.
+PURR_TEST(seen_inputs_wait_no_frame_of_the_machine_that_sends_them)
 {
     const waited w = wait_with_frames(every_other);
     PURR_CHECK(w.resyncs == 0 && w.late == 0);
-    PURR_CHECK(w.least >= 33.0f && w.least <= 50.0f); // Never a tick, which is 50 ms here
+    printf("    at 30 fps inputs waited %.1f ms at the least\n", (double)w.least);
+    PURR_CHECK(w.least >= 0.0f && w.least <= 17.0f);
 }
 
-// A frame that never came is what the wait is for: its input goes a frame later, still in time.
+// A frame that never came, now and then, isn't waited for: the tick it was for has no input (hold_input), and the next goes
+// in time with what was pressed. None is sent that's late, and the clock isn't moved for it.
 PURR_TEST(seen_a_frame_that_never_came_makes_no_input_late)
 {
     const waited w = wait_with_frames(but_one_in_97);
     PURR_CHECK(w.resyncs == 0 && w.late == 0);
-    PURR_CHECK(w.least >= 0.0f && w.least <= 50.0f);
+    PURR_CHECK(w.least >= -50.1f && w.least <= 17.0f); // Less than none, by a tick, for the one it had none for
+}
+
+// Two machines apart, each with frames of its own, a little uneven: how early the player's inputs have to be, by what the
+// network and the frames are. `worse`: seconds more each way from half way on, and back a quarter later.
+typedef struct apart {
+    const char *name;
+    double fps, latency, jitter, loss, hitches; // `hitches`: how many of its frames take 2 to 4
+    double worse;
+    float most;    // Milliseconds the inputs may wait on the whole
+    double late;   // The share of them that may be late
+} apart;
+
+static double uneven(uint64_t *random) // 0 to 1
+{
+    *random = *random * 6364136223846793005ull + 1442695040888963407ull;
+    return (double)(*random >> 11) / 9007199254740992.0;
+}
+
+static void machines_apart(const apart *a)
+{
+    purr_loopback *net = purr_loopback_create(9);
+    purr_net_conditions conditions = {.latency = a->latency, .jitter = a->jitter, .loss = a->loss};
+    purr_loopback_set_conditions(net, conditions);
+    purr_server *server = purr_server_create(&(purr_server_desc){.game = &purr_game_api, .tick_rate = 60,
+                                                                  .transports = {purr_loopback_endpoint(net, 1)}}, 0.0);
+    player one = {.key = true};
+    one.client = purr_client_create(&(purr_client_desc){.game = &purr_game_api, .transport = purr_loopback_endpoint(net, 2),
+                                                        .server = purr_loopback_address(1), .sample = sample, .user = &one,
+                                                        .lead = 1, .lead_frame = true}, 0.0);
+    uint64_t random = 42;
+    double server_at = 0.0, client_at = 0.0031, early = 0.0, ahead = 0.0;
+    uint32_t updates = 0, late_from = 0, tick_from = 0, late_worse = 0, late_worse_end = 0;
+    int turn = 0;
+    const double from = 20.0, worse_from = 60.0, worse_to = 90.0, end = 120.0;
+    while (client_at < end) {
+        const bool servers = server_at < client_at;
+        const double at = servers ? server_at : client_at;
+        purr_loopback_set_time(net, at);
+        if (a->worse > 0.0 && ((turn == 0 && at >= worse_from) || (turn == 1 && at >= worse_to))) {
+            conditions.latency = turn == 0 ? a->latency + a->worse : a->latency;
+            purr_loopback_set_conditions(net, conditions);
+            if (turn == 0) late_worse = purr_client_status_of(one.client).late_ticks;
+            turn++;
+        }
+        const double frame = 1.0 / (a->fps * (servers ? 1.003 : 0.998));
+        double step = frame + (uneven(&random) - 0.5) * 0.002;
+        if (uneven(&random) < a->hitches) step += frame * (1.0 + 2.0 * uneven(&random));
+        if (servers) {
+            purr_server_update(server, at);
+            server_at += step;
+            continue;
+        }
+        purr_client_update(one.client, at);
+        client_at += step;
+        const purr_client_status status = purr_client_status_of(one.client);
+        if (turn == 1 && at < worse_from + 2.0) late_worse_end = status.late_ticks;
+        if (at < from) {
+            late_from = status.late_ticks;
+            tick_from = status.verified_tick;
+            continue;
+        }
+        early += (double)status.early_ms;
+        ahead += (double)(status.predicted_tick - status.verified_tick) * 1000.0 / 60.0;
+        updates++;
+    }
+    const purr_client_status status = purr_client_status_of(one.client);
+    const double late = (double)(status.late_ticks - late_from) / (double)(status.verified_tick - tick_from);
+    printf("    %-32s inputs wait %4.1f ms, %5.1f ms ahead, %.2f%% late", a->name, early / updates, ahead / updates, late * 100.0);
+    if (a->worse > 0.0) printf(", %u of them in the 2 s after it got worse", late_worse_end - late_worse);
+    printf("\n");
+    PURR_CHECK(status.state == PURR_SESSION_CONNECTED && status.resyncs == 0 && status.world_resends == 0);
+    PURR_CHECK(early / updates <= (double)a->most);
+    PURR_CHECK(late <= a->late);
+    if (a->worse > 0.0) PURR_CHECK(late_worse_end - late_worse <= 30u); // Half a second: it's put right by then
+    purr_client_destroy(one.client);
+    purr_server_destroy(server);
+    purr_loopback_destroy(net);
+}
+
+// Inputs are as early as has about one in a hundred late (keep_early), whatever the network: where every one was in time they
+// waited 24 to 45 ms on these, and others saw the player that much later.
+PURR_TEST(seen_inputs_wait_only_for_all_but_a_few)
+{
+    const apart networks[] = {
+        {"60 fps, 8 ms, steady", 60, .004, 0, 0, 0, 0, 22, .01},
+        {"60 fps, 8 ms, jitter", 60, .003, .002, 0, 0, 0, 22, .01},
+        {"60 fps, 8 ms, 1% lost", 60, .003, .002, .01, 0, 0, 25, .01},
+        {"60 fps, 8 ms, hitches", 60, .003, .002, 0, .002, 0, 22, .01},
+        {"144 fps, 8 ms, steady", 144, .004, 0, 0, 0, 0, 13, .01},
+        {"144 fps, 8 ms, jitter", 144, .003, .002, 0, 0, 0, 13, .01},
+        {"144 fps, 8 ms, 1% lost", 144, .003, .002, .01, 0, 0, 14, .01},
+        {"144 fps, 60 ms, 2% lost, hitches", 144, .025, .01, .02, .001, 0, 22, .01},
+        {"30 fps, 8 ms, jitter", 30, .003, .002, 0, 0, 0, 40, .01},
+        // Each of its frames is 3 ticks: no pause, though as long as one (play_through)
+        {"20 fps, 160 ms, jitter, 2% lost", 20, .065, .015, .02, 0, 0, 90, .01},
+        {"60 fps, 8 ms, 40 ms worse", 60, .003, .002, 0, 0, .02, 26, .01},
+        {"144 fps, 8 ms, 80 ms worse", 144, .003, .002, 0, 0, .04, 16, .01},
+    };
+    for (size_t i = 0; i < sizeof networks / sizeof *networks; i++) machines_apart(&networks[i]);
 }

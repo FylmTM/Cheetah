@@ -901,9 +901,9 @@ typedef struct purr_client_desc {
     // earlier: all of that wait is time later that the others see this player,
     // and time further that it runs ahead of them.
     uint32_t lead;
-    // ...or one of this machine's frames, where that's less than `lead` ticks,
-    // and a 60th of a second where its frames are shorter: what a player over
-    // a network wants in a match of fewer ticks a second than frames.
+    // ...or only as early as has all but about one in a hundred there in time,
+    // by how long they've waited of late: what a player over a network wants.
+    // `lead` is then what it starts with.
     bool lead_frame;
     uint64_t cookie;       // From an earlier connection to this server, to be the same player again; 0 for none
     bool knew_kick;        // ...which kicked it, as it heard: the server lets it in again (see purr_server_kick)
@@ -965,6 +965,7 @@ typedef struct purr_client_status {
     float rollback_ms;
     float rollback_most_ms;
     float resim_ms;
+    uint32_t rollback_pace; // Confirmed ticks it waits for between rollbacks: 1, or 2 or 3 where one costs much of the budget
     float early_ms;                // How long this machine's inputs waited at the server before their ticks ran, as it last said: under 0, too late
     uint32_t late_ticks;           // Ticks the server ran without an input this machine sampled for them, which came too late, so far
     // In a Consensus room: most of this machine's inputs of the last seconds came too late, so the match goes on

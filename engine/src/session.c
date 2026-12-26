@@ -330,10 +330,16 @@ static double timeout_of(const purr_game *game, const uint32_t said)
 #define WAITS 960.0     // The parts of a second a server says an input's wait in: a 16th of a 60th
 #define WAIT_MOST 30000 // The longest wait it says, either way...
 #define WAIT_UNKNOWN (-WAIT_MOST - 1) // ...and what it says while it has none of the player's inputs to go by
-#define EARLY_FRAME (1.0 / 60.0) // Seconds a client keeps its inputs early at the least, however short its frames
-#define EARLY_LOOK 2.0  // Seconds a client watches how early its inputs arrive before it sends them later
-#define EARLY_KEEP 10.0 // ...and after one was nearly late: what made it so may come again
-#define EARLY_START 1.0 // ...but in its first second in a match: a machine starting up stutters, and that doesn't come again
+#define EARLY_FRAME (1.0 / 60.0) // Seconds a client that joins a room starts its inputs earlier by, until it knows how long they wait
+#define EARLY_LOOK 2.0  // Seconds a client hears how long its inputs wait before it sends them later
+#define EARLY_KEEP 10.0 // Seconds of those waits it goes by, and that it sends spare inputs after one was late
+#define EARLY_WAITS 512u // ...and the most of them
+#define EARLY_FRAMES 1024u // The most of its frames it goes by to know when an input would have been sampled
+#define EARLY_LATE_ONE_IN 128u // One input in this many may be late: waiting for the rest would cost every input more (keep_early)
+#define EARLY_SPARE 2   // What the rest are early by at the least, in WAITS: about 2 ms...
+#define EARLY_ROOM 3    // ...and what they may be over that, as what's measured is never just so
+#define EARLY_WAIT_MOST 80.0 // Seconds after going later made inputs late until it's tried again, at the most: from EARLY_KEEP, twice as long each time
+#define EARLY_START 1.0 // What it heard in its first second in a match is dropped then: a machine starting up stutters
 #define CLOCK_SLOW 0.1  // The share of the time that passes a clock loses, while it has some to lose
 #define CLOCK_RECOVER 0.5 // A proven server stall: lose the excess without stopping input sampling
 #define CLOCK_EXCESS 0.1  // Seconds beyond even a fresh join's conservative lead before recovering faster
@@ -7090,6 +7096,7 @@ struct purr_client {
     // update at that moment, and when it ran the first of them, with a clock
     double played;
     double took_before;
+    double took_prior; // ...and the one before that
     catch_up room;
     uint32_t ran_now;
     uint64_t began_now;
@@ -7194,14 +7201,31 @@ struct purr_client {
     // after a change (`early_settling` until that tick is known)
     bool early_settling;
     uint32_t early_tick;
-    // ...and the least it said since `early_since`, while the client watches
-    // (keep_early): one input that's nearly late is what being early is for
-    bool early_watching;
-    int32_t early_least;
+    // ...and how long each tick's input waited (keep_early), the newest EARLY_WAITS: less how far ahead its clock had
+    // gone by then (`early_ahead`, in WAITS), so those from before a change of the clock still say what they'd be now
+    float early_waits[EARLY_WAITS];
+    // ...and the same had each been sampled as its tick came, not in the frame after: what the network alone takes, by
+    // which an input sampled late is known to be too late (hold_input). How late each tick's was, by its tick
+    float early_reaches[EARLY_WAITS];
+    float early_lags[EARLY_WAITS];
+    // ...and the tick itself, and by when its input had to be sampled to be in time: 0 for one it sampled none for
+    uint32_t early_ticks[EARLY_WAITS];
+    double early_by[EARLY_WAITS];
+    double early_at[EARLY_WAITS]; // When it sampled each tick's, by its tick
+    double early_frames[EARLY_FRAMES]; // When its newest updates were
+    uint32_t early_frame_count;
+    double early_reach; // All but one in EARLY_LATE_ONE_IN of those, less `early_ahead`: only once it heard some
+    uint32_t held_from, held_to; // The ticks it last held its input back from
+    uint32_t stood_from, stood_to; // ...and that it last stood still for, a frame far longer than the one before
+    uint32_t early_heard_of; // How many it heard since `early_since`, the first
+    uint32_t early_heard; // The server's tick as it said the last
     double early_since;
-    uint32_t early_updates; // Updates it has had since then...
-    double frame;           // ...and so how long its frames were, the last while it watched: 0 before the first
-    bool early_raised; // Its clock went ahead for an input that was nearly late, and none has been since for long
+    double early_ahead;
+    bool early_fresh; // One came since keep_early last went by them
+    uint32_t early_missed; // How many in a row were late, up to the last
+    double early_eased; // When its inputs last went later...
+    double early_again; // ...when they next may, after some were late...
+    double early_wait;  // ...and how long that was from then: longer each time going later is what made them late
     double early_from; // When it joined the match
     double clock_slow; // Seconds its clock still has to lose, a little of each update (update_client)
     bool clock_recover; // Lose a proven large excess at CLOCK_RECOVER, ordinary lead tuning at CLOCK_SLOW
@@ -8005,6 +8029,57 @@ static void take_early_chunks(purr_client *c)
     }
 }
 
+// The server said how long this machine's input for the last tick it ran waited, once for each tick, about its clock as it
+// is (early_settled).
+//
+// Late, it's told in whole ticks, a hair or all of one: taken as a quarter of the last, so what was a hair late moves the
+// clock by little, and what was more is late again and moves it on. Several late in a row are a network that got worse, and
+// taken as all of it. A tick it sampled none for is one its clock got to when the server had run it: that says no more than
+// that it's late, however long it has been.
+static void note_early(purr_client *c, const uint32_t server_tick, int32_t wait)
+{
+    if (c->early_settling || c->now < c->hold_until || server_tick <= c->early_tick) return;
+    if (c->early_heard_of && server_tick <= c->early_heard) return;
+    if (server_tick - 1u >= c->held_from && server_tick - 1u < c->held_to) return; // It chose to have none for it
+    if (server_tick - 1u >= c->stood_from && server_tick - 1u < c->stood_to) return;
+    const int32_t tick = (int32_t)(WAITS / (double)c->tick_rate + 0.5);
+    const bool sampled = c->input_tick[(server_tick - 1u) % c->w.inputs] == server_tick - 1u;
+    if (wait < 0) {
+        const int32_t last = ++c->early_missed > 3u ? tick : tick / 4;
+        wait = sampled && wait < -tick ? wait + tick - last : -last - 1;
+    } else c->early_missed = 0;
+    if (c->early_since < c->early_from + EARLY_START && c->now >= c->early_from + EARLY_START) c->early_heard_of = 0;
+    if (!c->early_heard_of) c->early_since = c->now;
+    const uint32_t at = c->early_heard_of++ % EARLY_WAITS;
+    c->early_waits[at] = (float)((double)wait - c->early_ahead);
+    // (One it sampled none for says nothing of what the network takes)
+    c->early_reaches[at] = sampled ? c->early_waits[at] + c->early_lags[(server_tick - 1u) % EARLY_WAITS] : (float)WAIT_MOST;
+    c->early_ticks[at] = server_tick - 1u;
+    c->early_by[at] = sampled ? c->early_at[(server_tick - 1u) % EARLY_WAITS] + (double)wait / WAITS : 0.0;
+    c->early_heard = server_tick;
+    c->early_fresh = true;
+}
+
+// The least of `waits`, the newest it heard, by its clock as it is and in WAITS: but for the one in EARLY_LATE_ONE_IN
+// that's least, where it `shares`
+static double early_kept(const purr_client *c, const float *waits, const bool shares)
+{
+    const uint32_t most = (uint32_t)(EARLY_KEEP * (double)c->tick_rate);
+    uint32_t count = c->early_heard_of < EARLY_WAITS ? c->early_heard_of : EARLY_WAITS;
+    if (count > most && most) count = most;
+    float least[EARLY_WAITS / EARLY_LATE_ONE_IN + 1u]; // The least of them, in order, as many as it goes by
+    const uint32_t kept = (shares ? count / EARLY_LATE_ONE_IN : 0u) + 1u;
+    uint32_t has = 0;
+    for (uint32_t i = 0; i < count; i++) {
+        const float wait = waits[(c->early_heard_of - 1u - i) % EARLY_WAITS];
+        if (has == kept && wait >= least[kept - 1u]) continue;
+        uint32_t at = has < kept ? has++ : kept - 1u;
+        for (; at && least[at - 1u] > wait; at--) least[at] = least[at - 1u];
+        least[at] = wait;
+    }
+    return (double)least[kept - 1u] + c->early_ahead;
+}
+
 static void on_server(purr_client *c, purr_reader *r)
 {
     const uint16_t their_time = purr_read_u16(r);
@@ -8087,7 +8162,7 @@ static void on_server(purr_client *c, purr_reader *r)
         c->waited_known = known;
         c->waited_tick = server_tick;
     }
-    if (known && c->early_watching && server_tick > c->early_tick && wait < c->early_least) c->early_least = wait;
+    if (known) note_early(c, server_tick, wait);
     if (input_ack > c->input_ack) c->input_ack = input_ack;
     if (!c->loaded) return;
     for (uint32_t i = 0; i < pieces; i++) {
@@ -9381,8 +9456,7 @@ static void set_clock(purr_client *c, const uint32_t server, const uint32_t trip
     c->clock_slow = 0.0;
     c->clock_recover = false;
     c->excess_updates = 0;
-    c->early_watching = false;
-    c->early_raised = false;
+    c->early_heard_of = c->early_missed = 0; // What it heard was about another clock
     c->early_settling = true;
     c->hold_until = c->now;
 }
@@ -9439,7 +9513,6 @@ static void fall_behind(purr_client *c)
     c->stale_ticks = 0u;
     c->catching_up = true;
     skip_old_inputs(c);
-    c->early_watching = false;
     c->early_settling = true;
 }
 
@@ -9460,6 +9533,7 @@ static void catch_up_room(purr_client *c)
     if (c->now == c->played) return; // The same moment again
     const double took = c->now > c->played ? c->now - c->played : 0.0; // A host's time that went back is no time
     const double steady = took < c->took_before ? took : c->took_before;
+    c->took_prior = c->took_before;
     c->took_before = took;
     c->played = c->now;
     const double twice = 2.0 * steady * (double)c->tick_rate + 0.5;
@@ -9844,7 +9918,7 @@ static void adopt_world(purr_client *c, void *world, const uint32_t tick)
         c->sampled_from = tick;
         // The moment the world came in has an update's worth to run, as any
         c->played = c->now;
-        c->took_before = 0.0;
+        c->took_before = c->took_prior = 0.0;
         c->room = (catch_up){.most = CATCH_UP_TICKS, .least = 1u, .time = 0u};
         c->ran_now = 0;
         c->began_now = 0;
@@ -9865,7 +9939,8 @@ static void adopt_world(purr_client *c, void *world, const uint32_t tick)
         if (paced && c->desc.lead && c->desc.server.kind != PURR_ADDRESS_ROOM && trip == 0)
             c->clock_start -= (double)c->rtt_ms / 1000.0;
         c->early_from = c->now;
-        c->frame = 0.0;
+        c->early_eased = c->early_again = c->early_wait = 0.0;
+        c->held_from = c->held_to = c->stood_from = c->stood_to = 0;
         // Its input delay (purr_prediction): none to start with, when it
         // predicts. When it doesn't, enough that a tick's frame has come by the
         // time it runs the tick: the lead and round trip its inputs go ahead
@@ -9904,6 +9979,31 @@ static inline uint32_t pack_sample(purr_client *c, uint32_t tick, uint8_t *packe
     return g->write_input(c->input, packed, g->max_input_bytes);
 }
 
+// How long ago by its clock the tick before `tick + 1` came, in WAITS: how late an input sampled for `tick` now is
+static double sampled_late(const purr_client *c, const uint32_t tick)
+{
+    const double at = (double)((int64_t)tick + 1 - c->clock_base) / (double)c->tick_rate + c->clock_start;
+    return c->now > at ? (c->now - at) * WAITS : 0.0;
+}
+
+// After a frame longer than most, an input for the ticks that came meanwhile would reach the server when it had run them, and
+// a tap in it be lost. So those have none, which the server goes on without as if it were late, and the input waits here for
+// the next tick, with the tap in it. By what the network takes of late (early_reach). Never twice in a row: a network
+// that got worse is only heard of by inputs that go.
+static void hold_input(purr_client *c, const int64_t due)
+{
+    if (!c->desc.lead_frame || !c->desc.lead || c->consensus || c->catching_up || !c->early_heard_of
+        || c->sampled == c->held_to || !c->desc.sample || !c->game->set_input) return;
+    // (What its clock has still to lose isn't lost, and waits are said in whole parts, down)
+    const double reach = c->early_reach + c->early_ahead + c->clock_slow * WAITS + 1.0;
+    uint32_t to = c->sampled;
+    while ((int64_t)to < due && sampled_late(c, to) > reach) to++;
+    if (to == c->sampled) return;
+    c->held_from = c->sampled;
+    c->held_to = to;
+    skip_inputs(c, to);
+}
+
 // Samples this machine's input for the next tick to have one, which goes out
 // to the server, and in when that tick runs.
 static void sample_input(purr_client *c)
@@ -9916,6 +10016,8 @@ static void sample_input(purr_client *c)
         const uint32_t size = pack_sample(c, tick, packed);
         c->input_tick[slot] = size ? tick : UINT32_MAX;
         c->input_size[slot] = (uint16_t)size;
+        c->early_lags[tick % EARLY_WAITS] = (float)sampled_late(c, tick);
+        c->early_at[tick % EARLY_WAITS] = c->now;
     }
     c->sampled++;
 }
@@ -9927,72 +10029,113 @@ static void predict(purr_client *c)
     c->ahead++;
 }
 
-// Keeps its inputs as early as they have to be, and no earlier: time an input waits at the server before its tick runs is
-// time later that the other players see what this one did, and time further this machine runs ahead, guessing. The server says
-// how long this machine's inputs waited for the ticks it last ran (note_wait); the least counts, as being early is for the
-// input that's nearly late.
-//
-// The least is kept at the client's lead, in ticks: none on the server's machine, whose inputs go straight in. Over a network
-// (lead_frame) one of this machine's frames, or a 60th of a second where its frames are shorter, so a late frame or a lost
-// datagram still leaves the input in time.
-static int32_t early_wanted(const purr_client *c)
+// How the inputs it heard of would have waited with its clock `later` by so much, in WAITS: how many less than `spare`, and
+// in `waited` how long all did together. An input goes in the first frame after its tick comes, so a clock a hair later can
+// put it off by a whole frame: worked out from when the frames were.
+static uint32_t early_less(const purr_client *c, const double later, const double spare, double *waited)
 {
-    const int32_t ticks = (int32_t)((double)c->desc.lead * WAITS / (double)c->tick_rate + 0.5);
-    if (!c->desc.lead_frame) return ticks;
-    const int32_t frame = (int32_t)((c->frame > EARLY_FRAME ? c->frame : EARLY_FRAME) * WAITS + 0.5);
-    return frame < ticks ? frame : ticks;
+    const uint32_t most = (uint32_t)(EARLY_KEEP * (double)c->tick_rate);
+    uint32_t count = c->early_heard_of < EARLY_WAITS ? c->early_heard_of : EARLY_WAITS;
+    if (count > most && most) count = most;
+    const uint32_t frames = c->early_frame_count < EARLY_FRAMES ? c->early_frame_count : EARLY_FRAMES;
+    uint32_t less = 0, back = 1; // The frame it's at, from the newest: both go from the newest on
+    *waited = 0.0;
+    for (uint32_t i = 0; i < count && back <= frames; i++) {
+        const uint32_t at = (c->early_heard_of - 1u - i) % EARLY_WAITS;
+        if (c->early_by[at] <= 0.0) continue;
+        const double due = (double)((int64_t)c->early_ticks[at] + 1 - c->clock_base) / (double)c->tick_rate + c->clock_start
+            + later / WAITS;
+        while (back < frames && c->early_frames[(c->early_frame_count - back - 1u) % EARLY_FRAMES] >= due) back++;
+        if (back == frames) break; // Its frame may be older than those kept
+        const double wait = (c->early_by[at] - c->early_frames[(c->early_frame_count - back) % EARLY_FRAMES]) * WAITS;
+        if (wait < spare) less++;
+        *waited += wait;
+    }
+    return less;
 }
 
-// The client watches a while at a time. Under what's wanted, an input was nearly late or late: its clock goes ahead at once by
-// what was missing. Over it for the whole while by as much again (a tick at most), its clock loses the difference, a little of
-// each update, so no tick stands still. The while is long after an input was nearly late, as what made it so may come again,
-// and is not applied in a match's first second (a starting machine stutters). A client that sends no inputs has nothing to
-// keep early.
+// How much later its clock can be, up to `most`, with no more of its inputs late than may be: 0 where that gains nothing.
+// Not where a frame a little early would put many off to the next. Early by EARLY_SPARE where they can be; where frames in
+// step leave no such place, just in time.
+static double early_later(const purr_client *c, const double most)
+{
+    const uint32_t heard = c->early_heard_of < EARLY_WAITS ? c->early_heard_of : EARLY_WAITS;
+    const uint32_t may = heard / EARLY_LATE_ONE_IN;
+    double now, then, past;
+    early_less(c, 0.0, 0.0, &now);
+    for (int spare = EARLY_SPARE; spare >= 0; spare -= EARLY_SPARE) {
+        for (double later = most; later >= (double)EARLY_ROOM; later -= 1.0) {
+            if (early_less(c, later, (double)spare - 0.5, &then) > may) continue;
+            if (early_less(c, later + (double)EARLY_SPARE, -0.5, &past) > may) continue;
+            if (now - then >= (double)EARLY_ROOM * (double)heard * 0.5) return later;
+            break;
+        }
+    }
+    return 0.0;
+}
+
+// Keeps its inputs as early as they have to be, and no earlier: time an input waits at the server before its tick runs is
+// time later that the other players see what this one did, and time further this machine runs ahead, guessing. The server says
+// how long this machine's inputs waited for the ticks it last ran (note_wait), and the client goes by the last EARLY_KEEP
+// seconds of that.
+//
+// Over a network (lead_frame) they're as early as has one in EARLY_LATE_ONE_IN late, and no more. What waiting costs and what
+// a late input does are both an error others see: with D the time until they see a change and A how far ahead they guess, a
+// change of speed by dv is wrong by about dv * (D * D / 2 + 0.75 * D * A), over the time it shows and eases out. A late input
+// matters only where it changed, as the server goes on with the last, and then puts the change a tick off: D is a tick more.
+// So dv goes out of it, and where a millisecond less no longer pays is where more than one input in ten is late, on every
+// network measured. A tap of one tick is lost when it's late, though, which is worse than seen late: that's what keeps it near
+// one in a hundred. A lone hitch, or a datagram lost now and then, is within that, and costs no one a wait. A datagram lost
+// needs no rule of its own: its inputs come with the next, so they're late ones like others.
+//
+// Few heard, none may be late: the least counts. A client whose lead is in ticks has them that early, each of them: none on
+// the server's machine, whose inputs go straight in.
+//
+// Late by more than may be, the clock goes ahead at once by what was missing: a network that got worse has said so after a few
+// ticks. Early by more than it has to be for EARLY_LOOK seconds and on, its clock loses the difference, a little of each
+// update, so no tick stands still. Two machines whose frames go in step can have no wait between one that's more than it
+// needs and one that's late, so where going later is what made inputs late it's tried ever more seldom (early_wait). A
+// client that sends no inputs has nothing to keep early.
 //
 // What the server says is about the ticks it ran, so after a clock change and on joining nothing it says counts until a tick
 // whose input was sampled by the clock as it is now has run (early_settled). By the tick, never by an assumed round trip: on
 // a network that's late or loses datagrams, what was said before the change is still heard well after it.
-static void keep_early(purr_client *c, const uint32_t sampled_before)
+static void keep_early(purr_client *c)
 {
     if (!c->game->set_input || !c->desc.sample || c->now < c->hold_until || c->early_settling) return;
-    if (!c->waited_known || c->waited_tick <= c->early_tick) return;
-    if (!c->early_watching) {
-        c->early_watching = true;
-        c->early_least = c->waited;
-        c->early_since = c->now;
-        c->early_updates = 0;
-    }
-    c->early_updates++;
-    if (c->early_least < early_wanted(c)) {
-        // After a guest pause the clock has already advanced by the elapsed
-        // time. Keep the polling margin and one late tick for alignment,
-        // without adding the whole unsampled interval again as network lead.
-        int32_t least = c->early_least;
-        if (c->desc.lead_frame && c->took_before * c->tick_rate > 2.0 && c->waited_tick > sampled_before) {
-            const double tick = WAITS / (double)c->tick_rate;
-            const double missed = (double)(c->waited_tick - sampled_before) * tick;
-            if (least < -tick) least = least + missed < -tick ? (int32_t)(least + missed) : -(int32_t)(tick + 0.5);
-        }
-        c->clock_start -= (double)(early_wanted(c) - least) / WAITS;
+    if (!c->early_heard_of || !c->early_fresh) return;
+    c->early_fresh = false;
+    const bool shares = c->desc.lead_frame && c->desc.lead;
+    const int32_t tick = (int32_t)(WAITS / (double)c->tick_rate + 0.5);
+    const int32_t ticks = (int32_t)((double)c->desc.lead * WAITS / (double)c->tick_rate + 0.5);
+    // (In its first second it knows too little of its frames: a whole one early, as any of them may be that late)
+    const bool starts = c->now < c->early_from + EARLY_START;
+    const int32_t frame = (int32_t)(EARLY_FRAME * WAITS + 0.5);
+    const int32_t wanted = !shares ? ticks : !starts ? EARLY_SPARE : frame < ticks ? frame : ticks;
+    const int32_t room = shares ? EARLY_ROOM : wanted > tick ? tick : wanted > 0 ? wanted : 1;
+    const double waited = early_kept(c, c->early_waits, shares);
+    if (shares) c->early_reach = early_kept(c, c->early_reaches, true) - c->early_ahead;
+    if (waited < (double)(shares && !starts ? 0 : wanted)) {
+        c->clock_start -= ((double)wanted - waited) / WAITS;
+        c->early_ahead += (double)wanted - waited;
+        const bool eased = c->early_eased > 0.0 && c->now - c->early_eased < EARLY_KEEP;
+        c->early_wait = !eased || c->early_wait <= 0.0 ? EARLY_KEEP : c->early_wait * 2.0 < EARLY_WAIT_MOST ? c->early_wait * 2.0 : EARLY_WAIT_MOST;
+        if (c->now - c->early_from >= EARLY_START) c->early_again = c->now + c->early_wait;
         c->clock_slow = 0.0;
         c->clock_recover = false;
-        c->early_raised = c->now - c->early_from >= EARLY_START;
         c->early_settling = true;
-        c->early_watching = false;
-    } else if (c->now - c->early_since >= (c->early_raised ? EARLY_KEEP : EARLY_LOOK)) {
-        if (c->early_updates > 1u) c->frame = (c->now - c->early_since) / (double)(c->early_updates - 1u);
-        const int32_t wanted = early_wanted(c);
-        const int32_t tick = (int32_t)(WAITS / (double)c->tick_rate + 0.5);
-        const int32_t room = wanted > tick ? tick : wanted > 0 ? wanted : 1; // What it may be over by: it's never just so
-        if (c->early_least >= wanted + room) {
-            const double lose = (double)(c->early_least - wanted) / WAITS;
-            c->clock_slow = lose;
-            c->clock_recover = false;
-            c->hold_until = c->now + lose / CLOCK_SLOW; // Until it has lost it
-            c->early_settling = true;
+    } else if (c->now - c->early_since >= EARLY_LOOK && c->now >= c->early_again && waited >= (double)(wanted + room)) {
+        const double later = shares ? early_later(c, waited - (double)wanted) : waited - (double)wanted;
+        if (later <= 0.0) {
+            c->early_again = c->now + EARLY_LOOK;
+            return;
         }
-        c->early_raised = false;
-        c->early_watching = false; // From here again: what was the least may be no more
+        c->clock_slow = later / WAITS;
+        c->early_ahead -= later;
+        c->early_eased = c->now;
+        c->clock_recover = false;
+        c->hold_until = c->now + c->clock_slow / CLOCK_SLOW; // Until it has lost it
+        c->early_settling = true;
     }
 }
 
@@ -10062,8 +10205,8 @@ static void clock_back(purr_client *c)
         c->clock_slow = (double)(excess - 1) / (double)c->tick_rate;
         c->clock_recover = true;
         c->hold_until = c->now + c->clock_slow / CLOCK_RECOVER;
+        c->early_heard_of = 0; // The server's time isn't what it was: nor are the waits heard
         c->early_settling = true;
-        c->early_watching = false;
         return;
     }
     set_clock(c, c->heard_tick + c->heard_owes, trip);
@@ -10098,7 +10241,7 @@ static void mirror_play(purr_client *c)
     }
     c->catching_up = false;
     clock_back(c);
-    keep_early(c, c->sampled);
+    keep_early(c);
     const int64_t due_in = due_input(c);
     const uint32_t past = sampled_past(c);
     skip_inputs(c, c->heard_tick);
@@ -10323,7 +10466,7 @@ static void play_through(purr_client *c, const uint32_t minimum)
             }
         }
         if (!c->stale_pending) keep_guessing(c);
-        keep_early(c, sampled_before);
+        keep_early(c);
     }
 
     // Inputs up to where the clock is, as far as their ring goes; then, if it
@@ -10343,6 +10486,12 @@ static void play_through(purr_client *c, const uint32_t minimum)
     // Only a frame-paced guest can infer missed input slots from elapsed time.
     if (c->desc.lead_frame && !c->consensus && c->desc.lead && (c->sampled <= c->heard_tick || paused) && c->took_before > 0.0) {
         skip_old_inputs(c);
+        // The ticks this machine stood still for say nothing of how early its inputs have to be. A machine whose every
+        // frame is that long didn't stand still: it has to hear how late it is
+        if (paused && c->took_before > 2.0 * c->took_prior) {
+            c->stood_from = sampled_before;
+            c->stood_to = c->sampled;
+        }
         // After a gap the host may have run its reported next tick
         // while the report was in flight. If catching up landed exactly
         // there, leave fresh input pending for the following tick.
@@ -10353,6 +10502,7 @@ static void play_through(purr_client *c, const uint32_t minimum)
             skip_inputs(c, c->sampled + 1u);
     }
     skip_inputs(c, c->heard_tick);
+    hold_input(c, due_in);
     for (uint32_t n = 0; (int64_t)c->sampled < due_in && (c->sampled < past || c->sampled - past < c->w.prediction) && n < 16u; n++) {
         sample_input(c);
     }
@@ -11122,6 +11272,7 @@ static void update_client(purr_client *c, const double now)
 {
     if (c->loaded && now > c->now) advance_verified_view(c, now - c->now);
     // A clock with time to lose (keep_early) loses a share of what passed
+    c->early_frames[c->early_frame_count++ % EARLY_FRAMES] = now;
     if (c->clock_slow > 0.0 && now > c->now) {
         const double most = (now - c->now) * (c->clock_recover ? CLOCK_RECOVER : CLOCK_SLOW);
         const double lose = c->clock_slow < most ? c->clock_slow : most;
@@ -11258,6 +11409,7 @@ purr_client_status purr_client_status_of(const purr_client *c)
         .rollback_ms = (float)(c->rollback_now * 1000.0),
         .rollback_most_ms = (float)(c->most_now * 1000.0),
         .resim_ms = (float)(c->resim_load * 1000.0),
+        .rollback_pace = c->loaded ? rollback_pace(c) : 0u,
         .early_ms = c->waited_known ? (float)((double)c->waited * 1000.0 / WAITS) : 0.0f,
         .late_ticks = c->late,
         .inputs_late = c->consensus && c->consensus->out_of_reach,

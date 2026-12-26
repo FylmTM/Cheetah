@@ -596,7 +596,7 @@ PURR_TEST(adaptive_rollback_pacing_coalesces_heavy_rollbacks_without_adding_inpu
     PURR_CHECK(settled.verified_pos == settled.server_pos);
 }
 
-// How long half an error takes to ease out, on a network this late each way, after 6 seconds
+// How long half an error takes to ease out, on a network this late each way, after 8 seconds
 static float ease_at(const double latency, const uint32_t rate, double *ahead)
 {
     correction_observer observer = {0};
@@ -610,12 +610,12 @@ static float ease_at(const double latency, const uint32_t rate, double *ahead)
     PURR_CHECK(purr_client_ease_seconds(client) == 0.075f); // Before a match
     double ticks = 0.0;
     float least = 1.0f, most = 0.0f;
-    for (uint32_t frame = 1; frame <= 720u; frame++) {
+    for (uint32_t frame = 1; frame <= 960u; frame++) {
         const double now = (double)frame / 120.0;
         purr_loopback_set_time(net, now);
         purr_client_update(client, now);
         purr_server_update(server, now);
-        if (frame <= 480u) continue;
+        if (frame <= 720u) continue; // It's as far ahead as it stays from some 4 seconds on, and the time eases to that
         const purr_client_status status = purr_client_status_of(client);
         ticks += (double)(status.predicted_tick - status.verified_tick) / 240.0;
         const float ease = purr_client_ease_seconds(client);

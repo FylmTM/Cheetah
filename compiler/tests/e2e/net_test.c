@@ -229,11 +229,11 @@ PURR_TEST(net_players_keep_the_servers_world)
     }
     PURR_CHECK(players_in(purr_server_world(server))->joined == 2);
 
-    // One leaves; the other sees it, once the network is good again.
+    // One leaves; the other sees it, once the network is good again. Where the network loses its goodbye, once it timed out.
     purr_client_destroy(clients[0]);
     clients[0] = NULL;
     purr_loopback_set_conditions(net, (purr_net_conditions){0});
-    run(7.0);
+    run(12.0);
     PURR_CHECK(players_in(purr_server_world(server))->left == 1);
     PURR_CHECK(players_in(purr_client_verified_world(clients[1]))->left == 1);
     PURR_CHECK(purr_client_status_of(clients[1]).resyncs == 0 && purr_client_status_of(clients[1]).world_resends == 0);
