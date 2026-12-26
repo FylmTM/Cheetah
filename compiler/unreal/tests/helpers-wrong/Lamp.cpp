@@ -6,6 +6,7 @@ void ALamp::Burn()
 {
 	Glow();
 	Hide();
+	Dark();
 	Play();
 	if (Bright() > 1) Oil = 0;
 	Dim(this);

@@ -860,6 +860,12 @@ static bool unheld(const type *t)
     return t->kind == K_LIST ? unheld(t->item) : t->kind == K_PAIR || t->kind == K_BAD || t->kind == K_BODY || t->kind == K_ANIMATOR || t->kind == K_TIMERS || t->kind == K_AUTO || t->kind == K_VOID;
 }
 
+// ...as it's an object of Unreal's: a light, a sound's component, a widget
+static bool unreals(const type *t)
+{
+    return t->kind == K_BAD && t->name.len > 1 && t->name.ptr[0] == 'U' && isupper((unsigned char)t->name.ptr[1]);
+}
+
 // Whether a `t` has an FTimerHandle in it
 static bool holds_timer(const type *t)
 {
@@ -1374,6 +1380,7 @@ static value own_field(lowering *l, const decl *d, const expr *e)
     if (holds_constraint(f->type)) use_constraints(l);
     asks_collider(l, f);
     if (unheld(f->type)) {
+        if (unreals(f->type) && shows(l, e->at, e->name, false)) return lost(l);
         type_name(l, f->type, e->at);
         return lost(l);
     }
@@ -1713,6 +1720,7 @@ static value lower_member(lowering *l, const expr *e)
         if (f && holds_constraint(f->type)) use_constraints(l);
         if (f) asks_collider(l, f);
         if (f && !f->constant && unheld(f->type)) {
+            if (unreals(f->type) && shows(l, e->at, n, false)) return lost(l);
             type_name(l, f->type, e->at);
             return lost(l);
         }
@@ -7517,7 +7525,7 @@ static void check_shown(const lowering *l, method *m)
                 break;
             }
             if (f->constant || unheld(f->type) || (holds_collider(f->type) && !f->asked) || (f->type->kind == K_OBJECT && (!f->type->of || !points_at(f->type->of)))) {
-                if (f->type->kind == K_OBJECT && tok_is(next, "->")) showed(name->at, f->name, false, NULL);
+                if ((f->type->kind == K_OBJECT || unreals(f->type)) && tok_is(next, "->")) showed(name->at, f->name, false, NULL);
                 break;
             }
             const type *is = f->type;

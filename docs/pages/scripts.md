@@ -655,7 +655,7 @@ func refill() -> void:
 func flash() -> void:
 	_label.show()           # uses what only this machine has
 
-func _step() -> void:       # connected with Simulated.on
+func _step(_delta: float) -> void:   # connected with Simulated.on
 	refill()
 	flash()                 # PGD0021: write Simulated.view(func(): flash())
 
