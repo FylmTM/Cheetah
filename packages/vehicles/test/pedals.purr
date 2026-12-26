@@ -59,9 +59,9 @@ system Press(Track track, mut Racer racer) { racer.pedals = track.pedals; }
 [Stage(PhysicsStages.Step, 16)]
 system DriveRacers(Time time, mut World world, query (Wheel wheel, VehicleWheel own, Part part) wheels, query (Racer racer) racers)
 {
-    mut Map<Entity, CarWheels> sums = [];
+    mut Map<Entity, Vehicles.CarWheels> sums = [];
     foreach (var row in racers) sums[row.entity] = default;
-    foreach (var row in wheels) AddWheel(sums, row.part.of, row.wheel, row.own);
+    foreach (var row in wheels) Vehicles.AddWheel(sums, row.part.of, row.wheel, row.own);
     foreach (var row in racers)
     {
         float speed = DriveCar(world, row.entity, row.racer.settings, row.racer.pedals, sums[row.entity], time.dt);
