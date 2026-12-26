@@ -1594,7 +1594,10 @@ namespace PurrNet.Cheetah.CSharp
             if (dataChangedDirect.Count == 0)
                 return;
             if (model.GetDeclaredSymbol(body) is IMethodSymbol method)
+            {
                 DataParameters(body, method);
+                DataReplaced(body, method); // (Lowerer.Data.Replaced.cs)
+            }
             PickRefused(body);
             // What a loop over a dictionary or a TryGetValue names can't be: its names say no more of it
             var said = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
