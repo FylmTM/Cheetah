@@ -70,5 +70,15 @@ PURR_TEST(shapes_on_bones_go_with_the_animators_object)
     box_is(1, 1, 3, 6, 4, 6);
     ball_is(0, 1, 3, 0.75f);
     hull_is(0, 1, 3, 6, 2, 2);
+    go(6); // The hull's object off: its collider is out, though it has a size
+    PURR_CHECK(purr_get_Box3D_HullCollider(&w, w.Rig.hull).off);
+    go(7); // ...and back
+    hull_is(0, 1, 1, 2, 2, 2);
+    go(8); // Off, and the model none
+    PURR_CHECK(purr_get_Box3D_HullCollider(&w, w.Rig.hull).off);
+    for (; ticks <= 92; ticks++) { // Its object on again: nothing is there to meet, in no tick
+        purr_world_tick(&w);
+        PURR_CHECK(purr_get_Box3D_HullCollider(&w, w.Rig.hull).off);
+    }
     purr_world_free(&w);
 }
