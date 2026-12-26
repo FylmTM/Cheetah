@@ -201,7 +201,25 @@ namespace PurrNet.Cheetah.CSharp
         // What one is, and what to write where the simulation's code would reach it: it is the game's, never
         // "Unity's own". (A ScriptableObject of the game's is none: the simulation reads it, Lowerer.ScriptableObjects.cs.)
         static string GamesObjectAdvice(INamedTypeSymbol type) =>
-            $"`{type.Name}` isn't a SimulatedIdentity, so simulated code can't use it. Derive `{type.Name}` from SimulatedIdentity, or use it from plain C#.";
+            NoNodeOf(type) is string engines
+                ? $"`{type.Name}` is {An(engines)}, so simulated code can't use it. Put the values it needs in fields of the node, such as `[Export] public int Damage;`, or use `{type.Name}` from plain C#."
+                : $"`{type.Name}` isn't a SimulatedIdentity, so simulated code can't use it. Derive `{type.Name}` from SimulatedIdentity, or use it from plain C#.";
+
+        // Godot's class that a class of the game's extends where that is no node (`Resource`), so it can't be a
+        // SimulatedIdentity. Null for a node's class, and in Unity
+        static string NoNodeOf(INamedTypeSymbol type)
+        {
+            INamedTypeSymbol engines = null;
+            for (var t = type; t != null; t = t.BaseType)
+            {
+                if (!IsGodot(t))
+                    continue;
+                if (t.Name == "Node")
+                    return null;
+                engines ??= t;
+            }
+            return engines?.Name;
+        }
 
         // A reference to an entity by one of its identities, or a list of them.
         static bool HoldsIdentity(ITypeSymbol type) => type switch

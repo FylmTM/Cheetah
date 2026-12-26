@@ -1096,6 +1096,8 @@ namespace PurrNet.Cheetah.CSharp
             if (to is IArrayTypeSymbol && Strip(cast.Expression) is InvocationExpressionSyntax cloned && model.GetSymbolInfo(cloned).Symbol is IMethodSymbol clone
                 && clone.Name == "Clone" && clone.ContainingType?.SpecialType == SpecialType.System_Array)
                 return held;
+            if (GodotLayerCast(cast, from) is string layers) // (Lowerer.Godot.Nodes.cs)
+                return layers;
             string name = null;
             if (from != null)
             {

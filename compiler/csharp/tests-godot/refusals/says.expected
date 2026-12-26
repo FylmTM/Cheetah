@@ -32,3 +32,33 @@ PCS0506 `Position` is the match's, and `_Process`, which runs on this machine on
 PCS0506 `LinearVelocity` is the match's >> [Simulate], [On<T>] or [Command]
 PGC0003 `Scale` of a physics body >> give it a collision shape of each size
 PGC0003 `Scale` of a physics body >> put it under a SimulatedIdentity and scale that
+PCS0542 `Item.Damage`, which isn't simulated. `ItemData` is a `Resource`, so simulated code can't use it. >> [Export] public int Damage; >> or use `ItemData` from plain C#.
+PCS0910 `ItemData` is a `Resource` >> mark the field [Local]
+PCS0200 `Godot.Node3D.LookAt()` isn't supported in simulated code. Write `GlobalRotation = new Quaternion(Basis.LookingAt(target - GlobalPosition)).GetEuler();`.
+PCS0200 `Godot.Node3D.LookAt()` >> Basis.LookingAt(target - GlobalPosition, up)
+PCS0200 `Godot.Node3D.LookAt()` >> Basis.LookingAt(GlobalPosition - target)
+PCS0200 `Godot.Node3D.LookAt()` >> Basis.LookingAt((useModelFront ? GlobalPosition - target : target - GlobalPosition))
+PCS0200 `Godot.Node2D.MoveLocalY()` >> * (scaled ? Scale.Y : 1f) * delta;`
+PCS0300 `Other.CollisionLayer` is a `uint` >> `Other.GetCollisionLayerValue(2)`
+PCS0200 `Godot.Node3D.RotateY()` >> Write `Quaternion = new Quaternion(Vector3.Up, angle) * Quaternion;` in a method of `BadTurns`, and call that on `Other`.
+PCS0200 `Godot.GodotObject.EmitSignal()` >> Write `View(() => EmitSignal(...));` in a method of `BadTurns`, and call that on `Other`, raise a C# event, >> `Other.Send(new Hit());`
+PCS0200 `Godot.Node3D.Rotate()` >> Write `Quaternion = new Quaternion(axis, angle) * Quaternion;`.
+PCS0200 `Godot.Node3D.RotateX()` >> Write `Quaternion = new Quaternion(Vector3.Right, angle) * Quaternion;`.
+PCS0200 `Godot.Node3D.RotateY()` >> Write `Quaternion = new Quaternion(Vector3.Up, angle) * Quaternion;`.
+PCS0200 `Godot.Node3D.RotateZ()` >> Write `Quaternion = new Quaternion(Vector3.Back, angle) * Quaternion;`.
+PCS0200 `Godot.Node3D.RotateObjectLocal()` >> Write `Quaternion *= new Quaternion(axis, angle);`.
+PCS0200 `Godot.Node3D.Translate()` >> Write `Position += Transform.Basis * offset;`.
+PCS0200 `Godot.Node3D.TranslateObjectLocal()` >> Write `Position += Transform.Basis * offset;`.
+PCS0200 `Godot.Node3D.GlobalTranslate()` >> Write `GlobalPosition += offset;`.
+PCS0200 `Godot.Node3D.ToLocal()` isn't supported in simulated code. Move this to `[View]` or `View(() => ...)`.
+PCS0200 `Godot.GodotObject.EmitSignal()` >> Write `View(() => EmitSignal(...));`, raise a C# event, or send simulated code an event: `Send(new Hit());`.
+PCS0200 `Godot.Node2D.LookAt()` >> Write `GlobalRotation = (target - GlobalPosition).Angle();`.
+PCS0200 `Godot.Node2D.Rotate()` >> Write `Rotation += angle;`.
+PCS0200 `Godot.Node2D.Translate()` >> Write `Position += offset;`.
+PCS0200 `Godot.Node2D.GlobalTranslate()` >> Write `GlobalPosition += offset;`.
+PCS0200 `Godot.Node2D.MoveLocalX()` >> Write `Position += Vector2.Right.Rotated(Rotation) * delta;`.
+PCS0200 `Godot.Node2D.MoveLocalX()` >> `Position += Vector2.Right.Rotated(Rotation) * Scale.X * delta;`
+PCS0200 `Godot.Node2D.MoveLocalY()` >> `Position += Vector2.Down.Rotated(Rotation) * Scale.Y * delta;`
+PCS0200 `Godot.Node2D.MoveLocalY()` >> Write `Position += Vector2.Down.Rotated(Rotation) * delta;`.
+PCS0300 `CollisionLayer` is a `uint` >> `(CollisionLayer & 2) != 0` >> `GetCollisionLayerValue(2)`
+PCS0300 `this.CollisionMask` is a `uint` >> `(this.CollisionMask & 2) != 0` >> `this.GetCollisionMaskValue(2)`

@@ -1460,6 +1460,20 @@ namespace PurrNet.Cheetah.CSharp
         // Godot exposes uint masks. A signed 32-bit value widened to long must not set our private filter bits.
         string GodotLayerBits(ExpressionSyntax value) => $"long({Expression(value)}) & 0xFFFFFFFFL";
 
+        // `(int)CollisionLayer`: the simulation has the property as a number already, and a uint in no cast
+        string GodotLayerCast(CastExpressionSyntax cast, ITypeSymbol from)
+        {
+            if (!IsGodotHost || from?.SpecialType != SpecialType.System_UInt32)
+                return null;
+            var layers = cast.Expression.DescendantNodesAndSelf().OfType<ExpressionSyntax>().FirstOrDefault(e => e is not ParenthesizedExpressionSyntax &&
+                model.GetSymbolInfo(e).Symbol is IPropertySymbol { Name: "CollisionLayer" or "CollisionMask" } p && IsGodot(p.ContainingType));
+            if (layers == null)
+                return null;
+            string name = model.GetSymbolInfo(layers).Symbol.Name, on = layers is MemberAccessExpressionSyntax of ? of.Expression + "." : "";
+            Report(cast, "PCS0300", $"`{layers}` is a `uint`, which can't be cast in simulated code. Use it as it is, `({layers} & 2) != 0`, or ask for one layer: `{on}Get{name}Value(2)`.");
+            return "0";
+        }
+
         // A query's. One that may leave layer 1 out needs every body's layer written (PurrLowerLayers.resolve)
         string GodotQueryMask(ExpressionSyntax value)
         {

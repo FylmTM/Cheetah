@@ -368,7 +368,57 @@ namespace PurrNet.Cheetah.CSharp
             if (name == "AddSibling" || name == "AddChild")
                 return GodotUnfinishedSpawn(call, name);
 
+            if (IsUnityObject(method.ContainingType))
+                return Refused(call, $"`Godot.{type}.{name}()` isn't supported in simulated code. {GodotObjectAdvice(call, method)}");
             return Refused(call, $"`Godot.{type}.{name}()` isn't supported in simulated code. Use `PurrNet.Cheetah.Math`, or move this to `[View]` or `View(() => ...)`.");
+        }
+
+        // What to write in place of a method of Godot's objects that the simulation doesn't have: a line about the node's
+        // own properties, which for another node goes in a method of its class
+        string GodotObjectAdvice(InvocationExpressionSyntax call, IMethodSymbol method)
+        {
+            var receiver = ReceiverOf(call);
+            bool own = receiver is null or ThisExpressionSyntax or BaseExpressionSyntax;
+            if (GodotInstead(call, method) is not string line || !own && !IsIdentity(model.GetTypeInfo(receiver).Type))
+                return "Move this to `[View]` or `View(() => ...)`.";
+            string there = own ? "" : $" in a method of `{model.GetTypeInfo(receiver).Type.Name}`, and call that on `{receiver}`";
+            return method.Name == "EmitSignal"
+                ? $"Write `{line}`{there}, raise a C# event, or send simulated code an event: `{(receiver == null ? "" : receiver + ".")}Send(new Hit());`."
+                : $"Write `{line}`{there}.";
+        }
+
+        // The line that does the same. LookAt's target is a place in the world, Rotate's axis is the parent's, and
+        // RotateObjectLocal's and Translate's (in 3D) are the node's own. (A body has no scale in the match.)
+        string GodotInstead(InvocationExpressionSyntax call, IMethodSymbol method)
+        {
+            ExpressionSyntax Given(string parameter) => call.ArgumentList.Arguments.FirstOrDefault(a =>
+                GodotParameter(method, call.ArgumentList.Arguments, a)?.Name == parameter && model.GetConstantValue(a.Expression) is not { HasValue: true, Value: null or false })?.Expression;
+            // By a bool argument: one or the other, or both where only the game knows which
+            string By(string parameter, string yes, string no) => Given(parameter) is not ExpressionSyntax given ? no
+                : model.GetConstantValue(given).HasValue ? yes : $"({parameter} ? {yes} : {no})";
+            string Scaled(string part) => Given("scaled") == null || GodotBodyKind(ReceiverOf(call) is ExpressionSyntax on ? model.GetTypeInfo(on).Type : code?.Identity) != ""
+                ? "" : By("scaled", part, "1f") + " * ";
+            switch (method.ContainingType.Name + "." + method.Name)
+            {
+                case "Node3D.LookAt":
+                    return $"GlobalRotation = new Quaternion(Basis.LookingAt({By("useModelFront", "GlobalPosition - target", "target - GlobalPosition")}{(Given("up") != null ? ", up" : "")})).GetEuler();";
+                case "Node3D.Rotate": return "Quaternion = new Quaternion(axis, angle) * Quaternion;";
+                case "Node3D.RotateX": return "Quaternion = new Quaternion(Vector3.Right, angle) * Quaternion;";
+                case "Node3D.RotateY": return "Quaternion = new Quaternion(Vector3.Up, angle) * Quaternion;";
+                case "Node3D.RotateZ": return "Quaternion = new Quaternion(Vector3.Back, angle) * Quaternion;";
+                case "Node3D.RotateObjectLocal": return "Quaternion *= new Quaternion(axis, angle);";
+                case "Node3D.Translate":
+                case "Node3D.TranslateObjectLocal": return "Position += Transform.Basis * offset;";
+                case "Node3D.GlobalTranslate":
+                case "Node2D.GlobalTranslate": return "GlobalPosition += offset;";
+                case "Node2D.LookAt": return "GlobalRotation = (target - GlobalPosition).Angle();";
+                case "Node2D.Rotate": return "Rotation += angle;";
+                case "Node2D.Translate": return "Position += offset;";
+                case "Node2D.MoveLocalX": return $"Position += Vector2.Right.Rotated(Rotation) * {Scaled("Scale.X")}delta;";
+                case "Node2D.MoveLocalY": return $"Position += Vector2.Down.Rotated(Rotation) * {Scaled("Scale.Y")}delta;";
+                case "GodotObject.EmitSignal": return "View(() => EmitSignal(...));";
+                default: return null;
+            }
         }
 
         string GodotCreation(BaseObjectCreationExpressionSyntax creation, INamedTypeSymbol type)
