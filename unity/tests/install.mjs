@@ -39,7 +39,7 @@
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { arguments_, builtIn, editorVersion, explain, fail, launch, named, nothingLeft, repository as checkout, results, say } from "./batch.mjs";
+import { arguments_, buildSystemFailed, builtIn, editorVersion, explain, fail, launch, named, nothingLeft, repository as checkout, results, say } from "./batch.mjs";
 import { csharpCompiler, msbuildCommand, msbuildRecords } from "./compiler.mjs";
 import { folder as served, serve } from "../../tools/test_program.mjs";
 
@@ -151,11 +151,20 @@ function project(name, tag, on) {
 // One editor on a project. `source`: where its package may fetch from (the website as the package names it, or
 // --archives' server), or `nowhere`.
 const logs = new Map(); // A project's name: the logs of its launches since the step began
-async function editorOn(project, what, args, source = mirror) {
+// Unity's build system failing by itself (buildSystemFailed), with no error of a script's, says nothing of the package:
+// the editor is started once more, and what it says then stands.
+async function editorOn(project, what, args, source = mirror, again = true) {
     const log = join(work, `${project.name}-${++project.launches}-${what}.log`);
     const env = { PURR_COMMAND: "", PURR_TOOLCHAINS: project.machine.toolchains, UPM_CACHE_ROOT: packageCache, PURR_RELEASES: source ?? "" };
     const result = await launch(editor, ["-projectPath", project.folder, ...args], { log, limit, env, what: `${project.name}: ${what} (Unity ${unity})` });
     logs.set(project.name, [...(logs.get(project.name) ?? []), result.log]);
+    if (again && result.code !== 0 && result.code !== "time" && existsSync(result.log)) {
+        const text = readFileSync(result.log, "utf8");
+        if (text.includes(buildSystemFailed) && !/\berror [A-Z]+\d+:/.test(text)) {
+            say(`${project.name}: Unity's build system failed by itself ("${buildSystemFailed}") with no script's error: the editor is started once more`);
+            return editorOn(project, what, args, source, false);
+        }
+    }
     return result;
 }
 function ended(result, project, what) {

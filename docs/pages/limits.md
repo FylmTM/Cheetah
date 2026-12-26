@@ -26,6 +26,10 @@ refused before Play, at its line, with what to write. This page is for what you 
 - The editor side runs on Windows 10, Ubuntu 20.04 or macOS 14 on Apple silicon, and newer.
 :::
 
+:::godot-csharp
+- The **Web** row is for GDScript: Godot 4 can't export a C# game to the web.
+:::
+
 :::unreal
 - **Packages are for Windows and Linux, x64.** Mac is written for and hasn't been run: if something fails there,
   [report it](https://github.com/PurrNet/Cheetah/issues). There is nothing for Android, iOS, consoles or the web.

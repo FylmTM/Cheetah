@@ -171,9 +171,9 @@ public class CameraTools : MonoBehaviour
 extends Camera3D
 
 func _ready() -> void:
-	Simulated.command(set_fov).dev().local()
+	Simulated.command(zoom).dev().local()
 
-func set_fov(degrees: float) -> void:
+func zoom(degrees: float) -> void:
 	fov = degrees
 ```
 
@@ -181,7 +181,7 @@ func set_fov(degrees: float) -> void:
 public partial class CameraTools : Godot.Camera3D
 {
     [Dev, Command, Local]
-    void SetFov(float degrees) => Fov = degrees;
+    void Zoom(float degrees) => Fov = degrees;
 }
 ```
 
@@ -223,10 +223,10 @@ Attach `CameraTools` to one active object and tag your camera **MainCamera**. Tr
 `bind F7 SetFov 75`. A static method works without a scene object.
 :::
 :::godot
-Attach this script to the camera. Try `set_fov 30*2` or `bind F7 set_fov 75`.
+Attach this script to the camera. Try `zoom 30*2` or `bind F7 zoom 75`.
 :::
 :::godot-csharp
-Attach `CameraTools` to the camera. Try `SetFov 30*2` or `bind F7 SetFov 75`.
+Attach `CameraTools` to the camera. Try `Zoom 30*2` or `bind F7 Zoom 75`.
 A static method works without a scene object.
 :::
 :::web

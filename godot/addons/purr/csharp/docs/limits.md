@@ -23,6 +23,8 @@ refused before Play, at its line, with what to write. This page is for what you 
 - A dedicated server runs on Windows, Linux or macOS.
 - The editor side runs on Windows 10, Ubuntu 20.04 or macOS 14 on Apple silicon, and newer.
 
+- The **Web** row is for GDScript: Godot 4 can't export a C# game to the web.
+
 ## Online play
 
 - A room nobody hosts takes 2 to 64 players, each within about 400 ms of its region.

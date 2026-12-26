@@ -17,7 +17,7 @@ public partial class Enemy : SimulatedIdentity           // in place of Node3D
     [Export] public AnimationPlayer Animator;            // one of Godot's nodes: this machine's
 
     [On<Events.Spawned>]                                 // once it, and what was made with it, is made
-    void Ready()
+    void Placed()
     {
         if (Leader != null) Speed = Leader.Speed;
     }
@@ -238,7 +238,7 @@ public partial class Purse : SimulatedIdentity
 ## The types a field may have
 
 - Numbers (`int`, `float`, ...), `bool`, `string` and enums.
-- Godot's `Vector2`, `Vector3`, `Vector4`, `Vector2I`, `Vector3I`, `Quaternion`, `Basis`, `Color` and `Rect2`, with
+- Godot's `Vector2`, `Vector3`, `Vector4`, `Vector2I`, `Vector3I`, `Quaternion`, `Color` and `Rect2`, with
   their usual methods, as `Mathf`'s functions.
   In a simulated method you can read an axis such as `Basis.Z`, and turn a direction as the node is with
   `Transform.Basis * direction`. `Quaternion * direction` turns it without the node's scale. A whole `Basis`

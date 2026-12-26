@@ -817,7 +817,7 @@ public partial class DashboardCar : SimulatedVehicleBody3D
 
     [Simulate] void Measure() => Rpm = Rear.GetRpm();
 
-    [View] void Show() => Dial.Text = Rpm.ToString("0");
+    [View] void ShowRpm() => Dial.Text = Rpm.ToString("0");
 }
 ```
 

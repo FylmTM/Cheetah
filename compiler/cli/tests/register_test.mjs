@@ -385,7 +385,7 @@ async function asJson() {
 async function hidden() {
     const site = await open();
     // While purrnet.dev is thinking, every program's arguments are there for all to read
-    for (const upload of [false, true]) {
+    for (const upload of [false, true]) for (let tries = 5, seen = false; !seen; tries--) {
         let look;
         const until = new Promise(done => { look = done; }), before = site.requests.length;
         site.answer(500, { upload, until });
@@ -394,15 +394,18 @@ async function hidden() {
         try {
             const [found, curls] = commandLines(publisher.slice(4));
             assert.equal(found, 0, "the token is among a program's arguments");
-            assert(curls >= 1, "the look was in time to see curl");
-            if (upload) {
+            // A loaded machine may take longer to look than curl waits: then it's asked and looked at again
+            seen = curls >= 1;
+            assert(seen || tries > 1, "the look was in time to see curl");
+            if (seen && upload) {
                 const grant = site.requests.at(-1).headers["x-purr-upload"];
                 assert.equal(commandLines(grant)[0], 0, "nor the upload's");
             }
         } finally {
             look();
         }
-        await says(asking, upload ? /^replay: / : /^answer: /, "HTTP 500");
+        if (seen) await says(asking, upload ? /^replay: / : /^answer: /, "HTTP 500");
+        else await asking;
     }
     // Its words kept in a file, as an editor's builds are
     const log = join(root, "logs", "register.log");
