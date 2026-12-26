@@ -6,11 +6,20 @@
 // set or an array; a map; a vector, quaternion, color, rect or matrix; a `T?` or an entity that isn't there. What a packet
 // has of one is said the same way (said_of), so a value that comes back whole comes back as the same text.
 
+#ifndef _WIN32
+#define _DEFAULT_SOURCE // nanosleep under strict C
+#endif
+
 #include <stdarg.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
+
+#ifdef _WIN32
+__declspec(dllimport) void __stdcall Sleep(unsigned long ms);
+#endif
 
 #include "game.h"
 #include "purr/embed.h"
@@ -285,6 +294,12 @@ static void comes_back(match *m, const char *name, const char *value)
     purr_embed_work_state state = PURR_EMBED_WORK_PENDING;
     for (int i = 0; i < 600 && state == PURR_EMBED_WORK_PENDING; i++) {
         purr_embed_frame(m->e, 1.0f / 60.0f, NULL, 800.0f, 600.0f);
+        // A moment for the workers' threads, which hundreds of frames with no pause are over before on a busy machine
+#ifdef _WIN32
+        Sleep(1);
+#else
+        nanosleep(&(struct timespec){0, 1000000}, NULL);
+#endif
         state = purr_embed_work_result(m->e, id, &result, &size);
     }
     PURR_REQUIRE(state == PURR_EMBED_WORK_RESULT);
