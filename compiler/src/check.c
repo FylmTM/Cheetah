@@ -8611,6 +8611,14 @@ static void note_value_taken(const checker *c, const decl *component)
     if (code->task_world && code->task_world_calls.count) code->task_world_calls.items[code->task_world_calls.count - 1].use.takes_value = true;
 }
 
+// ...and one that walks up from an entity, taking the Transforms on its way: a changed copy the code around it holds of
+// one is put in its row first (codegen.c, purr_flush_<Component>)
+static void note_above_taken(const checker *c, decl *transform)
+{
+    note_value_taken(c, transform);
+    transform->above_read = true;
+}
+
 // world.LocalToWorld(entity) and world.ParentToWorld(entity) of the match: a use of Transform as note_world_use
 // makes it, whose read is of the Transforms above the entity, and of its own for the first (note_reach_above)
 static void note_above_use(const checker *c, decl *transform, const loc at, const expr *entity, const bool self, const unsigned above)
@@ -8633,8 +8641,8 @@ static void note_above_use(const checker *c, decl *transform, const loc at, cons
 // position of its Transform makes (purr_parent_chain), and the second the link up alone: neither reaches any
 // other entity's Transform otherwise. So to the rules for position (settle_position_roots, settle_position_above)
 // such a call is position of the code's own entity, read.
-// Not world.LocalToWorld(this), which reads the entity's own Transform through the World too, as its table has it
-// (a row's changes are written when its code ends): a read of a row of the code's own, for which the rules have no
+// Not world.LocalToWorld(this), which reads the entity's own Transform through the World too, from its table
+// (what the code has changed of it is put there first: purr_flush_<Component>): a read of a row of the code's own, for which the rules have no
 // access narrower than any entity's.
 static unsigned above_call(const checker *c, const expr *e)
 {
@@ -8741,8 +8749,8 @@ static bool edit_conflict(const checker *c, const expr *e, const decl *d)
                        STR_ARG(d->name), STR_ARG(name));
             diag_note("assign to it instead: '" STR_FMT " = value;'", STR_ARG(name));
         } else {
-            diag_error(e->at, "the Edit around this " STR_FMT " changes this entity's " STR_FMT " as '" STR_FMT "', so "
-                       "this would read the old value", STR_ARG(e->name), STR_ARG(d->name), STR_ARG(name));
+            diag_error(e->at, "the Edit around this " STR_FMT " already has this entity's " STR_FMT ", as '" STR_FMT "'",
+                       STR_ARG(e->name), STR_ARG(d->name), STR_ARG(name));
             diag_note("read '" STR_FMT "' instead", STR_ARG(name));
         }
         return true;
@@ -8964,6 +8972,7 @@ static type check_world_call(checker *c, expr *e, param *world)
         decl *transform = component_placement(c->prog, find_type(c, str_from("Transform"), e->at), local, e->at);
         ensure_hierarchy(c->prog, local);
         note_world_use(c, transform, false, false, e->at, NULL, true, 0);
+        if (str_eq_c(e->name, "ParentPoint")) note_above_taken(c, transform); // (A row's own walk is of rows it has no copy of)
         e->type_decl = transform;
         e->local_world = local;
         e->call = CALL_TRANSFORM;
@@ -8998,6 +9007,7 @@ static type check_world_call(checker *c, expr *e, param *world)
         if (str_eq_c(e->name, "Parent")) note_world_use(c, transform, false, false, e->at, e->args.items[0], true, above);
         else if (local) note_world_use(c, transform, false, false, e->at, NULL, true, above);
         else note_above_use(c, transform, e->at, e->args.items[0], str_eq_c(e->name, "LocalToWorld"), above);
+        if (!str_eq_c(e->name, "Parent")) note_above_taken(c, transform);
         if (above == ABOVE_MATRIX && !local) {
             const above_ask ask = {c->system, e};
             vec_push(c->prog->above_asks, ask);

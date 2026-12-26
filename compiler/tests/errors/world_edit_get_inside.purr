@@ -1,4 +1,4 @@
-// expect: the Edit around this Get changes this entity's Health as 'other', so this would read the old value
+// expect: the Edit around this Get already has this entity's Health, as 'other'
 component Health { int value; Entity target; }
 scene Main { }
 system Hurt(Health health, mut World world)

@@ -24,7 +24,7 @@ static void check_rows(purr_world *w, const int tick)
         const Counter counter = purr_get_Counter(w, e);
         const Seen seen = purr_get_Seen(w, e);
         PURR_REQUIRE(counter.index == i && counter.value == (overwritten_after_visit ? 22 : 21));
-        PURR_REQUIRE(seen.own == 21 && seen.other == 21 && seen.stored == 20);
+        PURR_REQUIRE(seen.own == 21 && seen.other == 21 && seen.stored == 21);
         PURR_REQUIRE(seen.entered == (overwritten_after_visit && tick == 1 ? 1 : 22));
         if (i >= 2048 || i % 2 == 0) {
             PURR_REQUIRE(purr_get_Indirect(w, e).value == 72);

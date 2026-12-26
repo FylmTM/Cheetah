@@ -78,6 +78,7 @@ static lane_mask system_param_lanes(const gen *g, const decl *sys, const int i)
     const decl *d = p->type.decl;
     const lane_mask every = lane_every(comp_lanes(d));
     if (!system_param_splits(g, sys, i)) return every;
+    if (p->mode == PARAM_MUT && world_reads_held(sys, d)) return every; // A read through the World can take the copy, whole
     lane_mask read;
     if (!reads_lane_mask(d, code_reads(sys, i), &read)) return every;
     if (p->mode == PARAM_MUT) read = lane_or(read, written_lanes(g, sys, d->index));

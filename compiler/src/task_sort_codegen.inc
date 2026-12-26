@@ -30,6 +30,7 @@ static void task_sort_captures(gen *g, capture_list *out)
     } else {
         capture(out, "purr_world *", "purr_w");
     }
+    if (takes_world_bindings(fn)) capture(out, "const purr_component_binding *", "purr_bindings");
     capture(out, ptr_type("", type_cname(t->info->frame)), "purr_f");
     capture(out, "purr_entity", "purr_this");
     capture(out, "bool", "purr_this_local");

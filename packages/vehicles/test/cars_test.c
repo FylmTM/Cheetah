@@ -185,8 +185,8 @@ PURR_TEST(vehicles_the_last_said)
         PURR_CHECK(same);
         PURR_CHECK(wheel(&w, 0).motorTorque == 0); // A front wheel, which never drives
     }
-    // Code that has the car in hand hears what it said of it itself, which the World doesn't have yet
-    PURR_CHECK(w.Road.said.x == 0 && w.Road.said.y == 3 && w.Road.stands);
+    // Code that has the car in hand hears what it said of it itself, through the World too
+    PURR_CHECK(w.Road.said.x == 3 && w.Road.said.y == 3 && w.Road.stands);
     PURR_CHECK(fabsf(w.Road.at.x - car(&w).position.x - 0.8f) < 0.02f && fabsf(w.Road.at.y - 0.4f) < 0.02f);
     purr_world_free(&w);
 }

@@ -2,7 +2,8 @@
 // and changes that entity's Transform waits for the systems that write the Transforms above its entities and for no
 // others, and its rows go on threads where none of its entities can be above another (position_own.purr). The world
 // is the one the compiler made before it knew any of that, when each such system ran on one thread after every
-// writer of a Transform: HASH and MIDWAY are that compiler's, on one thread. On threads it is one thread's, tick by
+// writer of a Transform, but for a tag's place, which has since counted the move its own row had just made: HASH and
+// MIDWAY are one thread's. On threads it is one thread's, tick by
 // tick, in its hash, its bytes and its deltas, and what each entity read is what was above it as the systems it
 // waited for left it.
 
@@ -20,8 +21,8 @@
 #define TICKS 12
 
 // The world's hash once 7 and TICKS ticks have run, on every platform: what the compiler gave before the rule
-#define MIDWAY UINT64_C(0xec529163385c814e)
-#define HASH UINT64_C(0x1bb1bf43499cd3a6)
+#define MIDWAY UINT64_C(0x3c1bd92fabda8366)
+#define HASH UINT64_C(0xcdbefc2f7ea5e02d)
 
 // A pool that's one thread saying it has eight, or two: a round runs its work as thread 1 first, which takes every
 // task there is, and then as the caller's.
@@ -121,10 +122,8 @@ static void reads_hold(const purr_jobs *jobs)
             const purr_entity tag = listed(&world, world.Fleet.tags, k);
             const bool gone = k % 2 == 0 && tick > 6;
             PURR_CHECK(purr_entity_equal(purr_get_Tag(&world, tag).up, gone ? (purr_entity){0} : hull));
-            // ...and where it was when Place's row began, through its own Transform as the table had it: the row's
-            // change (an eighth along x, which no rounding touches here) was written when the row ended
-            Transform found = purr_get_Transform(&world, tag);
-            found.localPosition.x -= 0.125f;
+            // ...and where Place's row had just put it, through its own Transform
+            const Transform found = purr_get_Transform(&world, tag);
             const purr_float4x4 own = purr_trs_f4x4(found.localPosition, purr_normalize_q(found.localRotation), found.localScale);
             const purr_float4x4 whole = gone ? own : purr_mul_f4x4(matrix_of(&world, hull), own);
             PURR_CHECK(same_bits(purr_get_Tag(&world, tag).at, (purr_float3){whole.c3.x, whole.c3.y, whole.c3.z}));

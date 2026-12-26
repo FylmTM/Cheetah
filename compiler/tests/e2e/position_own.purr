@@ -256,8 +256,8 @@ system Up(mut Transform transform, mut Tag tag, Time time, World world)
     if (time.tick == 6 && tag.id % 2 == 0) this.SetParent(null, false);
 }
 
-// world.LocalToWorld(this) is the entity's own Transform too, read through the World as its table has it: what the
-// row found, as a row's changes are written when its code ends. Any entity's to the schedule, so the system is on
+// world.LocalToWorld(this) is the entity's own Transform too, read through the World, as the row has
+// changed it. Any entity's to the schedule, so the system is on
 // one thread, after every writer of a Transform
 system Place(mut Transform transform, mut Tag tag, World world)
 {

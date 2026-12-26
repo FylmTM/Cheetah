@@ -484,6 +484,7 @@ typedef struct qmut_entry {
 } qmut_entry;
 
 static bool stmt_writes_component(const stmt *s, const decl *comp);
+static bool edit_alone(const stmt *block, const decl *comp);
 static void edit_lane_analysis(const stmt *block, const param *binding, const decl *d, uint64_t *read_mask, uint64_t *write_mask);
 static int direct_lane_field_kind(const decl *comp, const field *f, int *lane_out, int *width_out);
 static bool direct_lane_field_written(const gen *g, const decl *sys, const decl *comp, int lane);
@@ -2113,13 +2114,30 @@ static bool changes_world(const decl *m)
     return m->world_sets || m->acts[0] || (takes_task(m) && m->runs_in[0] && !m->runs_in[1]);
 }
 
-// The current invocation's mutable component copies follow World.Set, even
+// Whether code changes a component through its World, itself or in what it calls
+static bool sets_through_world(const decl *code)
+{
+    for (int i = 0; code && i < code->world_uses.count; i++) {
+        const world_use *u = &code->world_uses.items[i];
+        if (u->through_world && u->writes) return true;
+    }
+    return false;
+}
+
+// ...or reads one through it that the code around it may hold a changed copy of (decl.world_held): the read is of
+// that copy, so it sees what the code changed a line before (gen_world_get)
+static bool reads_held(const world_use *u)
+{
+    return u->through_world && u->takes_value && u->component->world_held;
+}
+
+// The current invocation's mutable component copies follow World.Set, and are what World.Get gives, even
 // through helpers. This context is passed only on the synchronous C stack.
 static bool takes_world_bindings(const decl *code)
 {
     for (int i = 0; code && i < code->world_uses.count; i++) {
         const world_use *u = &code->world_uses.items[i];
-        if (u->through_world && u->writes) return true;
+        if ((u->through_world && u->writes) || reads_held(u)) return true;
     }
     return false;
 }
@@ -2132,7 +2150,7 @@ static bool task_takes_bindings(const decl *fn)
 {
     for (int i = 0; fn && fn->task_world && i < fn->start_uses.count; i++) {
         const world_use *u = &fn->start_uses.items[i];
-        if (u->through_world && u->writes) return true;
+        if ((u->through_world && u->writes) || reads_held(u)) return true;
     }
     return false;
 }
@@ -5587,6 +5605,13 @@ static bool receiver_apart(const expr *r, const expr *a, const decl *code)
     return of.param || of.local;
 }
 
+// Whether the code being written has purr_bindings to hand on. A system whose only use of its World was the place of an
+// entity nothing can be above has that use dropped (check.c, settle_position_roots), and holds nothing a call it makes reads
+static bool bindings_here(const gen *g)
+{
+    return own_routine(g) || !g->code || g->code->kind != DECL_SYSTEM || takes_world_bindings(g->code);
+}
+
 // Whether a call to `m` could change the lists of a read-only value of type `t`
 // it's handed while it runs: a Set through the world of a component one of the
 // two could hold the other in, or a mut argument or receiver holding lists
@@ -5602,7 +5627,7 @@ static bool call_changes_lists_of(const decl *m, const expr *e, const type t, co
     // Set can change a bound component without an explicit mut argument: the components `m` and what it
     // calls can Set (their world_uses reach it, check.c), which is all a Set through the world changes.
     // What runs in its place (an override), or later (a task), may Set others: any, as it always was.
-    if (takes_world_bindings(m) && (m->is_virtual || m->is_override || m->replaced_by || m->is_async || m->starts_tasks)) return true;
+    if (sets_through_world(m) && (m->is_virtual || m->is_override || m->replaced_by || m->is_async || m->starts_tasks)) return true;
     for (int i = 0; i < m->world_uses.count; i++) {
         const world_use *u = &m->world_uses.items[i];
         if (!u->through_world || !u->writes) continue;
@@ -5714,7 +5739,7 @@ static void gen_routine_call(gen *g, sb *o, const expr *e)
         const char *world = m->uses_owner_world && !m->owner->is_local && e->kind == E_METHOD ? component_owner_world(g, e->object) : "purr_w";
         sb_printf(o, "%s%s", args++ ? ", " : "", takes_task(m) && !has_world(g) ? "NULL" : world);
     }
-    if (takes_world_bindings(m)) sb_printf(o, "%spurr_bindings", args++ ? ", " : "");
+    if (takes_world_bindings(m)) sb_printf(o, "%s%s", args++ ? ", " : "", bindings_here(g) ? "purr_bindings" : "NULL");
     if (takes_scene(g->prog, m)) { // What it spawns joins the scene of the entity this code runs for, when that's of the same world
         const bool same = g->has_scene && g->scene_local == scene_is_local(g->prog, m);
         sb_printf(o, "%s%s", args++ ? ", " : "", same ? scene_expr(g) : "(purr_entity){0}");
@@ -6684,6 +6709,15 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
             }
             sb_put(o, ")");
         } else if (e->call == CALL_TRANSFORM) {
+            const bool flushed = e->type_decl->world_held && e->type_decl->above_read && !str_eq_c(e->name, "Parent")
+                && (e->local_world || !view_reads(g));
+            if (flushed) {
+                const bool above = !str_eq_c(e->name, "LocalToWorld") && e->args.items[0]->kind == E_THIS;
+                sb_printf(o, "(purr_flush_%s(purr_bindings, %s, ", type_cname(e->type_decl), e->local_world ? "purr_l" : "purr_w");
+                if (above) gen_entity_through(g, o, e->args.items[0], NULL);
+                else sb_put(o, "(purr_entity){0}");
+                sb_put(o, "), ");
+            }
             sb_printf(o, "%s%s(%s, ", e->local_world ? world_prefix(true) : view_reads(g) ? "purr_view_" : world_prefix(false),
                       str_eq_c(e->name, "Parent") ? "parent_of"
                       : str_eq_c(e->name, "ParentPoint") ? "parent_point" // Transform.position's (hierarchy_codegen.inc)
@@ -6694,7 +6728,7 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
                 sb_put(o, ", ");
                 gen_as(g, o, e->args.items[i], (type){TY_FLOAT3, NULL});
             }
-            sb_put(o, ")");
+            sb_put(o, flushed ? "))" : ")");
         } else if (e->call == CALL_PARENT) {
             // (An Entity<T>'s child or parent that has no T now: no entity, so nothing is recorded)
             const bool through = e->through || e->through_parent;
@@ -6743,8 +6777,9 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
         } else if (e->call == CALL_WORLD && str_eq_c(e->name, "TryGet")) {
             // world.TryGet<Health>(e, out health): whether it has one, and into the variable, it or the default
             const expr *value = e->args.items[1];
-            sb_printf(o, "purr_%stryget_%s(%s, ", !e->type_decl->is_local && view_reads(g) ? "view_" : "", type_cname(e->type_decl),
-                      e->type_decl->is_local ? "purr_l" : "purr_w");
+            const bool viewed = !e->type_decl->is_local && view_reads(g);
+            sb_printf(o, "purr_%stryget_%s(%s, ", viewed ? "view_" : "", type_cname(e->type_decl), e->type_decl->is_local ? "purr_l" : "purr_w");
+            if (e->type_decl->world_held && !viewed) sb_put(o, "purr_bindings, ");
             gen_entity_through(g, o, e->args.items[0], through_tested(g, e));
             sb_put(o, ", &(");
             gen_expr(g, o, value);
@@ -6770,10 +6805,20 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
                               had, had, world, at);
                 } else if (own) {
                     const char *place = made_up(g, "expected_at");
-                    sb_printf(o, "const purr_location %s = purr_entity_location(&%s->entities, %s); if (!(purr_at_%s(%s, %s) && purr_load_%s_at(%s, %s, &%s))) ",
-                              place, world, at, type_cname(e->through), world, place, name, world, place, v);
+                    sb_printf(o, "const purr_location %s = purr_entity_location(&%s->entities, %s); if (!(purr_at_%s(%s, %s) && ",
+                              place, world, at, type_cname(e->through), world, place);
+                    if (e->type_decl->world_held) {
+                        sb_printf(o, "(purr_bound_load_%s(purr_bindings, %s, %s, &%s) || purr_load_%s_at(%s, %s, &%s))", name, world, at, v,
+                                  name, world, place, v);
+                    } else sb_printf(o, "purr_load_%s_at(%s, %s, &%s)", name, world, place, v);
+                    sb_put(o, ")) ");
                 } else {
-                    sb_printf(o, "if (!purr_load_%s(%s, %s, &%s)) ", name, world, at, v);
+                    sb_put(o, "if (!");
+                    if (e->type_decl->world_held) {
+                        sb_printf(o, "(purr_bound_load_%s(purr_bindings, %s, %s, &%s) || purr_load_%s(%s, %s, &%s))", name, world, at, v,
+                                  name, world, at, v);
+                    } else sb_printf(o, "purr_load_%s(%s, %s, &%s)", name, world, at, v);
+                    sb_put(o, ") ");
                 }
                 gen_missed(g, o, e);
                 sb_printf(o, "; %s; })", v);
@@ -6781,11 +6826,13 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
             }
             // (A Set the C# didn't test says where it had none: its helper says whether it was there)
             const bool said = set && e->expected.len;
-            sb_printf(o, "%spurr_%s%s_%s", said ? "(void)(" : set ? "(void)" : "", !set && !e->type_decl->is_local && view_reads(g) ? "view_" : "",
-                      set ? "world_set" : str_eq_c(e->name, "Has") ? "has" : "get", type_cname(e->type_decl));
+            const bool viewed = !set && !e->type_decl->is_local && view_reads(g);
+            const bool held = str_eq_c(e->name, "Get") && e->type_decl->world_held && !viewed; // From the code's own copy, where it's changed (reads_held)
+            sb_printf(o, "%spurr_%s%s_%s", said ? "(void)(" : set ? "(void)" : "", viewed ? "view_" : "",
+                      set ? "world_set" : str_eq_c(e->name, "Has") ? "has" : held ? "world_get" : "get", type_cname(e->type_decl));
             if (own) sb_printf(o, "_through_%s", type_cname(e->through));
             sb_printf(o, "(%s, ", e->type_decl->is_local ? "purr_l" : "purr_w");
-            if (set) sb_put(o, "purr_bindings, ");
+            if (set || held) sb_put(o, "purr_bindings, ");
             gen_entity_through(g, o, e->args.items[0], own ? NULL : through_tested(g, e));
             if (set) {
                 sb_put(o, ", ");
@@ -7871,7 +7918,7 @@ static void gen_await(gen *g, expr *e, const char *name)
     line(g, o, "{");
     g->indent++;
     gen_entity_copies(g, true);
-    const char *from = task_takes_bindings(callee) && !t->local ? ", purr_bindings" : "";
+    const char *from = task_takes_bindings(callee) && !t->local ? bindings_here(g) ? ", purr_bindings" : ", NULL" : "";
     line(g, o, "const int32_t purr_r = %s(%s, &%s, purr_this, purr_this_local, purr_scene%s);", resume, worlds, child.data, from);
     gen_entity_copies(g, false);
     line(g, o, "if (purr_r != PURR_TASK_DONE) {");
@@ -8009,7 +8056,7 @@ static void gen_task_start_in(gen *g, const expr *call, const bool local, const 
     const expr *held = call->task_for;
     if (held) gen_task_held(g, call, fn, local, worlds, true);
     line(g, o, "%s(%s, &purr_start, %s%s);", task_start_name(fn, local), worlds,
-         held ? task_owner_for(g, held, local) : task_owner(g, local), task_takes_bindings(fn) && !local ? ", purr_bindings" : "");
+         held ? task_owner_for(g, held, local) : task_owner(g, local), task_takes_bindings(fn) && !local ? bindings_here(g) ? ", purr_bindings" : ", NULL" : "");
     if (held) gen_task_held(g, call, fn, local, worlds, false);
     gen_entity_copies(g, false);
     g->indent--;
@@ -9476,7 +9523,7 @@ static bool borrow_disturbed_expr(const expr *e, const expr *src)
     if (e->kind == E_STEP && borrow_overlaps(e->lhs, src)) return true;
     const decl *m = (e->kind == E_CALL || e->kind == E_METHOD || e->kind == E_BINARY || e->kind == E_UNARY) ? e->method : NULL;
     const bool routine = m && (e->call == CALL_FUNCTION || e->call == CALL_METHOD || e->kind == E_BINARY || e->kind == E_UNARY);
-    if (routine && (m->is_extern || m->reaches_extern || changes_world(m) || takes_world_bindings(m) || m->starts_tasks)) return true;
+    if (routine && (m->is_extern || m->reaches_extern || changes_world(m) || sets_through_world(m) || m->starts_tasks)) return true;
     if (e->call == CALL_WORLD && !str_eq_c(e->name, "Get") && !str_eq_c(e->name, "Has")) return true;
     if (writes(e)) {
         // What it writes is its receiver or an argument: any of them, to be safe
@@ -9531,7 +9578,7 @@ static bool borrow_followed(const gen *g, const expr *src)
 {
     const expr *root = borrow_root(src);
     const decl *code = g->code;
-    return root && (root->bind == BIND_LOCAL || !code || !(code->world_sets || takes_world_bindings(code)));
+    return root && (root->bind == BIND_LOCAL || !code || !(code->world_sets || sets_through_world(code)));
 }
 
 // Whether a foreach over a list, a map, a set or an array can borrow what
@@ -9929,7 +9976,7 @@ static void gen_world_edit(gen *g, const expr *e)
         && e->args.items[0]->object && e->args.items[0]->object->kind == E_NAME
         && str_eq(e->args.items[0]->object->name, g->qrow_var) && str_eq(e->args.items[0]->member, g->qrow_entity)
         && arch_stores(g, g->qrow_arch, d->index) && !comp_sparse(g, d->index)
-        && !stmt_writes_component(e->block, d)) {
+        && edit_alone(e->block, d)) {
         for (int mi = 0; mi < g->qrow_mut_count; mi++) {
             if (g->qrow_muts[mi].comp == d) { qmut = &g->qrow_muts[mi]; break; }
         }
@@ -15466,13 +15513,24 @@ static void gen_prelude(gen *g)
               "    void *value;\n"
               "    uint32_t component;\n"
               "} purr_component_binding;\n\n"
-              "PURR_HELPER void *purr_bound_component(const purr_component_binding *binding, const void *world,\n"
-              "                                      const purr_entity entity, const uint32_t component)\n{\n"
+              "static __attribute__((noinline, unused)) void *purr_bound_further(const purr_component_binding *binding, const void *world,\n"
+              "                                                                 const purr_entity entity, const uint32_t component)\n{\n"
               "    for (; binding; binding = binding->previous) {\n"
               "        if (binding->world == world && binding->component == component &&\n"
               "            purr_entity_equal(binding->entity, entity)) return binding->value;\n"
               "    }\n"
-              "    return NULL;\n}\n\n"
+              "    return NULL;\n}\n"
+              "// The first few written out: what a system holds itself is known where this is written into it, so a component it\n"
+              "// holds is one test of the entity there, and one it doesn't is none\n"
+              "PURR_INLINE_HELPER void *purr_bound_component(const purr_component_binding *binding, const void *world,\n"
+              "                                             const purr_entity entity, const uint32_t component)\n{\n"
+              "#define PURR_BOUND_STEP \\\n"
+              "    if (!binding) return NULL; \\\n"
+              "    if (binding->component == component && binding->world == world && purr_entity_equal(binding->entity, entity)) return binding->value; \\\n"
+              "    binding = binding->previous;\n"
+              "    PURR_BOUND_STEP\n    PURR_BOUND_STEP\n    PURR_BOUND_STEP\n"
+              "#undef PURR_BOUND_STEP\n"
+              "    return binding ? purr_bound_further(binding, world, entity, component) : NULL;\n}\n\n"
               "PURR_INLINE_HELPER bool purr_lane_load_bool(const uint8_t *l, const uint32_t i, const uint32_t w)\n{\n"
               "    bool v;\n    memcpy(&v, l + (size_t)i * w, 1u);\n    return v;\n}\n"
               "PURR_INLINE_HELPER void purr_lane_store_bool(uint8_t *l, const uint32_t i, const uint32_t w, const bool v)\n{\n"
@@ -15765,10 +15823,14 @@ static void gen_through(gen *g)
         if (!d || !u->forms || d->is_local || !through_tests(g, of, d)) continue;
         const char *name = type_cname(d);
         if (u->forms & THROUGH_GET) {
-            sb_printf(o, "PURR_HELPER %s purr_get_%s_through_%s(const %s *w, const purr_entity e)\n{\n"
+            const bool held = d->world_held;
+            sb_printf(o, "PURR_HELPER %s purr_%s_%s_through_%s(const %s *w, %sconst purr_entity e)\n{\n"
                          "    %s v;\n    memset(&v, 0, sizeof v);\n"
-                         "    const purr_location loc = purr_entity_location(&w->entities, e);\n"
-                         "    if (purr_at_%s(w, loc)) purr_load_%s_at(w, loc, &v);\n    return v;\n}\n\n", name, name, t, w, name, t, name);
+                         "    const purr_location loc = purr_entity_location(&w->entities, e);\n", name, held ? "world_get" : "get", name, t, w,
+                      held ? "const purr_component_binding *bindings, " : "", name);
+            sb_printf(o, "    if (purr_at_%s(w, loc)", t);
+            if (held) sb_printf(o, " && !purr_bound_load_%s(bindings, w, e, &v)", name);
+            sb_printf(o, ") purr_load_%s_at(w, loc, &v);\n    return v;\n}\n\n", name);
         }
         if (u->forms & THROUGH_HAS) {
             gen_through_at(g, at, d);
@@ -16022,6 +16084,27 @@ static void gen_component_access(gen *g)
         sb_printf(o, "    purr_load_%s(w, e, &v);\n    return v;\n}\n\n", name);
         sb_printf(o, "bool purr_set_%s(%s *w, purr_entity e, %s value)\n{\n    return purr_store_%s(w, e, &value);\n}\n\n", name, w,
                   name, name);
+        if (d->world_held) {
+            // world.Get<Component>(e) where code that runs may hold a copy it has changed: that copy, as it is now
+            sb_printf(o, "PURR_INLINE_HELPER bool purr_bound_load_%s(const purr_component_binding *bindings, const %s *w, const purr_entity e, %s *v)\n{\n"
+                         "    const %s *const active = bindings ? purr_bound_component(bindings, w, e, %du) : NULL;\n"
+                         "    if (active) *v = *active;\n    return active != NULL;\n}\n\n", name, w, name, name, c);
+            sb_printf(o, "PURR_INLINE_HELPER %s purr_world_get_%s(const %s *w, const purr_component_binding *bindings, const purr_entity e)\n{\n"
+                         "    %s v;\n    if (purr_bound_load_%s(bindings, w, e, &v)) return v;\n    return purr_get_%s(w, e);\n}\n\n",
+                      name, name, w, name, name, name);
+        }
+        if (d->world_held && d->above_read) {
+            // Before a walk up from an entity, which reads the stored rows: the copies code that runs holds, put in
+            // theirs where they differ. (Put before a loop's rows are shared out, they're only looked at by its tasks.)
+            // `under`: the entity a walk starts above, whose own row it doesn't read
+            sb_printf(o, "PURR_HELPER void purr_flush_%s(const purr_component_binding *bindings, const %s *w, const purr_entity under)\n{\n"
+                         "    for (; bindings; bindings = bindings->previous) {\n"
+                         "        if (bindings->world != w || bindings->component != %du || purr_entity_equal(bindings->entity, under)) continue;\n"
+                         "        %s stored;\n"
+                         "        if (purr_load_%s(w, bindings->entity, &stored) && memcmp(&stored, bindings->value, sizeof stored) != 0)\n"
+                         "            (void)purr_store_%s((%s *)(uintptr_t)w, bindings->entity, bindings->value);\n    }\n}\n\n",
+                      name, w, c, name, name, name, w);
+        }
         if (d->world_set_used) {
             // Whether the entity had one, for a Set the C# didn't test (expr.expected): another shard's has
             sb_printf(o, "PURR_HELPER bool purr_world_set_%s(%s *w, const purr_component_binding *bindings,\n"
@@ -19276,6 +19359,7 @@ static capture_list par_captures(gen *g, const decl *sys, const stmt *loop)
         capture(&out, "purr_world *", "purr_w");
     }
     if (sys->per_entity) capture(&out, "purr_entity", "purr_this");
+    if (takes_world_bindings(sys)) capture(&out, "const purr_component_binding *", "purr_bindings");
     if (sys->per_entity && has_scenes(g->prog, sys->entity_local)) capture(&out, "purr_entity", "purr_scene");
     for (int i = 0; i < sys->params.count; i++) {
         const param *p = &sys->params.items[i];
@@ -19579,6 +19663,7 @@ static capture_list sort_captures(gen *g, const expr *sort)
             capture(&out, "purr_world *", "purr_w");
         }
         if (sys->per_entity) capture(&out, "purr_entity", "purr_this");
+        if (takes_world_bindings(sys)) capture(&out, "const purr_component_binding *", "purr_bindings");
         if (sys->per_entity && has_scenes(g->prog, sys->entity_local)) capture(&out, "purr_entity", "purr_scene");
         for (int i = 0; i < sys->params.count; i++) {
             const param *p = &sys->params.items[i];
@@ -19596,6 +19681,7 @@ static capture_list sort_captures(gen *g, const expr *sort)
     } else if (fn) {
         if (takes_local(fn)) capture(&out, "purr_local *", "purr_l");
         if (takes_world(fn)) capture(&out, changes_world(fn) ? "purr_world *" : "const purr_world *", "purr_w");
+        if (takes_world_bindings(fn)) capture(&out, "const purr_component_binding *", "purr_bindings");
         if (fn->reads_seed) capture(&out, "int32_t", "purr_match_seed");
         if (fn->reads_tweaks) capture(&out, "const PurrTweakValues *", "purr_tw");
         if (fn->view_context) {
@@ -19761,6 +19847,18 @@ static void gen_sort_functions(gen *g, const decl *code, const decl *routine)
     g->routine = outer_routine;
 }
 
+// Before rows, steps or a list's order are shared out among threads: what `code` holds of a component the walk up reads,
+// put in its row, so no task has it to put there (purr_flush_<Component>)
+static void gen_flush_held(gen *g, const decl *code)
+{
+    if (!takes_world_bindings(code)) return;
+    for (int i = 0; i < code->world_uses.count; i++) {
+        const world_use *u = &code->world_uses.items[i];
+        if (!reads_held(u) || !u->component->above_read || (!u->component->is_local && view_reads(g))) continue;
+        line(g, &g->c, "purr_flush_%s(purr_bindings, %s, (purr_entity){0});", type_cname(u->component), u->component->is_local ? "purr_l" : "purr_w");
+    }
+}
+
 // items.Sort(a, b) { ... } where it is: its captures, then the sort.
 static void gen_sort_call(gen *g, const expr *sort)
 {
@@ -19770,6 +19868,7 @@ static void gen_sort_call(gen *g, const expr *sort)
     const capture_list caps = sort_captures(g, sort);
     line(g, o, "{");
     g->indent++;
+    gen_flush_held(g, g->routine ? g->routine : g->code);
     indent(g, o);
     sb_printf(o, "const %s_ctx purr_cx = {0", name);
     for (int k = 0; k < caps.count; k++) sb_printf(o, ", %s", caps.items[k].name);
@@ -20194,6 +20293,7 @@ static void gen_row_loop_tasks(gen *g, const stmt *s, const int index)
     sb *o = &g->c;
     const char *name = g->par_names.items[index];
     const capture_list caps = par_captures(g, rows_code_of(g), s);
+    gen_flush_held(g, rows_code_of(g));
     const bool sends = row_loop_records(s) || s->rows_breaks; // (What says which task ended the loop is with the queues)
     const char *tasks = s->rows_breaks ? "purr_runs" : "purr_tasks";
     if (sends) line(g, o, "purr_loop_sends *const purr_sends = purr_loop_sends_begin(%s);", tasks);
@@ -20433,6 +20533,7 @@ static void gen_parallel_call_at(gen *g, const stmt *s)
     const uint64_t cost = step_cost(s->then_stmt);
     // The work purr_parallel_for is told of: none for steps that stay on this thread
     const uint64_t shared = par_stays(g, code, s) ? 0u : cost < 1000000u ? cost : 1000000u;
+    gen_flush_held(g, code);
     if (s->query) {
         gen_parallel_query_call(g, s, name, caps, cost, par_stays(g, code, s));
         return;
@@ -21172,13 +21273,28 @@ static bool world_sets_component(const decl *code, const decl *component)
     return false;
 }
 
+// Whether code reads through its World a component it holds a copy of to change, of an entity that can be the one
+// it runs for: the copy is whole then, and what the read gives (reads_held)
+static bool world_reads_held(const decl *code, const decl *component)
+{
+    for (int i = 0; code && i < code->world_uses.count; i++) {
+        const world_use *u = &code->world_uses.items[i];
+        if (u->component != component || !reads_held(u) || world_use_apart(u)) continue;
+        // (Where its own entity is, by its own Transform and what is above it, reads no row the code has a copy of)
+        if (component->above_read && !u->others && !u->writes && code->kind == DECL_SYSTEM) continue;
+        return true;
+    }
+    return false;
+}
+
 static void gen_world_bindings(gen *g, const decl *code, const char *from)
 {
     if (!takes_world_bindings(code)) return;
     int last = -1;
     for (int i = 0; i < code->params.count; i++) {
         const param *p = &code->params.items[i];
-        if (p->type.kind != TY_COMPONENT || p->mode != PARAM_MUT || !world_sets_component(code, p->type.decl)) continue;
+        if (p->type.kind != TY_COMPONENT || p->mode != PARAM_MUT
+            || !(world_sets_component(code, p->type.decl) || world_reads_held(code, p->type.decl))) continue;
         sb previous = {0};
         if (last < 0) sb_put(&previous, from);
         else sb_printf(&previous, "&purr_binding%d", last);
@@ -21197,57 +21313,81 @@ static bool query_changes_binding(const gen *g, const param *p)
     return world_sets_component(own_routine(g) ? own_routine(g) : g->code, p->type.decl);
 }
 
-static bool expr_writes_component(const expr *e, const decl *comp)
+static bool stmt_reaches_component(const stmt *s, const decl *comp, const bool reads);
+
+// Whether code writes `comp` through the World, itself or in what it calls; with `reads`, takes its value there instead
+static bool expr_reaches_component(const expr *e, const decl *comp, const bool reads)
 {
     if (!e) return false;
     if (e->lambda) return true;
     if (e->call == CALL_ACTION) return true;
-    if (e->call == CALL_WORLD) {
+    if (reads) {
+        if (e->type_decl == comp && (e->call == CALL_TRANSFORM || (e->call == CALL_WORLD && (str_eq_c(e->name, "Get") || str_eq_c(e->name, "TryGet"))))) return true;
+        for (int i = 0; e->method && i < e->method->world_uses.count; i++) {
+            if (e->method->world_uses.items[i].component == comp && reads_held(&e->method->world_uses.items[i])) return true;
+        }
+    } else if (e->call == CALL_WORLD) {
         if ((str_eq_c(e->name, "Set") || str_eq_c(e->name, "Edit")) && e->type_decl == comp) return true;
     }
     if ((e->call == CALL_FUNCTION || e->call == CALL_METHOD) && e->method) {
-        if (e->method->is_extern || e->method->calls_c || world_sets_component(e->method, comp)) return true;
+        if (e->method->is_extern || e->method->calls_c || (!reads && world_sets_component(e->method, comp))) return true;
     }
-    if (expr_writes_component(e->object, comp) || expr_writes_component(e->lhs, comp)
-        || expr_writes_component(e->rhs, comp) || expr_writes_component(e->cond, comp)) return true;
-    for (int i = 0; i < e->args.count; i++) if (expr_writes_component(e->args.items[i], comp)) return true;
-    for (int i = 0; i < e->inits.count; i++) if (expr_writes_component(e->inits.items[i].value, comp)) return true;
-    if (e->block && stmt_writes_component(e->block, comp)) return true;
+    if (expr_reaches_component(e->object, comp, reads) || expr_reaches_component(e->lhs, comp, reads)
+        || expr_reaches_component(e->rhs, comp, reads) || expr_reaches_component(e->cond, comp, reads)) return true;
+    for (int i = 0; i < e->args.count; i++) if (expr_reaches_component(e->args.items[i], comp, reads)) return true;
+    for (int i = 0; i < e->inits.count; i++) if (expr_reaches_component(e->inits.items[i].value, comp, reads)) return true;
+    if (e->block && stmt_reaches_component(e->block, comp, reads)) return true;
     return false;
 }
 
-static bool stmt_writes_component(const stmt *s, const decl *comp)
+static bool stmt_reaches_component(const stmt *s, const decl *comp, const bool reads)
 {
     if (!s) return false;
     switch (s->kind) {
     case S_BLOCK:
-        for (int i = 0; i < s->stmts.count; i++) if (stmt_writes_component(s->stmts.items[i], comp)) return true;
+        for (int i = 0; i < s->stmts.count; i++) if (stmt_reaches_component(s->stmts.items[i], comp, reads)) return true;
         return false;
     case S_IF:
-        return expr_writes_component(s->cond, comp) || stmt_writes_component(s->then_stmt, comp) || stmt_writes_component(s->else_stmt, comp);
+        return expr_reaches_component(s->cond, comp, reads) || stmt_reaches_component(s->then_stmt, comp, reads) || stmt_reaches_component(s->else_stmt, comp, reads);
     case S_SWITCH:
-        if (expr_writes_component(s->cond, comp)) return true;
+        if (expr_reaches_component(s->cond, comp, reads)) return true;
         for (int i = 0; i < s->cases.count; i++) {
             const switch_case *c = &s->cases.items[i];
-            for (int k = 0; k < c->labels.count; k++) if (expr_writes_component(c->labels.items[k], comp)) return true;
-            for (int k = 0; k < c->body.count; k++) if (stmt_writes_component(c->body.items[k], comp)) return true;
+            for (int k = 0; k < c->labels.count; k++) if (expr_reaches_component(c->labels.items[k], comp, reads)) return true;
+            for (int k = 0; k < c->body.count; k++) if (stmt_reaches_component(c->body.items[k], comp, reads)) return true;
         }
         return false;
     case S_WHILE: case S_FOR:
-        return stmt_writes_component(s->init, comp) || expr_writes_component(s->cond, comp)
-            || stmt_writes_component(s->step, comp) || stmt_writes_component(s->then_stmt, comp);
+        return stmt_reaches_component(s->init, comp, reads) || expr_reaches_component(s->cond, comp, reads)
+            || stmt_reaches_component(s->step, comp, reads) || stmt_reaches_component(s->then_stmt, comp, reads);
     case S_FOREACH:
-        return expr_writes_component(s->value, comp) || stmt_writes_component(s->then_stmt, comp);
+        return expr_reaches_component(s->value, comp, reads) || stmt_reaches_component(s->then_stmt, comp, reads);
     case S_VAR: case S_EXPR: case S_RETURN: case S_FAIL:
-        return expr_writes_component(s->value, comp);
+        return expr_reaches_component(s->value, comp, reads);
     case S_ASSIGN:
-        return expr_writes_component(s->target, comp) || expr_writes_component(s->value, comp)
-            || expr_writes_component(s->property_set, comp);
+        return expr_reaches_component(s->target, comp, reads) || expr_reaches_component(s->value, comp, reads)
+            || expr_reaches_component(s->property_set, comp, reads);
     case S_BREAK: case S_CONTINUE:
         return false;
     default:
         return true;
     }
+}
+
+static bool expr_writes_component(const expr *e, const decl *comp)
+{
+    return expr_reaches_component(e, comp, false);
+}
+
+static bool stmt_writes_component(const stmt *s, const decl *comp)
+{
+    return stmt_reaches_component(s, comp, false);
+}
+
+// Whether an Edit's block uses the component through its binding alone: only the lanes it names are taken then
+static bool edit_alone(const stmt *block, const decl *comp)
+{
+    return !stmt_writes_component(block, comp) && !(comp->world_held && stmt_reaches_component(block, comp, true));
 }
 
 // Lanes of `d` read by expression `e` through `binding` (any lane not in `overwritten` is added to `*read_mask`).
@@ -21425,7 +21565,7 @@ static void collect_qrow_edits_expr(gen *g, const expr *e, const str qvar, const
         && e->args.count >= 1 && e->args.items[0]->kind == E_MEMBER
         && e->args.items[0]->object && e->args.items[0]->object->kind == E_NAME
         && str_eq(e->args.items[0]->object->name, qvar) && str_eq(e->args.items[0]->member, qent)
-        && !stmt_writes_component(e->block, e->type_decl)) {
+        && edit_alone(e->block, e->type_decl)) {
         uint64_t rmask = 0, wmask = 0;
         edit_lane_analysis(e->block, e->edit_binding, e->type_decl, &rmask, &wmask);
         for (int i = 0; i < *count; i++) {
@@ -25954,17 +26094,21 @@ static void gen_routines(gen *g)
         const char *name = type_cname(d);
         const type t = {TY_COMPONENT, (decl *)d};
         if (d->is_local) {
-            sb_printf(o, "PURR_HELPER bool purr_tryget_%s(const %s *w, const purr_entity e, %s *value, const uint32_t where)\n{\n"
-                         "    (void)where;\n    const bool has = purr_has_%s(w, e);\n", name, world_type(d->is_local), name, name);
+            sb_printf(o, "PURR_HELPER bool purr_tryget_%s(const %s *w, %sconst purr_entity e, %s *value, const uint32_t where)\n{\n"
+                         "    (void)where;\n    const bool has = purr_has_%s(w, e);\n", name, world_type(d->is_local),
+                      d->world_held ? "const purr_component_binding *bindings, " : "", name, name);
+            const char *get = d->world_held ? "world_get" : "get", *from = d->world_held ? "w, bindings" : "w";
             sb_printf(o, "    const %s found = has ? ", name);
-            if (type_has_list(t)) sb_printf(o, "purr_copy_%s(purr_get_%s(w, e))", name, name); // Its lists the copy's own
-            else sb_printf(o, "purr_get_%s(w, e)", name);
+            if (type_has_list(t)) sb_printf(o, "purr_copy_%s(purr_%s_%s(%s, e))", name, get, name, from); // Its lists the copy's own
+            else sb_printf(o, "purr_%s_%s(%s, e)", get, name, from);
         } else {
             // The match's: one look for the entity, which says whether it has one and loads the one it has
             // (purr_has_<Component> and then purr_get_<Component> were two, each a look of its own)
-            sb_printf(o, "PURR_HELPER bool purr_tryget_%s(const %s *w, const purr_entity e, %s *value, const uint32_t where)\n{\n"
-                         "    (void)where;\n    %s stored;\n    memset(&stored, 0, sizeof stored);\n    const bool has = purr_load_%s(w, e, &stored);\n",
-                      name, world_type(d->is_local), name, name, name);
+            sb_printf(o, "PURR_HELPER bool purr_tryget_%s(const %s *w, %sconst purr_entity e, %s *value, const uint32_t where)\n{\n"
+                         "    (void)where;\n    %s stored;\n    memset(&stored, 0, sizeof stored);\n    const bool has = ",
+                      name, world_type(d->is_local), d->world_held ? "const purr_component_binding *bindings, " : "", name, name);
+            if (d->world_held) sb_printf(o, "purr_bound_load_%s(bindings, w, e, &stored) || ", name);
+            sb_printf(o, "purr_load_%s(w, e, &stored);\n", name);
             sb_printf(o, "    const %s found = has ? ", name);
             if (type_has_list(t)) sb_printf(o, "purr_copy_%s(stored)", name); // Its lists the copy's own
             else sb_put(o, "stored");

@@ -121,8 +121,9 @@ event(EarlySpawned) Start(with Main)
     Swap(world.Get<Foo>(far).v, world.Get<Bar>(far).b) at far; // a: 3 and 1
     Say(world.Get<Foo>(far).v * 10 + world.Get<Bar>(far).b);
     Swap(world.Get<Foo>(Entity<Foo>(far)).v, world.Get<Bar>(far).b) at far; // ...and back
-    // What is stored, as a Get beside a `mut` reads: a caller that knows its class calls that class's function
-    Say(PowerAny(0));                       // 4006
+    // What this code has changed of its own, as a Get beside a `mut` reads: a caller that knows its class calls that
+    // class's function
+    Say(PowerAny(0));                       // 5606
     Entity<Foo> nobody = default;
     Say(Take(1) at nobody);                 // 0
     Hit(1) at nobody;

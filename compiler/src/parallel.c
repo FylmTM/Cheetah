@@ -206,7 +206,7 @@ static bool world_use_narrowed(const world_use *u)
 
 // ...and all of it, to archetypes the system doesn't run for: no call of it through the World is of a row of
 // the system's own
-static bool world_use_apart(const world_use *u)
+bool world_use_apart(const world_use *u)
 {
     if (!world_use_narrowed(u)) return false;
     if (u->reads.any && (!u->reads.where || u->reads.own)) return false;
@@ -244,6 +244,30 @@ static void settle_reaches(program *prog)
                 }
                 u->read_unwritten = u->writes && u->reads.where && u->writes_of.where && !bits_meet(u->reads.where, u->writes_of.where);
                 u->typed_own = runs && world_use_plain(u) ? typed_apart(prog, code, u->component, own.words) : NULL;
+            }
+        }
+    }
+}
+
+// The components some code holds a changed copy of while it, or what it calls, reads that component of any entity
+// through the World: a `mut` parameter of a system's or a handler's, or an Edit's block
+static void find_world_held(const program *prog)
+{
+    for (int i = 0; i < prog->decls.count; i++) {
+        const decl *d = prog->decls.items[i];
+        for (int k = -1; k < d->methods.count; k++) {
+            const decl *code = k < 0 ? d : d->methods.items[k];
+            for (int j = 0; j < code->world_uses.count; j++) {
+                const world_use *u = &code->world_uses.items[j];
+                if (!u->through_world || !u->takes_value || u->component->world_held) continue;
+                if (u->component->above_read && !u->others && code->kind == DECL_SYSTEM && !u->writes) continue; // (Its own entity's position alone)
+                bool held = u->writes && u->component->world_edit_used;
+                for (int n = 0; n < code->params.count && !held; n++) {
+                    const param *p = &code->params.items[n];
+                    held = (code->kind == DECL_SYSTEM || code->is_async) && p->type.kind == TY_COMPONENT && p->mode == PARAM_MUT
+                        && p->type.decl == u->component && !world_use_apart(u);
+                }
+                if (held) u->component->world_held = true;
             }
         }
     }
@@ -827,6 +851,7 @@ void analyze_parallelism(program *prog)
 {
     // Whose each call through the World can be, as archetypes (world_reach.where): before anything goes by them
     settle_reaches(prog);
+    find_world_held(prog);
     settle_task_reaches(prog); // ...and of what a task that takes the World reaches before its first wait
     // What each system's code touches of what it takes, and which systems gather into their singletons
     // (codegen.c: schedule_bytes_codegen.inc, gather_codegen.inc), worked out anew for this program

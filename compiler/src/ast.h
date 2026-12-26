@@ -916,6 +916,8 @@ typedef struct decl {
     bool tried_previous;  // ...or world.TryGetPrevious of it
     bool tried;           // Components: some code calls world.TryGet of it, so generated C has its helper
     bool world_set_used;  // Components: World.Set needs the owned-value/active-binding helper
+    bool world_held;      // Components: read through the World by what code that holds a changed copy runs (parallel.c, find_world_held)
+    bool above_read;      // Transform: some code reads where an entity is by the walk up from it, which reads each one's stored row
     bool world_edit_used; // Components: world.Edit needs its helper, which finds an active binding or loads the row
 
     // Events
@@ -2523,6 +2525,8 @@ bool system_one_thread(const decl *sys, const char *quote, const decl *from, sb 
 // through a parameter: it runs on one thread, and writes its rows in place, so
 // what it reads of the rows it changed is the same on every machine.
 bool world_reads_own_writes(const decl *sys);
+// Whether no call of a system's use through its World is of an entity the system runs for, by what its references say
+bool world_use_apart(const world_use *u);
 // Whether a read of `component` through the World, anywhere in what `code` reaches, can be of an entity whose
 // `component` code it reaches writes through the World: false where it writes none, or only of entities its
 // reads' references say they aren't (world_use.read_unwritten)

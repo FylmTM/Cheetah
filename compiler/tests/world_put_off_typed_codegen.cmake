@@ -23,7 +23,7 @@ foreach(required IN ITEMS
     # A write through an Entity<Foe> asks the place the row logged whether its entity is one
     "purr_at_Foe(purr_w, purr_gl0) ? purr_world_edit_Health_at("
     # What the log's run reads of a post, by its reference, where no entry writes it
-    "purr_tryget_Health(purr_w, purr_through_Post(purr_w, ")
+    "purr_tryget_Health(purr_w, purr_bindings, purr_through_Post(purr_w, ")
     string(FIND "${generated}" "${required}" found)
     if(found EQUAL -1)
         message(FATAL_ERROR "world_put_off_typed is missing: ${required}")

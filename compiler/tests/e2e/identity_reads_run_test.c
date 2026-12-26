@@ -164,10 +164,7 @@ PURR_TEST(identity_reads_run_the_timed_shapes_read_their_targets)
 }
 
 // A reference to the class's own kind, once it names the entity itself. A change through it is kept beside the
-// entity's own. A read through it is of the entity as the method found it, where C# reads the field the method has
-// just changed (7 below, not 6): that is Purr's rule for a system's World ("its own
-// entity's as it was before the view ran for it", as a system does), not the lowering's, and it is pinned here so
-// that a change of it is seen.
+// entity's own. A read through it is of the field the method has just changed, as C#'s is (7 below, not 6).
 PURR_TEST(identity_reads_run_a_reference_to_the_entity_itself)
 {
     start(0);
@@ -191,7 +188,7 @@ PURR_TEST(identity_reads_run_a_reference_to_the_entity_itself)
     purr_world_tick(&world);
     const Link now = purr_get_Link(&world, first);
     PURR_CHECK(now.turns == was.turns + 1);
-    PURR_CHECK(now.seen == was.turns + was.turns); // C#: was.turns + was.turns + 1
+    PURR_CHECK(now.seen == was.turns + was.turns + 1);
     // Its own change and the one through the reference are both kept, and the second's push of it
     PURR_CHECK(now.pushes == was.pushes + 1);
     PURR_CHECK(now.pushed == was.pushed + 2);

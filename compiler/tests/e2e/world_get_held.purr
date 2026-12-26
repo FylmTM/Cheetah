@@ -1,0 +1,178 @@
+// A read through the World of an entity the running code holds a changed copy of gives the copy, as it is at that line:
+// what a script reads through a reference to its own object, `target.owner.combo` in a method it calls on `target`.
+component Fighter { int id; int combo; Entity target; List<int> items; string label; }
+component Watcher { Entity<Fighter> owner; }
+component Body { Entity gun; }
+component Gun { Entity body; }
+component Lone { int value; int seen; }
+component Row { int id; int value; int other; }
+
+singleton Roster { List<Entity> fighters; Entity body; Entity lone; }
+singleton Results { int failures; int checks; int resumed; int shared; }
+event Poke { }
+event Later { }
+scene Main { }
+
+void Check(int got, int want, mut Results results)
+{
+    results.checks++;
+    if (got == want) return;
+    results.failures++;
+    Debug.Log("want " + want + " got " + got);
+}
+
+event(EarlySpawned) Setup(with Main, mut Roster roster)
+{
+    for (int i = 0; i < 40; i++)
+    {
+        var target = Spawn(Watcher);
+        roster.fighters.Add(Spawn(Transform { localPosition = float3(float(i), 0, 0) }, Fighter { id = i, combo = i, target = target }));
+    }
+    var gun = Spawn(Transform { localPosition = float3(2, 0, 0) }, Gun);
+    roster.body = Spawn(Transform, Body { gun = gun });
+    gun.SetParent(roster.body, false);
+    roster.lone = Spawn(Lone);
+    for (int i = 0; i < 3000; i++) Spawn(Row { id = i });
+}
+
+int Combo(Entity owner, World world) { return world.Get<Fighter>(owner).combo; }
+int Deeper(Entity owner, int depth, World world) { return depth > 0 ? Deeper(owner, depth - 1, world) : Combo(owner, world); }
+int Tried(Entity owner, World world) { return world.TryGet<Fighter>(owner, out Fighter found) ? found.combo : -1; }
+int Typed(Entity<Fighter> owner, World world) { return world.Get<Fighter>(owner).combo; }
+int Count(Entity owner, World world) { return world.Get<Fighter>(owner).items.count; }
+bool Labelled(Entity owner, World world) { return world.Get<Fighter>(owner).label == "now"; }
+int PlaceOf(Entity owner, World world) { return int(world.LocalToWorld(owner).c3.x); }
+int Above(Entity owner, World world) { return int(world.ParentToWorld(owner).c3.x); }
+int PositionOf() given (Transform transform) { return int(transform.position.x); }
+
+[Tick]
+system Fight(mut Fighter fighter, mut Transform transform, mut Results results, Roster roster, mut World world)
+{
+    if (fighter.id != 0) return;
+    fighter.combo = 5;
+    Check(world.Get<Fighter>(this).combo, 5, results);
+    Check(Combo(this, world), 5, results);
+    fighter.combo++;
+    Check(Deeper(this, 3, world), 6, results);
+    fighter.combo++;
+    Check(Tried(this, world), 7, results);
+    fighter.items.Clear();
+    fighter.items.Add(1);
+    fighter.items.Add(2);
+    Check(Count(this, world), 2, results);
+    fighter.label = "then";
+    Check(Labelled(this, world) ? 1 : 0, 0, results);
+    fighter.label = "now";
+    Check(Labelled(this, world) ? 1 : 0, 1, results);
+    // Another's is its own, and what this code has just put there
+    Check(Combo(roster.fighters[1], world), 1, results);
+    world.Edit<Fighter>(roster.fighters[2], other)
+    {
+        other.combo = 90;
+        Check(Combo(roster.fighters[2], world), 90, results);
+        fighter.combo = 8;
+        Check(Combo(this, world), 8, results);
+    }
+    Check(Combo(roster.fighters[2], world), 90, results);
+    world.Edit<Fighter>(roster.fighters[2], other) { other.combo = 2; }
+    // An order asked of the entities, this one with them
+    fighter.combo = 1000;
+    transform.position = float3(500, 0, 0);
+    mut List<Entity> all = [];
+    foreach (var e in roster.fighters) all.Add(e);
+    all.Sort(a, b) { return world.Get<Fighter>(a).combo < world.Get<Fighter>(b).combo; }
+    Check(all[39] == this ? 1 : 0, 1, results);
+    all.Sort(a, b) { return world.LocalToWorld(a).c3.x > world.LocalToWorld(b).c3.x; }
+    Check(all[0] == this ? 1 : 0, 1, results);
+    // Where it is
+    Check(PlaceOf(this, world), 500, results);
+    transform.position = float3(7, 0, 0);
+    Check(PlaceOf(this, world), 7, results);
+    Check(PositionOf() at this, 7, results);
+    transform.position = float3(0, 0, 0);
+    fighter.combo = 0;
+}
+
+// A reference that says what the entity is
+[Tick]
+system Watch(mut Fighter fighter, mut Results results, World world)
+{
+    if (fighter.id != 3) return;
+    fighter.combo = 33;
+    Entity<Fighter> me = Entity<Fighter>(this);
+    Check(Typed(me, world), 33, results);
+    fighter.combo = 3;
+}
+
+// What is under an entity goes with it
+[Tick]
+system Carry(Body body, mut Transform transform, mut Results results, World world)
+{
+    transform.position = float3(10, 0, 0);
+    Check(Above(body.gun, world), 10, results);
+    Check(PlaceOf(body.gun, world), 12, results);
+    Check(PositionOf() at body.gun, 12, results);
+    transform.position = float3(20, 0, 0);
+    Check(PlaceOf(body.gun, world), 22, results);
+}
+
+// An Edit of a loop's row takes the lanes its block names, or all of them where the block reads it through the World
+int Sum(Entity e, World world) { var row = world.Get<Row>(e); return row.id * 10 + row.value + row.other; }
+
+[Tick]
+system Rows(with Lone, query (Row row) rows, mut Results results, mut World world)
+{
+    mut int wrong = 0;
+    foreach (var r in rows)
+    {
+        world.Edit<Row>(r.entity, row)
+        {
+            row.value = 4;
+            if (Sum(r.entity, world) != r.row.id * 10 + 4 + r.row.other) wrong++;
+            row.other = 6;
+            if (Sum(r.entity, world) != r.row.id * 10 + 10) wrong++;
+        }
+    }
+    Check(wrong, 0, results);
+}
+
+// Shared out among threads: each step reads the copy the system holds, and none of them writes it
+[Tick]
+system Shared(mut Lone lone, mut Transform transform, query (with Row) rows, mut Results results, World world)
+{
+    lone.value = 7;
+    transform.position = float3(3, 0, 0);
+    var me = this;
+    mut int sum = 0;
+    foreach (var r in rows) sum += world.Get<Lone>(me).value + int(world.LocalToWorld(me).c3.x);
+    Check(sum, 30000, results);
+    lone.value = 0;
+    transform.position = float3(0, 0, 0);
+}
+
+event(EarlySpawned) Place(with Lone) { this.Add(Transform); }
+
+[Tick]
+system Ask(Roster roster, Time time)
+{
+    if (time.tick != 2) return;
+    roster.fighters[5].Send(Poke);
+    roster.fighters[6].Send(Later);
+}
+
+event(Poke) Poked(mut Fighter fighter, mut Results results, World world)
+{
+    fighter.combo = 61;
+    Check(Combo(this, world), 61, results);
+}
+
+async event(Later) Waits(mut Fighter fighter, mut Results results, World world)
+{
+    fighter.combo = 71;
+    Check(Combo(this, world), 71, results);
+    await Wait.Ticks(1);
+    Check(Combo(this, world), 71, results);
+    fighter.combo = 72;
+    Check(Deeper(this, 2, world), 72, results);
+    results.resumed++;
+}

@@ -14,7 +14,7 @@ singleton Road
     int step; // The physics steps the first car has had
     bool built;
     Entity car;
-    float2 said; // The rear left wheel's brake as the World has it, and as code that has its car in hand does (Kind.Own)
+    float2 said; // The rear left wheel's brake asked of the World, and with the car the code has in hand (Kind.Own)
     float3 at; // Where that wheel is
     Entity floor;
     bool stands; // It stands on that, and the car, which is no wheel, on nothing and nowhere
