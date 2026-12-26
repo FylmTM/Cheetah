@@ -1594,7 +1594,10 @@ namespace PurrNet.Cheetah.CSharp
             if (dataChangedDirect.Count == 0)
                 return;
             if (model.GetDeclaredSymbol(body) is IMethodSymbol method)
+            {
                 DataParameters(body, method);
+                DataReplaced(body, method); // (Lowerer.Data.Replaced.cs)
+            }
             PickRefused(body);
             // What a loop over a dictionary or a TryGetValue names can't be: its names say no more of it
             var said = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
@@ -1642,7 +1645,8 @@ namespace PurrNet.Cheetah.CSharp
                     case ReturnStatementSyntax r when r.Expression != null:
                         DataReturned(r.Expression);
                         break;
-                    case ArrowExpressionClauseSyntax arrow when arrow.Parent == body:
+                    // (`void Begin() => state = new Idle();` gives nothing back)
+                    case ArrowExpressionClauseSyntax arrow when arrow.Parent == body && !(model.GetDeclaredSymbol(body) is IMethodSymbol { ReturnsVoid: true }):
                         DataReturned(arrow.Expression);
                         break;
                     case SingleVariableDesignationSyntax named when model.GetDeclaredSymbol(named) is ILocalSymbol local && IsChanged(local.Type) && !IsTakenOut(local):

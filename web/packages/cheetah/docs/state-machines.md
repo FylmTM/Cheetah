@@ -2,11 +2,52 @@
 
 # State machines
 
-A state machine runs different code depending on what an object is doing: a guard patrols, chases, attacks. The state
-is an ordinary field of an enum type: set it to change state, and read it anywhere, in a view too. A table, declared
-once as a static field of the class, names each state's methods: what runs as the state is entered, every tick while
-it is in it, and as it is left. The state and which state was entered last are part of the match: rolled back and
-replayed with it, and checked every tick.
+A state machine runs different code depending on what an object is doing: a zombie wanders, then chases. It needs
+nothing special here. Write it as you would in a single-player game: the state is an ordinary field, so it is rolled
+back and replayed with the match, and a sound or an effect goes in a method that [shows something](views.md).
+
+## An enum
+
+```ts
+import { Simulated, simulate, viewCall } from "@purrnet/cheetah";
+import { growl } from "./sounds.js";
+
+export enum Mood { Wander, Chase }
+
+export class Zombie extends Simulated {
+    mood: Mood = Mood.Wander;
+    seesPlayer = false;
+    speed = 0;
+
+    @simulate
+    think(): void {
+        if (this.mood === Mood.Wander) {
+            if (this.seesPlayer) this.changeMood(Mood.Chase);
+        } else if (this.mood === Mood.Chase) {
+            this.speed += 0.1;
+            if (!this.seesPlayer) this.changeMood(Mood.Wander);
+        }
+    }
+
+    changeMood(next: Mood): void {
+        if (this.mood === Mood.Chase) this.speed = 0;    // leaving
+        this.mood = next;
+        if (this.mood === Mood.Chase) {                  // entering
+            this.speed = 6;
+            this.playGrowl();
+        }
+    }
+
+    @viewCall playGrowl(): void {
+        growl.play();
+    }
+}
+```
+
+## A table of states
+
+`StateMachine` is a shorter way to write the enum version. A table, declared once as a static field of the class,
+names what runs as each state is entered, every tick while the object is in it, and as it is left.
 
 ```ts
 import { local, onChanged, Simulated, StateMachine, simulate } from "@purrnet/cheetah";
@@ -57,7 +98,7 @@ export class Guard extends Simulated {
 }
 ```
 
-## When a state changes
+### When a state changes
 
 A state set is entered at the machine's next run, not at once: there the old state's exit runs, then the new state's
 enter, then its tick, all in that run. A state set inside an enter or a tick is entered at the run after, so one tick
@@ -82,7 +123,7 @@ Declare the machine as a `static readonly` field of the class, in one expression
 each over its own field. To change another entity's state, set its field. The machine, its field and its states'
 methods belong to one class, and a class under it doesn't override a state's method.
 
-## Showing the state
+### Showing the state
 
 The state is a field, so what only this machine shows reads it as any other ([views](views.md)). To play something
 as the state changes, hear the field change on this machine, as the guard's alarm does: the handler is told the state

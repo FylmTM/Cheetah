@@ -2,11 +2,59 @@
 
 # State machines
 
-A state machine runs different code depending on what an object is doing: a guard patrols, chases, attacks. The state
-is an ordinary field of an enum type: set it to change state, and read it anywhere, in a view too. A table, declared
-once as a static field of the class, names each state's methods: what runs as the state is entered, every tick while
-it is in it, and as it is left. The state and which state was entered last are part of the match: rolled back and
-replayed with it, and checked every tick.
+A state machine runs different code depending on what an object is doing: a zombie wanders, then chases. It needs
+nothing special here. Write it as you would in a single-player game: the state is an ordinary field, so it is rolled
+back and replayed with the match, and a sound or an effect goes in a method that [shows something](views.md).
+
+## An enum
+
+```cpp
+UENUM(BlueprintType)
+enum class EZombieMood : uint8 { Wander, Chase };
+
+UCLASS()
+class AZombie : public ASimulatedActor
+{
+	GENERATED_BODY()
+public:
+	UPROPERTY() EZombieMood Mood = EZombieMood::Wander;
+	UPROPERTY() bool bSeesPlayer = false;
+	UPROPERTY() float Speed = 0;
+	UPROPERTY(EditAnywhere) TObjectPtr<USoundBase> Growl;
+
+	SIMULATE() void Think()
+	{
+		switch (Mood)
+		{
+		case EZombieMood::Wander:
+			if (bSeesPlayer) ChangeMood(EZombieMood::Chase);
+			break;
+		case EZombieMood::Chase:
+			AddActorWorldOffset(GetActorForwardVector() * Speed * Match::DeltaTime());
+			if (!bSeesPlayer) ChangeMood(EZombieMood::Wander);
+			break;
+		}
+	}
+
+	void ChangeMood(EZombieMood Next)
+	{
+		if (Mood == EZombieMood::Chase) Speed = 0;    // leaving
+		Mood = Next;
+		if (Mood == EZombieMood::Chase)               // entering
+		{
+			Speed = 600;
+			PlayGrowl();
+		}
+	}
+
+	VIEW_CALL() UFUNCTION() void PlayGrowl() { UGameplayStatics::PlaySoundAtLocation(this, Growl, GetActorLocation()); }
+};
+```
+
+## A table of states
+
+`StateMachine` is a shorter way to write the enum version. A table, declared once as a static field of the class,
+names what runs as each state is entered, every tick while the object is in it, and as it is left.
 
 ```cpp
 UENUM(BlueprintType)
@@ -57,7 +105,7 @@ public:
 };
 ```
 
-## When a state changes
+### When a state changes
 
 A state set is entered at the machine's next run, not at once: there the old state's exit runs, then the new state's
 enter, then its tick, all in that run. A state set inside an enter or a tick is entered at the run after, so one tick
@@ -85,7 +133,7 @@ In a Blueprint it is the **State Machine** node, under Cheetah > Match: wire a v
 that runs while the Actor is in it, with **Enter** and **Exit** pins ticked in Details. **Restart State Machine** and **Ticks In
 State** are nodes beside it.
 
-## Showing the state
+### Showing the state
 
 The state is a field, so what only this machine shows reads it as any other ([views](views.md)). To play something
 as the state changes, hear the field change on this machine, as the guard's alarm does: the handler is told the state

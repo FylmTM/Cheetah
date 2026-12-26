@@ -1,0 +1,121 @@
+settings
+{
+    title = "A class a state";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+component Bell
+{
+    Entity<Guard> guard;
+}
+
+[Tick]
+system Bell_Tick(Bell bell, World world)
+{
+    if (world.Has<Guard>(bell.guard)) Rules_Ring(world.Get<Guard>(bell.guard), bell.guard);
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    var guard = Spawn(Guard { seesPlayer = true });
+    Spawn(Bell { guard = guard });
+}
+
+component Guard
+{
+    bool seesPlayer;
+    float speed;
+    GuardState current;
+}
+
+event(EarlySpawned) Guard_Begin(mut Guard guard)
+{
+    Guard_ChangeState(GuardState { kind = 1 });
+}
+
+[Tick]
+system Guard_Tick(mut Guard guard, Time time)
+{
+    guard.current.Tick(time, guard, this);
+}
+
+void Rules_Ring(Guard guard, Entity guardEntity)
+{
+    Send(PurrShown_Game_int { self = guardEntity, line = 1644715769, a0 = 1 });
+}
+
+struct GuardState
+{
+    int kind;
+    float elapsed;
+
+    void GuardState_Enter(mut Guard guard, Entity guardEntity)
+    {
+    }
+
+    void GuardState_Tick(Time time, mut Guard guard, Entity guardEntity)
+    {
+    }
+
+    void GuardState_Exit(mut Guard guard)
+    {
+    }
+
+    void PatrolState_Tick(mut Guard guard, Entity guardEntity)
+    {
+        if (guard.seesPlayer) Guard_ChangeState(GuardState { kind = 2 }) at guardEntity with guard;
+    }
+
+    void ChaseState_Enter(mut Guard guard, Entity guardEntity)
+    {
+        guard.speed = 6;
+        Send(PurrShown_Game_int { self = guardEntity, line = 1644715769, a0 = 3 });
+    }
+
+    mut void ChaseState_Tick(Time time, mut Guard guard, Entity guardEntity)
+    {
+        elapsed += time.delta;
+        if (elapsed > 1) Guard_ChangeState(GuardState { kind = 1 }) at guardEntity with guard;
+    }
+
+    void ChaseState_Exit(mut Guard guard)
+    {
+        guard.speed = 0;
+    }
+
+    void Enter(mut Guard guard, Entity guardEntity)
+    {
+        if (kind == 1) GuardState_Enter(guard, guardEntity);
+        else if (kind == 2) ChaseState_Enter(guard, guardEntity);
+    }
+
+    mut void Tick(Time time, mut Guard guard, Entity guardEntity)
+    {
+        if (kind == 1) PatrolState_Tick(guard, guardEntity);
+        else if (kind == 2) ChaseState_Tick(time, guard, guardEntity);
+    }
+
+    void Exit(mut Guard guard)
+    {
+        if (kind == 1) GuardState_Exit(guard);
+        else if (kind == 2) ChaseState_Exit(guard);
+    }
+}
+
+void Guard_ChangeState(GuardState next) given (mut Guard guard, Entity self)
+{
+    guard.current.Exit(guard);
+    guard.current = next;
+    guard.current.Enter(guard, self);
+}
+
+[Shown]
+event PurrShown_Game_int
+{
+    Entity self;
+    int line;
+    int a0;
+}

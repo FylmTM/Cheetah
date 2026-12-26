@@ -1,0 +1,84 @@
+settings
+{
+    title = "A data class's fields named as what its methods are handed";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+component Crate
+{
+    int number;
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Worker);
+}
+
+component Worker
+{
+    Step step;
+    Clock clock = Clock { };
+    Counter counter;
+}
+
+event(EarlySpawned) Worker_Begin(mut Worker worker)
+{
+    worker.step = Step { kind = 1 };
+}
+
+[Tick]
+system Worker_Tick(mut Worker worker, Time time)
+{
+    worker.step.Tick(time, worker);
+    worker.clock.Run(time);
+    worker.counter.Run(time);
+}
+
+struct Step
+{
+    int kind;
+    float time;
+    int world;
+
+    mut void Wait_Tick(Time tickTime, mut Worker worker)
+    {
+        time += tickTime.delta;
+        if (time > 1) worker.step = Step { kind = 2 };
+    }
+
+    mut void Make_Tick(mut Worker worker)
+    {
+        world++;
+        Spawn(Crate { number = world });
+        if (world == 3) worker.step = Step { kind = 1 };
+    }
+
+    mut void Tick(Time tickTime, mut Worker worker)
+    {
+        if (kind == 1) Wait_Tick(tickTime, worker);
+        else if (kind == 2) Make_Tick(worker);
+    }
+}
+
+struct Clock
+{
+    float time;
+
+    mut void Run(Time tickTime)
+    {
+        time += tickTime.delta;
+    }
+}
+
+struct Counter
+{
+    float time;
+
+    mut void Run(Time tickTime)
+    {
+        time += tickTime.delta;
+    }
+}
