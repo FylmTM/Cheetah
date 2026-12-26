@@ -25,7 +25,6 @@ public static class PlainMembers
         ["List<T>.Indexed"] = "the same list: a hint to the compiler",
         ["Found<T>.Enumerator.Dispose"] = "nothing to let go of",
         ["BehaviorTree<T>.*"] = Declared,
-        ["StateMachine<T, TState>.State"] = Declared,
         ["PurrTaskBuilder.*"] = Compiled,
         ["PurrTaskBuilder<T>.*"] = Compiled,
         ["ActionCallbacks.*"] = "only code the lowering writes names it",

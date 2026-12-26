@@ -44,7 +44,7 @@ const record = join(here, "built-from.txt");
 const both = ["LocalCommands.cs", ...["PurrNet.Cheetah.cs", "PurrNet.Cheetah.Language.cs", "PurrNet.Cheetah.Generic.cs",
     "PurrNet.Cheetah.Identity.References.cs", "NativeArgument.Layout.cs", "PurrTask.cs", "PurrNet.Cheetah.PlainCSharp.Simulated.cs",
     "PurrNet.Cheetah.Authentication.cs", "PurrGeometry.cs", "PurrMeshCollider.cs", "PurrNavigation.cs", "PurrChunks.cs",
-    "PurrBehaviorTrees.cs", "PurrStateMachines.cs"].map((name) => join("Api", name))];
+    "PurrBehaviorTrees.cs"].map((name) => join("Api", name))];
 const text = (file) => readFileSync(file, "utf8").replaceAll("\r\n", "\n");
 const theirs = dirname(godotAnalyzerFolder);
 function have(to, wanted, from) {

@@ -324,7 +324,7 @@ namespace PurrNet.Cheetah.CSharp
             Line(depth, "}");
         }
 
-        // What a function that runs leaves is given (a tree's, a state machine's; Lowerer.StateMachines.cs): the component
+        // What a function that runs a tree's leaves is given: the component
         // that keeps its place, to change, and the clock. What the leaves need purrc adds. A static leaf that takes the
         // agent as a parameter is passed it, and its entity where it needs that.
         string RunnerGiven(INamedTypeSymbol agent, IEnumerable<IMethodSymbol> leaves)

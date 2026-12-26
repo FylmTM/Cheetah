@@ -426,11 +426,9 @@ configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-kept-animat
 purr_e2e_test(identity_kept_animators SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_kept_animators/game.purr"
     e2e/identity_kept_animators.purr "${PROJECT_SOURCE_DIR}/packages/animator/animator_bridge.c"
     PACKAGES Animator "${PROJECT_SOURCE_DIR}/packages/animator/animator.purr")
-# A state machine written in C#, run: each state's enter, simulate and exit at the machine's run, a restart from an
-# event (compiler/csharp/tests/state-machines)
-configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/state-machines/state-machines.purr.expected"
-    "${CMAKE_CURRENT_BINARY_DIR}/state_machines_run/game.purr" COPYONLY)
-purr_e2e_test(state_machines_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/state_machines_run/game.purr"
+# The `machine` statement Unreal's State Machine node lowers to, run: each state's enter, simulate and exit at the
+# machine's run, a restart from an event
+purr_e2e_test(state_machines_run SOURCES e2e/state_machines_run.purr
     PACKAGES StateMachines "${PROJECT_SOURCE_DIR}/packages/statemachines/statemachines.purr")
 # Two behavior trees on one class, as C#, GDScript and TypeScript are lowered: each goes on from its own place
 set(PURR_TWO_TREES_csharp "compiler/csharp/tests/behavior-trees-two/behavior-trees-two.purr.expected")

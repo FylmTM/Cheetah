@@ -456,31 +456,6 @@ export interface SimBehaviorTree {
     used: boolean;
 }
 
-/** One state of a StateMachine: its enum member and its methods (null for one it hasn't). */
-export interface SimState {
-    readonly member: string;
-    readonly node: ts.Expression;
-    readonly enter: SimMethod | null;
-    readonly simulate: SimMethod | null;
-    readonly exit: SimMethod | null;
-}
-
-/** A `static readonly` StateMachine over an enum field of its class. */
-export interface SimStateMachine {
-    readonly owner: SimClass;
-    readonly name: string;
-    readonly node: ts.PropertyDeclaration;
-    /** The enum field that holds the state, and its enum's name in Purr. */
-    readonly field: string;
-    readonly enumName: string;
-    /** The component's hidden field (`purrMachine_<name>`) and the Purr function written for it. */
-    readonly place: string;
-    readonly run: string;
-    readonly states: readonly SimState[];
-    /** Run somewhere, so its Run is written. */
-    used: boolean;
-}
-
 export interface SimClass {
     readonly nativeOnly?: boolean;
     readonly name: string;
@@ -491,7 +466,6 @@ export interface SimClass {
     readonly fields: SimField[];
     readonly statics: SimField[];
     readonly behaviorTrees: SimBehaviorTree[];
-    readonly stateMachines: SimStateMachine[];
     readonly locals: string[];
     readonly methods: SimMethod[];
     /** Its statics' singleton in Purr, RunnerStatics. */

@@ -2786,12 +2786,10 @@ func _name(e: Dictionary, target: bool) -> Array:
 		_made_after(lower._classes[owner].fields[id], e)
 		return ["%s.%s" % [PurrLower._comp_name(owner), id], lower.field_ctx_type(lower._classes[owner].fields[id], owner)]
 	# Simulated `static var` on this class or an ancestor (`<Class>Statics` singleton)
-	# Its own tree or machine, or an ancestor's: _form_place says whose code may run it
+	# Its own tree, or an ancestor's: _form_place says whose code may run it
 	for a in [info.get("name", "")] + info.get("chain", []):
 		if lower._behavior_trees.has("%s.%s" % [a, id]):
 			return ["", "BehaviorTree:%s.%s" % [a, id]]
-		if lower._state_machines.has("%s.%s" % [a, id]):
-			return ["", "StateMachine:%s.%s" % [a, id]]
 	var st_owner := lower.declaring(info.get("name", ""), "statics", id)
 	if st_owner != "":
 		if target:
@@ -3442,8 +3440,6 @@ func _attr(e: Dictionary, target: bool) -> Array:
 		if lower._classes.has(obj.id):
 			if lower._behavior_trees.has("%s.%s" % [obj.id, name]):
 				return ["", "BehaviorTree:%s.%s" % [obj.id, name]]
-			if lower._state_machines.has("%s.%s" % [obj.id, name]):
-				return ["", "StateMachine:%s.%s" % [obj.id, name]]
 			var st_cls := lower.declaring(obj.id, "statics", name)
 			if st_cls != "":
 				if target:
@@ -4154,8 +4150,6 @@ func _called(e: Dictionary) -> Array:
 		return _animator_transition_method(e, o[0], name)
 	if o[1].begins_with("BehaviorTree:"):
 		return _behavior_tree_call(e, o[1].substr(13), name)
-	if o[1].begins_with("StateMachine:"):
-		return _state_machine_call(e, o[1].substr(13), name)
 	if o[1].begins_with("Array["):
 		return _array_method(e, o[0], o[1], name, args, texts, callee.obj)
 	if o[1].begins_with("Dictionary["):
@@ -6794,26 +6788,7 @@ func _reset_other(bti: Dictionary, node: Dictionary) -> Array:
 	return [_edited(bti.cls, o[0], "edited.%s.Reset();" % bti.place, []), "void"]
 
 
-# A state machine's run, restart or ticks_in on this node
-func _state_machine_call(e: Dictionary, key: String, name: String) -> Array:
-	var smi: Dictionary = lower._state_machines[key]
-	if smi.bad:   # said where it's declared
-		return ["", ""]
-	if not name in ["run", "restart", "ticks_in"]:
-		err(e, "PGD0101", "`StateMachine` has no method `%s` here. Use `run(self)`, `restart(self)` or `ticks_in(self)`." % name)
-		return ["", ""]
-	var place := _form_place(e, smi, name, "state machine", "To change another node's state, set its `%s` field" % smi.state)
-	if place == "":
-		return ["", ""]
-	if name == "restart":
-		return [place + ".Restart()", "void"]
-	if name == "ticks_in":
-		needs.time = true
-		return [place + ".TicksIn(time.tick)", "int"]
-	return [_form_run(smi), "void"]
-
-
-# Where this node keeps its place in a tree or a machine: a field of the component of the script that declares it, so it
+# Where this node keeps its place in a tree: a field of the component of the script that declares it, so it
 # takes `self`. "" after saying what's wrong with the call.
 func _form_place(e: Dictionary, form: Dictionary, name: String, what: String, another: String) -> String:
 	# The function's own script, which is an ancestor's for a function copied as a child's (purr_lower.gd, _overrides)
@@ -6826,11 +6801,10 @@ func _form_place(e: Dictionary, form: Dictionary, name: String, what: String, an
 		err(e, "PGD0101", "Pass `self`: `%s.%s(self)`. %s." % [form.field, name, another])
 		return ""
 	# In a copy for a script under the form's, its place is in the form's script's component, a parent's here
-	var access := 1 if name == "ticks_in" else 2
 	if info.name == form.cls:
-		needs.comp = maxi(needs.comp, access)
+		needs.comp = 2
 		return "%s.%s" % [comp, form.place]
-	needs.parents[form.cls] = maxi(needs.parents.get(form.cls, 0), access)
+	needs.parents[form.cls] = 2
 	return "%s.%s" % [PurrLower._comp_name(form.cls), form.place]
 
 

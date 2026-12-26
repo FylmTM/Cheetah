@@ -8,7 +8,6 @@ import {
     ANIMATOR, ANIM_STATE_INFO, ANIM_TRANSITION_INFO, AUDIENCE, BEHAVIOR_STATUS, BODY_TYPE, BOOL, CHUNK, FLOAT, GEO_BOUNDS, GEO_MESH, INT, INT3, NAV_HIT, NAV_MESH, NAV_NEAREST, NAV_PATH, NAV_PATH_STATUS, PLAYER, PLAYER_CAMERA, QUAT, TEXT, VEC2, VEC3, VISIBILITY_GROUP, VOID, WHEEL,
     articled, CARRIED, heardByEach, holdsText, problemAt, purrLocal, purrType, purrWord, sameType, spoken, viewCallEvent, viewCallRoot,
     type Problem, type PType, type Shown, type SimBehaviorTree, type SimClass, type SimEntity, type SimEntitySlot, type SimMethod, type SimStruct,
-    type SimStateMachine,
 } from "./model.js";
 import { Out } from "./out.js";
 import { objects } from "../shared.js";
@@ -3802,11 +3801,6 @@ export class Code {
                 const bt = btCls?.behaviorTrees.find(b => b.name === object.name.text);
                 if (bt) return this.behaviorTreeCall(bt, name, node);
             }
-            if (ts.isPropertyAccessExpression(object) && (name === "run" || name === "restart" || name === "ticksIn")) {
-                const smCls = this.staticsAt(object.expression);
-                const sm = smCls?.stateMachines.find(s => s.name === object.name.text);
-                if (sm) return this.stateMachineCall(sm, name, node);
-            }
             const event = this.eventAt(object);
             if (event) {
                 throw this.refuse("PTS0002", node, `Send an event with Match.send: Match.send(${event.name}, { ... })`);
@@ -5730,22 +5724,11 @@ export class Code {
         return { code: `${edit}.${bt.place}.Reset()`, type: VOID };
     }
 
-    /** A state machine's run, restart or ticksIn on this entity. */
-    private stateMachineCall(sm: SimStateMachine, name: string, node: ts.CallExpression): Value {
-        const place = this.formPlace(sm, name, node, `To change another entity's state, set its ${sm.field} field.`);
-        if (name === "restart") return { code: `${place}.Restart()`, type: VOID };
-        if (name === "ticksIn") {
-            this.needs.time = true;
-            return { code: `${place}.TicksIn(purrTime.tick)`, type: INT };
-        }
-        return { code: this.formRun(sm, sm.states.flatMap(s => [s.enter, s.simulate, s.exit])), type: VOID };
-    }
-
     /**
-     * Where this entity keeps its place in a tree or a machine: a field of the component of the class that declares it,
-     * so it takes `this`, in that class's own methods. `another`: what to do about another entity's.
+     * Where this entity keeps its place in a tree: a field of the component of the class that declares it, so it takes
+     * `this`, in that class's own methods. `another`: what to do about another entity's.
      */
-    private formPlace(form: SimBehaviorTree | SimStateMachine, name: string, node: ts.CallExpression, another: string): string {
+    private formPlace(form: SimBehaviorTree, name: string, node: ts.CallExpression, another: string): string {
         if (this.isInput) throw this.refuse("PTS0002", node, "An input's sample can only read devices");
         const [arg] = this.args(node, 1);
         if (arg!.kind !== ts.SyntaxKind.ThisKeyword || this.method.isStatic) {
@@ -5756,13 +5739,13 @@ export class Code {
             throw this.refuse("PTS0002", node, `${form.name} is ${form.owner.name}'s: call ${form.owner.name}.${form.name}.${name}(this) in ` +
                 `${form.owner.name}'s own methods, which run for ${this.method.owner.name} too.`);
         }
-        this.need(form.owner, name === "ticksIn" ? 1 : 2);
+        this.need(form.owner, 2);
         // Where the tick runs apart for a class under it, its place is still in the form's class's component
         return `${this.componentName(form.owner)}.${form.place}`;
     }
 
     /** A call of its Run, and that each of the `methods` it runs is written. */
-    private formRun(form: SimBehaviorTree | SimStateMachine, methods: readonly (SimMethod | null)[]): string {
+    private formRun(form: SimBehaviorTree, methods: readonly (SimMethod | null)[]): string {
         form.used = true;
         for (const m of methods) if (m) this.ctx.use(this.tree.variant(m, form.owner, "function"));
         return `${form.run}()`;

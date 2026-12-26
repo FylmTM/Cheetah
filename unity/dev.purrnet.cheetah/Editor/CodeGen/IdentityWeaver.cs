@@ -869,13 +869,12 @@ namespace PurrNet.Cheetah.CodeGen
             }
 
             foreach (var m in lowered.ToList()) Walk(m, simCalled);
-            // BehaviorTree<T> and StateMachine<T, TState> static field initializers live in .cctor and reference leaf
+            // BehaviorTree<T> static field initializers live in .cctor and reference leaf
             // lambdas in compiler-generated <>c closures.
             foreach (var m in allMethods)
             {
                 if (m.Name == ".cctor" && m.DeclaringType != null && Simulated(m.DeclaringType)
-                    && m.DeclaringType.Fields.Any(f => f.IsStatic && (f.FieldType.Name.StartsWith("BehaviorTree`", StringComparison.Ordinal)
-                        || f.FieldType.Name.StartsWith("StateMachine`", StringComparison.Ordinal))))
+                    && m.DeclaringType.Fields.Any(f => f.IsStatic && f.FieldType.Name.StartsWith("BehaviorTree`", StringComparison.Ordinal)))
                     Walk(m, simCalled, allowNested: true);
             }
             foreach (var m in allMethods)

@@ -1,6 +1,6 @@
-// A state machine written in C# (compiler/csharp/tests/state-machines, whose lowered Purr this is), run: a guard
-// patrols, chases what it sees (entering with a shout, leaving calm), attacks after 30 ticks of chasing, is made to
-// attack again by an event, and patrols when it loses sight. Every count below is worked out by hand from the C#.
+// The `machine` statement (state_machines_run.purr), run: a guard patrols, chases what it sees (entering with a shout,
+// leaving calm), attacks after 30 ticks of chasing, is made to attack again by an event, and patrols when it loses
+// sight. Every count below is worked out by hand.
 
 #include "game.h"
 #include "purr_test.h"

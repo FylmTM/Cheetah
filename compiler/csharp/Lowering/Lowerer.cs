@@ -313,7 +313,6 @@ namespace PurrNet.Cheetah.CSharp
             WriteReached(); Did?.Invoke("WriteReached");
             GodotEmitSupport();
             EmitBehaviorTrees();
-            EmitStateMachines();
             Plain(); Did?.Invoke("Plain");
             ScanSubscriptions(); Did?.Invoke("ScanSubscriptions");
             ViewCallRules(); Did?.Invoke("ViewCallRules"); // What a [ViewCall] can't be or take (Identity.ViewCall)
