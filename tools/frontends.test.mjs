@@ -385,7 +385,7 @@ test("tools/release.mjs --targets and .github/validate-plan.mjs read from regist
     assert.match(planRun.stdout, /^web_packages=yes$/m);
     const plan = Object.fromEntries(planRun.stdout.trim().split(/\r?\n/).map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]));
     assert.deepEqual(JSON.parse(plan.frontends).include.map((m) => m.part + (m.shard ?? "")), ["conformance", "godot1", "godot2", "godot3", "unreal1", "unreal2", "unreal3"]);
-    assert.deepEqual(JSON.parse(plan.unity).include.filter((m) => m.project === "Identities").map((m) => m.part), ["1/2", "2/2"]);
+    assert.deepEqual(JSON.parse(plan.unity).include.filter((m) => m.project === "Identities" && m.editor === plan.editor).map((m) => m.part), ["1/2", "2/2"]);
 
     const winOnly = spawnSync(process.execPath, [join(ROOT, ".github/validate-plan.mjs")], {
         cwd: ROOT,

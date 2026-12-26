@@ -21,13 +21,8 @@
 # `ios`, the same in a simulator on a Mac, `unreal-editor` on a dedicated Windows machine, and `unreal-linux`
 # or `unreal-linux-smoke` on a larger GitHub-hosted runner.
 #
-<<<<<<< HEAD
-# Not every push: dev is pushed to many times a day, and a run takes some thirty machines. The repository is public, so
-# GitHub's standard machines cost nothing; a larger one (unreal-linux) is billed.
-=======
 # Not every push: dev is pushed to many times a day. GitHub's standard machines are free for a public repository,
 # Macs too; the larger ones are billed.
->>>>>>> origin/dev
 name: Validate
 run-name: Validate ${{ inputs.ref }} (${{ inputs.systems }}, ${{ inputs.suites }})
 
@@ -640,10 +635,6 @@ jobs:
           PURR_IOS_SIMULATOR="$device" ctest --preset ios-simulator --timeout 900 --no-tests=error \
             -R "$(cat build/ios-simulator/cpu_tests.txt)"
 
-<<<<<<< HEAD
-  # Godot and Unreal's engine-independent tests share the Windows toolchain and installed purr: Unreal's and Godot's in
-  # shards (Godot's one test at a time in each: some share ports and folders) and every front end compared, side by side.
-=======
   # Mac games are universal whatever engine they're of: built here by a purr made as a release's is, played on this CPU,
   # and kept for the Intel Mac below. The tests that pin a simulation's bits are built here too: Homebrew has no LLVM
   # ready for an Intel Mac.
@@ -773,8 +764,8 @@ jobs:
           ctest --test-dir build/macos-x86_64 --output-on-failure -j "$(sysctl -n hw.ncpu)" --timeout 900 --no-tests=error \
             -R "$(cat build/macos-x86_64/cpu_tests.txt)"
 
-  # Godot and Unreal's engine-independent tests share the Windows toolchain and installed purr.
->>>>>>> origin/dev
+  # Godot and Unreal's engine-independent tests share the Windows toolchain and installed purr: Unreal's and Godot's in
+  # shards (Godot's one test at a time in each: some share ports and folders) and every front end compared, side by side.
   windows-frontends:
     name: Windows frontend tests (${{ matrix.part }}${{ matrix.shard && format(' {0}/{1}', matrix.shard, matrix.shards) || '' }})
     needs: plan

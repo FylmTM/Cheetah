@@ -537,7 +537,7 @@ jobs:
     strategy:
       fail-fast: false
       # One seat each of the organization's Unity license, given back after: as many as Validate takes at once
-      max-parallel: 6
+      max-parallel: 7
       # The newest of each line from the package's oldest ("unity" in its package.json) that game-ci has an image of:
       # hub.docker.com/r/unityci/editor/tags. A new Unity line is added here.
       # 6000.0's last without extended support: the builds after it start with an Enterprise or Industry license alone
