@@ -1,0 +1,10 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://Truck.cs" id="truck"]
+[ext_resource type="Script" path="res://addons/purr/csharp/PurrCar.cs" id="pedals"]
+
+[node name="Truck" type="VehicleBody3D"]
+script = ExtResource("truck")
+
+[node name="PurrCar" type="Node" parent="."]
+script = ExtResource("pedals")

@@ -1064,17 +1064,28 @@ static partial class Program
         return Lowerer.Lower(compilation, root, inProject, inputManager != null && File.Exists(inputManager) ? File.ReadAllText(inputManager) : null);
     }
 
-    // The addon's own PurrCar, a simulated class like the game's, for a game that names it: the project's file, and
-    // purr-cs's own copy where the C# is in no project (a test, a page's example)
+    // The addon's own PurrCar, a simulated class like the game's, for a game whose C# names it or whose scenes have one:
+    // the project's file, and purr-cs's own copy where the C# is in no project (a test, a page's example)
     static SyntaxTree PurrCar(List<SyntaxTree> trees, string root, CSharpParseOptions parse)
     {
-        if (!trees.Any(tree => tree.GetRoot().DescendantTokens().Any(token => token.IsKind(SyntaxKind.IdentifierToken) && token.ValueText == "PurrCar")))
+        if (!trees.Any(tree => tree.GetRoot().DescendantTokens().Any(token => token.IsKind(SyntaxKind.IdentifierToken) && token.ValueText == "PurrCar"))
+            && (root == null || !SceneHas(root, "res://addons/purr/csharp/PurrCar.cs", true)))
             return null;
         string path = Path.Combine(root ?? "", "addons", "purr", "csharp", "PurrCar.cs");
         if (File.Exists(path))
             return CSharpSyntaxTree.ParseText(File.ReadAllText(path), parse, path);
         using var its = new StreamReader(typeof(Program).Assembly.GetManifestResourceStream("PurrCar.cs"));
         return CSharpSyntaxTree.ParseText(its.ReadToEnd(), parse, path);
+    }
+
+    // Whether a scene of a Godot project (its .tscn files, by the folders PurrBuild._scene_files reads) has a node of
+    // the script at `path`
+    static bool SceneHas(string folder, string path, bool top)
+    {
+        var at = new DirectoryInfo(folder);
+        return at.EnumerateFiles("*.tscn").Any(scene => File.ReadAllText(scene.FullName).Contains("path=\"" + path + "\"", StringComparison.Ordinal))
+            || at.EnumerateDirectories().Any(sub => !sub.Name.StartsWith(".", StringComparison.Ordinal) && !(top && sub.Name == "addons")
+                && (sub.Attributes & FileAttributes.ReparsePoint) == 0 && SceneHas(sub.FullName, path, false));
     }
 
     // What the Purr files declare, as C#, added to the references: dev.purrnet.cheetah.generated's assembly. A

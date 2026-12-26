@@ -19,11 +19,13 @@ func _initialize() -> void:
 	_component()
 	_pedals()
 	_instantiated()
+	_pedals_in_scene()
 	print("%d of %d car scenes as they should be" % [cases - failed, cases])
 	quit(1 if failed > 0 else 0)
 
 
-func _lower(root: Node3D, scripts := []) -> PurrLower:
+# `files`: with the project's scene files looked through, as the build does
+func _lower(root: Node3D, scripts := [], files := false) -> PurrLower:
 	var scene := []
 	var build := PurrBuild.new()
 	var simulated := {}
@@ -32,6 +34,8 @@ func _lower(root: Node3D, scripts := []) -> PurrLower:
 	build._walk(root, root, simulated, scene)
 	var lower := PurrLower.new()
 	lower.scene_reader = func(path: String) -> Dictionary: return build._scene_root(path, simulated)
+	if files:
+		lower.set("pedals_finder", Callable(build, "_scenes_have_pedals"))
 	lower.lower(scripts, scene, {}, "Test")
 	root.free()
 	return lower
@@ -243,3 +247,27 @@ func _instantiated() -> void:
 	_case("a car code instantiates comes with its wheels, held by its fields", _lower(_root([garage]),
 		[{"path": "res://tests/case_garage.gd", "text": code}, {"path": car_path, "text": text}]),
 		["Vehicles.VehicleWheel { position = float3(0.8, 0.0, 1.3)", "left = ", "rear = "])
+
+
+# A PurrCar only the scene of a car that code instantiates has: no script names it, and the main scene has none
+func _pedals_in_scene() -> void:
+	var text := "class_name CaseQuiet\n" + _code("")
+	var car := _car(text)
+	car.add_child(_purr_car("PurrCar"))
+	for n in car.get_children():
+		n.owner = car
+	var packed := PackedScene.new()
+	packed.pack(car)
+	ResourceSaver.save(packed, "res://tests/case_quiet.tscn")
+	car.free()
+	var fields := "extends SimulatedIdentity\n\n@export var quiet: PackedScene\n"
+	_write("res://tests/case_depot.gd", fields)
+	var depot := Node3D.new()
+	depot.name = "Depot"
+	depot.set_script(load("res://tests/case_depot.gd"))
+	depot.set("quiet", load("res://tests/case_quiet.tscn"))
+	var code := fields + "\nfunc _ready() -> void:\n\tSimulated.on(tick, _step)\n\nfunc _step(_delta: float) -> void:\n\tvar made := quiet.instantiate() as CaseQuiet\n\tget_parent().add_child(made)\n"
+	_case("a PurrCar no script names is in a car code instantiates", _lower(_root([depot]),
+		[{"path": "res://tests/case_depot.gd", "text": code}, {"path": car_path, "text": text}], true),
+		["PurrCar { top_speed = 20.0", "system Godot_DriveCars("])
+	DirAccess.remove_absolute("res://tests/case_quiet.tscn")
