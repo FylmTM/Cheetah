@@ -97,6 +97,14 @@ they share.
 | [Curves](curves.md) | A curve's asset, or one drawn in Details, read in simulated code |
 :::
 
+:::godot godot-csharp
+| Page | What it answers |
+|---|---|
+| [State machines](state-machines.md) | Different code depending on what an object is doing |
+| [Long work on another thread](workers.md) | A worker and its result, with or without a match |
+| [Call a native function](native-functions.md) | A buffer of values worked on in native code |
+:::
+
 :::unity godot-csharp
 | Page | What it answers |
 |---|---|
@@ -116,6 +124,13 @@ they share.
 | [Navigation](navigation.md) | Paths over walkable ground, rays along it, the nearest walkable point |
 | [Procedural geometry](geometry.md) | Meshes made in code, and colliders made from them |
 | [Endless worlds](chunks.md) | Chunks streamed to the players near them |
+
+:::godot godot-csharp
+| Page | What it answers |
+|---|---|
+| [Cars and wheels](cars.md) | A body held up and driven by its wheels |
+| [VR: a headset and hands](vr.md) | A headset and two hands as a player's input |
+:::
 
 ## Playing together
 

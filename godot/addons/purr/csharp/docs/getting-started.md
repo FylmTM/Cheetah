@@ -5,7 +5,8 @@
 A cube for each player, moved with the arrow keys, played by two people. It takes two scripts and about ten minutes.
 Every page is listed in [index.md](index.md).
 
-You need Godot's .NET build and the .NET SDK 8.0.400 or newer. For GDScript, open
+You need Godot's .NET build, 4.4 or newer, and the .NET SDK 8.0.400 or newer (10 or newer for Godot 4.8).
+For GDScript, open
 [GDScript setup](https://github.com/PurrNet/Cheetah-Godot/blob/main/addons/purr/docs/getting-started.md)
 and [GDScript tests](https://github.com/PurrNet/Cheetah-Godot/blob/main/addons/purr/docs/testing.md).
 
@@ -22,7 +23,7 @@ load the addon twice. Without the editor (a CI runner), see [Testing your game](
 
 Then make the project's C# solution, if it has none: **Project > Tools > C# > Create C# solution**. Godot writes
 `<your project>.csproj`. Add the `<Import ... />` line to it, before `</Project>`, and keep what Godot wrote around
-it: its version is your Godot's (4.7.2 here).
+it: its versions are your Godot's (4.7.2 here; Godot 4.8 writes `net10.0`).
 
 ```xml
 <Project Sdk="Godot.NET.Sdk/4.7.2">

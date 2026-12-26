@@ -1154,8 +1154,7 @@ You can also take just `PurrRigidbody body` to see every shown body.
 :::godot-csharp
 `[View] static void DisplayCrate(Crate crate)` receives each shown crate. Use the script class that extends
 `SimulatedRigidBody3D` to read the body. A plain static view takes simulated nodes or `Entity`.
-To read an optional `IComponent` struct, use a [native view](visibility.md#predicting-without-a-secret)
-to copy its visible fields into local display state.
+To read an `IComponent` struct a crate may have, ask the crate: `if (crate.TryGetComponent(out Loot loot))`.
 :::
 
 :::godot
