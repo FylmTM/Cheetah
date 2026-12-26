@@ -1,0 +1,39 @@
+scene Main { }
+
+component Truck
+{
+    int Ticks;
+}
+
+event(EarlySpawned) Truck_Setup(with Main)
+{
+    Spawn(Truck, Box3D.Body, Vehicles.Vehicle);
+}
+
+[Tick]
+system Truck_Count(mut Truck truck)
+{
+    truck.Ticks++;
+}
+
+namespace PurrNet.Cheetah
+{
+    [Before(Box3D.PhysicsStages.Step)]
+    component PurrCar
+    {
+        float TopSpeed = 40;
+        float ReverseSpeed = 10;
+        float Acceleration = 8;
+        float Braking = 12;
+        float SteerAngle = 35;
+        float SteerAngleAtTopSpeed = 8;
+        float SteerSpeed = 150;
+        float AntiRoll = 0.5;
+        float Downforce;
+        float Throttle;
+        float Steer;
+        float Brake;
+        bool Handbrake;
+        float Speed;
+    }
+}
