@@ -585,7 +585,7 @@ static inline void purr_run_correct_views(void *user, const purr_view_correction
 // in milliseconds, and of the times the world was sent again, those that
 // followed a confirmed tick coming out otherwise on this machine, where it
 // has the whole world (purr_client_status.resyncs; the rest are its
-// world_resends). A value joins
+// world_resends), and how many confirmed ticks go to a rollback. A value joins
 // at the end, so a page that reads the first ones by their place keeps
 // reading them.
 static inline void purr_run_netcode(const purr_session_status *status, const uint64_t update_ns, const uint64_t work_ns)
@@ -597,6 +597,7 @@ static inline void purr_run_netcode(const purr_session_status *status, const uin
         (double)c->again_ticks, (double)c->run_ticks, (double)c->ahead_ticks, (double)c->resyncs + (double)c->world_resends,
         (double)purr_run_corrections, (double)purr_run_view_resets, (double)update_ns * 1e-6, (double)work_ns * 1e-6,
         (double)c->rollback_ms, (double)c->rollback_most_ms, (double)c->resim_ms, (double)c->resyncs,
+        (double)c->rollback_pace,
     };
     purr_platform_netcode(values, (uint32_t)(sizeof values / sizeof values[0]));
 }

@@ -378,6 +378,101 @@ PURR_TEST(corrections_double_errors_remain_private_and_reset_on_replacement)
     free(a); free(b);
 }
 
+// Half is gone in a half-life, and the rest at the speed it has by then: it ends, in as many frames as it's drawn in
+PURR_TEST(corrections_end_at_a_steady_speed_at_any_frame_rate)
+{
+    static const int rates[] = {30, 60, 144, 1000};
+    for (int r = 0; r < 4; r++) {
+        start(); scalar(&before, 20); scalar(&after, 10);
+        Body turned = purr_get_Body(&before, BODY);
+        turned.state.pose.rotation = purr_axisangle_q(purr_f3(0, 1, 0), 0.8f);
+        purr_set_Body(&before, BODY, turned);
+        turned = purr_get_Body(&after, BODY);
+        turned.state.pose.rotation = purr_identity_q();
+        purr_set_Body(&after, BODY, turned);
+        correct_on(&local, 1);
+        const float seconds = 1.0f / (float)rates[r];
+        float at = 0, was = 10, fastest = 0;
+        while (at < 0.25f) {
+            purr_local_age_views(&local, seconds, 0.075f);
+            at += seconds;
+            frame_on(&local, &after, NULL, &after, 1);
+            const float left = local.Observed.first.pose.scalar - 10;
+            const float lives = at / 0.075f;
+            const float line = 0.5f - 0.34657359f * (lives - 1);
+            const float share = lives <= 1 ? purr_exp_f(-0.69314718f * lives) : line > 0 ? line : 0;
+            PURR_CHECK(purr_abs_f(left - 10 * share) < 0.002f);
+            PURR_CHECK(purr_abs_f(purr_dot_q(local.Observed.first.pose.rotation, purr_axisangle_q(purr_f3(0, 1, 0), 0.8f * share))) > 0.9999f);
+            if (was - left > fastest) fastest = was - left;
+            was = left;
+        }
+        PURR_CHECK(fastest <= 10 * 0.69314718f * seconds / 0.075f + 0.001f); // Never faster than it began
+        PURR_CHECK(was == 0);
+        PURR_CHECK(local.purr_corrections_Body.rows.count == 0 && !local.purr_correction_Camera.valid);
+    }
+}
+
+// Another wrong guess on the way is added to what's left, which goes on at the speed it went
+PURR_TEST(corrections_go_on_at_their_speed_as_more_is_added)
+{
+    start(); scalar(&before, 18); scalar(&after, 10);
+    correct_on(&local, 1);
+    purr_local_age_views(&local, 0.1125f, 0.075f); // One and a half half-lives
+    const float left = 0.5f - 0.34657359f * 0.5f;
+    purr_world_copy(&before, &after);
+    Body b = purr_get_Body(&after, BODY);
+    b.state.pose.ordinary += 3;
+    purr_set_Body(&after, BODY, b);
+    correct_on(&local, 1);
+    purr_local_age_views(&local, 0.0375f, 0.075f);
+    frame_on(&local, &after, NULL, &after, 1);
+    PURR_CHECK(near(local.Observed.first.pose.scalar, 10 + 8 * (left - 0.34657359f * 0.5f)));
+    PURR_CHECK(near(local.Observed.center.x, 10 + 8 * (left - 0.34657359f * 0.5f)));
+    purr_world_copy(&before, &after);
+    scalar(&before, 11);
+    correct_on(&local, 1);
+    const float now = 8 * (left - 0.34657359f * 0.5f) + 1;
+    purr_local_age_views(&local, 0.0375f, 0.075f);
+    frame_on(&local, &after, NULL, &after, 1);
+    PURR_CHECK(near(local.Observed.first.pose.scalar, 10 + now - 8 * 0.34657359f * 0.5f));
+    // One bigger than the first ever was begins again: half of it is gone in a half-life
+    purr_world_copy(&before, &after);
+    scalar(&before, 40);
+    correct_on(&local, 1);
+    const float more = now - 8 * 0.34657359f * 0.5f + 30;
+    purr_local_age_views(&local, 0.075f, 0.075f);
+    frame_on(&local, &after, NULL, &after, 1);
+    PURR_CHECK(purr_abs_f(local.Observed.first.pose.scalar - (10 + more * 0.5f)) < 0.0001f);
+}
+
+// A player who strafes with a stick that is never still, looking around all the while: every tick's guess is wrong by a
+// little, in place and in turn, and the big wrong guess before them is over as soon as if they had been right
+PURR_TEST(corrections_small_ones_every_tick_dont_keep_a_big_one_from_ending)
+{
+    start();
+    Body b = purr_get_Body(&after, BODY);
+    b.state.pose.rotation = purr_identity_q();
+    purr_set_Body(&after, BODY, b);
+    Body guess = b;
+    guess.state.pose.spatial = purr_f3(1, 0, 0); // A metre
+    purr_set_Body(&before, BODY, guess);
+    correct_on(&local, 1);
+    int frames = 0;
+    for (; frames < 60; frames++) {
+        purr_local_age_views(&local, 1.0f / 60.0f, 0.075f);
+        guess = b;
+        guess.state.pose.spatial.x += frames % 2 ? 0.004f : -0.004f;
+        guess.state.pose.spatial.z += frames % 3 ? 0.002f : -0.004f;
+        guess.state.pose.rotation = purr_axisangle_q(purr_f3(0, 1, 0), 0.05f);
+        purr_set_Body(&before, BODY, guess);
+        correct_on(&local, 1);
+        frame_on(&local, &after, NULL, &after, 1);
+        if (purr_abs_f(local.Observed.first.pose.spatial.x) < 0.02f) break;
+    }
+    PURR_CHECK(frames >= 9 && frames <= 11); // 180 ms
+    PURR_CHECK(purr_abs_f(purr_dot_q(local.Observed.first.pose.rotation, purr_identity_q())) < 0.99999f); // Still turning
+}
+
 PURR_TEST(corrections_age_between_frames_without_changing_frame_time_or_randomness)
 {
     start(); scalar(&before, 20); scalar(&after, 10);
@@ -389,7 +484,7 @@ PURR_TEST(corrections_age_between_frames_without_changing_frame_time_or_randomne
     scalar(&after, 6);
     correct_on(&local, 1); // Four more: nine, not a correction aged for the earlier interval.
     const uint64_t hash = purr_world_hash(&after);
-    purr_local_age_views(&local, .075f, 0.075f); // Four and a half remain.
+    purr_local_age_views(&local, .075f, 0.075f); // Nine of ten, a half-life on: it slows no more than to half the speed ten began at.
     PURR_CHECK(local.purr_frame_seconds == .25f);
     PURR_CHECK(local.purr_dice.state == other_local.purr_dice.state);
 
@@ -397,7 +492,7 @@ PURR_TEST(corrections_age_between_frames_without_changing_frame_time_or_randomne
     purr_local_frame_time(&other_local, .15f);
     frame_on(&local, &after, NULL, &after, 1);
     frame_on(&other_local, &after, NULL, &after, 1);
-    PURR_CHECK(near(local.Observed.first.pose.scalar, 10.5f)); // Frame time does not age it again.
+    PURR_CHECK(near(local.Observed.first.pose.scalar, 6 + 10 * (0.5f - 0.34657359f * 0.15200309f))); // Frame time does not age it again.
     PURR_CHECK(local.Observed.seconds == .15f && other_local.Observed.seconds == .15f);
     PURR_CHECK(local.Observed.roll == other_local.Observed.roll);
     PURR_CHECK(local.purr_dice.state == other_local.purr_dice.state);

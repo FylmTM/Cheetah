@@ -92,13 +92,19 @@ const cases = {
         assert.equal(asked().length, 3);
     },
     async "always busy, it's asked 6 times, waiting longer"() {
-        refused(await fetch("/busy"), "answered with HTTP 503 (asked 6 times)");
-        const at = server.stats.requests.map((r) => r.timestamp), waits = at.slice(1).map((t, i) => t - at[i]);
-        assert.equal(at.length, 6);
-        // The program's first wait is 60 ms, for the 2 s of a real one: then 120 and 240
-        for (const [i, least] of [60, 120, 240, 240, 240].entries()) assert.ok(waits[i] >= least - 5, `${waits} ms`);
-        // A busy machine lengthens a wait, and not all of them
-        assert.ok(Math.min(waits[3], waits[4]) < 480, `never 8 times the first: ${waits} ms`);
+        // A busy machine lengthens a wait, and not all of them: where both of the last two were, it's asked over. Waits
+        // that went on doubling would be 480 ms or more every time
+        const longest = [];
+        do {
+            server.reset();
+            refused(await fetch("/busy"), "answered with HTTP 503 (asked 6 times)");
+            const at = server.stats.requests.map((r) => r.timestamp), waits = at.slice(1).map((t, i) => t - at[i]);
+            assert.equal(at.length, 6);
+            // The program's first wait is 60 ms, for the 2 s of a real one: then 120 and 240
+            for (const [i, least] of [60, 120, 240, 240, 240].entries()) assert.ok(waits[i] >= least - 5, `${waits} ms`);
+            longest.push(Math.min(waits[3], waits[4]));
+        } while (longest.at(-1) >= 480 && longest.length < 5);
+        assert.ok(longest.at(-1) < 480, `never 8 times the first: ${longest} ms`);
     },
     async "another file than the one named is fetched once more, and refused"() {
         const r = await fetch("", { name: "bad-sha.zip", hash: server.archives["bad-sha.zip"].wrongSha256 });
