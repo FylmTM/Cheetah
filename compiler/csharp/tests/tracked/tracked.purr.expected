@@ -1,0 +1,65 @@
+settings
+{
+    title = "Tracked";
+    maxPlayers = 4;
+}
+
+input Rig
+{
+    TrackedTransform head;
+    Hands hands;
+    [Precision(0.01), DontExtrapolate] TrackedTransform hips;
+    float2 move;
+}
+
+scene Main { }
+
+component Avatar
+{
+    float3 head;
+    float3 left;
+    float3 right;
+    quaternion look;
+    TrackedTransform kept;
+}
+
+event(PlayerJoined joined) Avatar_Arrive()
+{
+    Spawn(Avatar, Owner { player = joined.player }, Transform);
+}
+
+[Tick]
+system Avatar_Follow(mut Transform transform, mut Avatar avatar, Rig rig, Time time, World world)
+{
+    transform.position += Math.Mul(Math.Mul(UnityRotationOf(world.ParentToWorld(this)), transform.localRotation), float3(rig.move.x, 0, rig.move.y)) * time.delta;
+    var ownParents = world.ParentToWorld(this);
+    avatar.head = Math.Transform(Math.Mul(ownParents, float4x4.TRS(transform.localPosition, transform.localRotation, transform.localScale)), rig.head.position);
+    avatar.look = Math.Mul(Math.Mul(UnityRotationOf(ownParents), transform.localRotation), rig.head.rotation);
+    avatar.left = Avatar_InWorld(rig.hands.left);
+    avatar.right = Avatar_InWorld(rig.hands.right);
+    avatar.kept = rig.hips;
+    avatar.kept.position += float3(0, 1, 0);
+    mut var hand = TrackedTransform { position = rig.head.position, rotation = quaternion.identity };
+    hand.position.y = 0;
+    if (rig.move.x > 0) avatar.kept = TrackedTransform { position = hand.position, rotation = rig.head.rotation };
+    else if (rig.move.y > 0) avatar.kept = TrackedTransform { position = hand.position, rotation = hand.rotation };
+}
+
+struct Hands
+{
+    TrackedTransform left;
+    [Precision(0.001)] TrackedTransform right;
+}
+
+float3 Avatar_InWorld(TrackedTransform hand) given (Transform transform, World world, Entity self)
+{
+    return Math.Transform(Math.Mul(world.ParentToWorld(self), float4x4.TRS(transform.localPosition, transform.localRotation, transform.localScale)), hand.position);
+}
+
+// The rotation of what a matrix places: where its z axis points, with its y axis up. Unity's transform.rotation
+// of an entity is this of what is above it (world.ParentToWorld), before its own localRotation. Under a parent
+// that is turned and scaled unevenly Unity's differs: it keeps each parent's rotation whatever the scales do.
+quaternion UnityRotationOf(float4x4 matrix)
+{
+    return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);
+}

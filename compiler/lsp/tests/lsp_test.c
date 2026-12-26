@@ -404,6 +404,20 @@ PURR_TEST(lsp_input_prediction)
     PURR_CHECK(has(request("textDocument/hover"), "declared default on guessed ticks"));
 }
 
+PURR_TEST(lsp_tracked_transform)
+{
+    start();
+    PURR_CHECK(offers(complete("input Rig\n{\n    [$] TrackedTransform head;\n}\nscene Main { }\n"), "Precision"));
+    PURR_CHECK(offers(complete("input Rig\n{\n    TrackedTransform head;\n}\nscene Main { }\n"
+                               "[Tick]\nsystem Go(Rig rig) { var at = rig.head.$; }\n"), "rotation"));
+    PURR_CHECK(offers(complete("input Rig\n{\n    Track$\n}\nscene Main { }\n"), "TrackedTransform"));
+    open_document("input Rig\n{\n    [Preci$sion(0.001)] TrackedTransform head;\n}\nscene Main { }\n");
+    PURR_CHECK(has(sent[0], "\"diagnostics\":[]"));
+    PURR_CHECK(has(request("textDocument/hover"), "metres a step"));
+    open_document("input Rig\n{\n    Tracked$Transform head;\n}\nscene Main { }\n");
+    PURR_CHECK(has(request("textDocument/hover"), "a headset, a hand"));
+}
+
 // Response builders are temporary; repeated requests keep the same JSON,
 // and later requests must still be able to read the existing analysis.
 static void check_repeat_at(const char *uri, const char *method, const int line, const int character, const char *extra)

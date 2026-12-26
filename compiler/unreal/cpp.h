@@ -207,6 +207,7 @@ typedef struct field {
     bool named;       // ...that simulated code reads
     const char *guess; // UPROPERTY(meta = (Absolute)) or (DontExtrapolate): "Absolute", "DontExtrapolate", NULL for neither
     loc guess_at;
+    const tok *precision; // UPROPERTY(meta = (Precision = 0.001)), of an FTrackedTransform: how many metres a step of what's sent is, NULL for none
     const char *smooth; // UPROPERTY(meta = (Position)) or (Rotation), which a correction is eased out of, NULL for neither
     loc smooth_at;
     const tok *replicated; // Its UPROPERTY's Replicated or ReplicatedUsing, NULL for neither

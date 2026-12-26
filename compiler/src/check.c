@@ -18755,6 +18755,26 @@ static void check_dont_extrapolate_attribute(const decl *d, const field *f, cons
     }
 }
 
+// [Precision(0.001)] on a TrackedTransform: how many metres a step of its place is, where the 0.0001 it has is finer than
+// the game needs. Its rotation's steps are coarser by as much (codegen.c's tracked_steps)
+static void check_precision_attribute(const decl *d, field *f, const attribute *a)
+{
+    type t = f->type;
+    while (t.kind == TY_ARRAY) t = array_element(t);
+    const expr *value = a->values.count == 1 ? a->values.items[0] : NULL;
+    const double step = value && value->kind == E_FLOAT ? strtod(str_to_cstr(value->text), NULL) : 0.0;
+    if (t.kind == TY_ERROR) return;
+    if (t.kind != TY_STRUCT || !t.decl->tracked || (d->kind != DECL_INPUT && d->kind != DECL_STRUCT)) {
+        diag_error(a->at, "[Precision] can only go on a TrackedTransform in an input or a struct");
+    } else if (f->precision > 0.0) {
+        diag_error(a->at, "field '" STR_FMT "' already has [Precision]", STR_ARG(f->name));
+    } else if (a->args.count || !(step >= 0.0001 && step <= 0.1)) {
+        diag_error(a->at, "[Precision] takes one number, from 0.0001 to 0.1 metres: '[Precision(0.001)]' is a millimetre");
+    } else {
+        f->precision = step;
+    }
+}
+
 // [Gather] on a local singleton's field that another program writes each frame (purr/embed.h) and the input's Sample
 // reads: frames and ticks don't line up, so what's written between two samples is kept for the next one. A bool that
 // was true in any of those writes is true, then as last written; numbers are added up, then 0.
@@ -18905,6 +18925,10 @@ static void check_field_attributes(checker *c, const decl *d, field *f)
             diag_error(a->at, "[DontPredict] is now [DontExtrapolate]");
             continue;
         }
+        if (str_eq_c(a->name, "Precision")) {
+            check_precision_attribute(d, f, a);
+            continue;
+        }
         if (str_eq_c(a->name, "Gather")) {
             check_gather_attribute(d, f, a);
             continue;
@@ -18924,6 +18948,7 @@ static void check_field_attributes(checker *c, const decl *d, field *f)
             suggest_consider_c(&s, "Min");
             suggest_consider_c(&s, "Max");
             suggest_consider_c(&s, "Absolute");
+            suggest_consider_c(&s, "Precision");
             suggest_consider_c(&s, "Gather");
             suggest_consider_c(&s, "Snap");
             suggest_consider_c(&s, "Position");
@@ -27039,6 +27064,44 @@ static void check_generic_decl(const checker *c, decl *g)
     }
 }
 
+static bool holds_tracked(const type t, const int depth)
+{
+    if (depth > 64) return false; // Itself, which order_struct said
+    if (t.kind == TY_ARRAY) return holds_tracked(t.decl->fields.items[0].type, depth + 1);
+    if (t.kind != TY_STRUCT) return false;
+    if (t.decl->tracked) return true;
+    for (int i = 0; i < t.decl->fields.count; i++) {
+        if (holds_tracked(t.decl->fields.items[i].type, depth + 1)) return true;
+    }
+    return false;
+}
+
+// A guess of another player's TrackedTransform goes on by what it last moved (codegen.c's gen_tracked): so beside each
+// field with one, what it was the tick before is kept in the match, in a hidden field nothing sends
+static void keep_tracked(program *prog)
+{
+    decl *input = prog->input;
+    const int count = input->fields.count;
+    for (int i = 0; i < count; i++) {
+        const field *own = &input->fields.items[i];
+        const decl *part = own->type.kind == TY_STRUCT && own->type.decl->sent_in == input ? own->type.decl : NULL;
+        for (int k = 0; k < (part ? part->fields.count : 1); k++) {
+            const field *f = part ? &part->fields.items[k] : &input->fields.items[i];
+            if (f->hidden || !holds_tracked(f->type, 0)) continue;
+            sb name = {0};
+            sb_printf(&name, "purrLast%d", input->fields.count);
+            field last = {0};
+            last.name = str_from(name.data);
+            last.type_name = f->type_name;
+            last.type = f->type;
+            last.hidden = true;
+            last.last_of = i + 1;
+            last.last_part = part ? k + 1 : 0;
+            vec_push(input->fields, last);
+        }
+    }
+}
+
 bool check(program *prog)
 {
     checker c = {0};
@@ -27251,6 +27314,7 @@ bool check(program *prog)
     for (int i = 0; i < prog->asset_refs.count; i++) order_struct(prog, prog->asset_refs.items[i]);
     ready_struct_instances(&c, INSTANCE_ORDERED);
     c.fields_ordered = true;
+    if (prog->input) keep_tracked(prog);
     // Arrays made while resolving fields, including those in a container's
     // arguments, now see every forward struct's fields and no containment cycle.
     for (int i = 0; i < prog->arrays.count; i++) {

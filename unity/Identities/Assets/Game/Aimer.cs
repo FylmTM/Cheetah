@@ -17,6 +17,8 @@ namespace Identities
     {
         public float push;
         public bool hop;
+        public TrackedTransform hand;
+        [Precision(0.01f)] public TrackedTransform knee;
     }
 
     public enum Grip { Loose, Firm }
@@ -37,6 +39,8 @@ namespace Identities
         public Grip grip;
         public float pushed, pushedAt;
         public int hops;
+        public Vector3 handAt, kneeAt;
+        public Quaternion handTurn;
 
         [Simulate]
         void Aim()
@@ -72,6 +76,9 @@ namespace Identities
             pushed = pedals.push;
             pushedAt = stick.yaw;
             if (pedals.hop) hops++;
+            handAt = pedals.hand.position;
+            handTurn = pedals.hand.rotation;
+            kneeAt = pedals.knee.position;
         }
     }
 }

@@ -1486,6 +1486,8 @@ Changes made inside `sample` apply to that tick only. To keep a lane selection b
 store the lane on the page and submit it with `sim.setInput` when it changes.
 :::
 
+A headset, a hand or anything else that's tracked goes in a `TrackedTransform`: [VR](vr.md).
+
 ### Several inputs
 
 A game can have as many inputs as it has things to say: how a player moves in one, where they aim in another. Each is set

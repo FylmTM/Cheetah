@@ -395,6 +395,17 @@ namespace Godot
         public bool IsPositionBehind(Vector3 worldPoint) => false;
     }
 
+    public class XROrigin3D : Node3D { }
+
+    public class XRCamera3D : Camera3D { }
+
+    public class XRController3D : Node3D
+    {
+        public float GetFloat(StringName name) => 0f;
+        public Vector2 GetVector2(StringName name) => Vector2.Zero;
+        public bool IsButtonPressed(StringName name) => false;
+    }
+
     public class Camera2D : Node2D
     {
         public Vector2 Zoom { get; set; } = Vector2.One;

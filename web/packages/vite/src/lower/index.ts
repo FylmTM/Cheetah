@@ -723,7 +723,8 @@ class Writer {
         this.out.doc(1, field.doc, field.node);
         const value = withDefault && field.node.initializer ? this.constant(field.node.initializer, field.type) : null;
         const mark = field.correction ? `[${field.correction}] ` : field.guess ? `[${field.guess}] ` : field.result ? "[MatchResult] " : "";
-        this.out.line(1, `${mark}${purrType(field.type)} ${field.purr}${value ? ` = ${value}` : ""};`, field.node);
+        const fine = field.precision === undefined ? "" : `[Precision(${floatText(field.precision)})] `;
+        this.out.line(1, `${mark}${fine}${purrType(field.type)} ${field.purr}${value ? ` = ${value}` : ""};`, field.node);
     }
 
     /** A field's initializer, as Purr's default: a constant. null for the type's zero. */

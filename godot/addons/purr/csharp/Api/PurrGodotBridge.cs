@@ -1840,6 +1840,7 @@ namespace PurrNet.Cheetah
             if (v is Transform3D t) return new Projection(t);   // How the match keeps one
             if (v is Enum) return Convert.ToInt32(v);
             if (v is PlayerID p) return unchecked((long)p.Id);
+            if (v is TrackedTransform tracked) return new Godot.Collections.Dictionary { ["position"] = tracked.Position, ["rotation"] = tracked.Rotation };
             if (v is Entity e)
             {
                 var ed = new Godot.Collections.Dictionary();

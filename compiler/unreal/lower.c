@@ -5749,6 +5749,24 @@ static void lower_method(lowering *l, method *m)
 // ---------------------------------------------------------------------------
 // A program
 
+// What meta = (Precision = 0.001) of an FTrackedTransform is in the Purr
+static const char *precision_of(lowering *l, const field *f)
+{
+    const tok *at = f->precision, *given = tok_is(at + 1, "=") ? at + 2 : NULL;
+    const double metres = given && (given->kind == T_NUMBER || given->kind == T_STRING) ? strtod(str_to_cstr(given->s), NULL) : 0.0;
+    if (f->type->kind != K_STRUCT || !f->type->of->purr || strcmp(f->type->of->purr, "TrackedTransform") != 0) {
+        SAY(l, at->at, "PUE0011: Precision goes on an FTrackedTransform, and " STR_FMT " isn't one", STR_ARG(f->name));
+        NOTE(l, "it says how fine one is sent: remove it from " STR_FMT, STR_ARG(f->name));
+        return "";
+    }
+    if (!(metres >= 0.0001 && metres <= 0.1)) {
+        SAY(l, at->at, "PUE0011: Precision is a number of metres from 0.0001 to 0.1");
+        NOTE(l, "write meta = (Precision = 0.001), which is a millimetre");
+        return "";
+    }
+    return text("[Precision(%.6g)] ", metres);
+}
+
 static void put_members(lowering *l, const decl *d)
 {
     l->in = d;
@@ -5795,7 +5813,8 @@ static void put_members(lowering *l, const decl *d)
             vec_push(l->defaults, ((struct worked_out){text("const %s %s = %s;", name, given, value_text), f->at}));
             value_text = given;
         }
-        const char *guess = f->guess ? text("[%s] ", f->guess) : f->smooth ? text("[%s] ", f->smooth) : ""; // cpp_parse_decl and check_specifiers refused them elsewhere
+        const char *marks = f->guess ? text("[%s] ", f->guess) : f->smooth ? text("[%s] ", f->smooth) : ""; // cpp_parse_decl and check_specifiers refused them elsewhere
+        const char *const guess = f->precision ? text("%s%s", marks, precision_of(l, f)) : marks;
         if (value_text) put(l, f->at, "%s%s %s = %s;", guess, name, safe(f->name), value_text);
         else put(l, f->at, "%s%s %s;", guess, name, safe(f->name));
         const type *item = f->type; // A task and the match's own types are its alone to know: nothing of one is baked or shown
@@ -7441,7 +7460,7 @@ bool unreal_lower(source *sources, const int count, const unreal_game *game, unr
         vec_push(l.prog.decls, one);
         if (!i) l.collider = one;
     }
-    char *const headers[] = {text("%s%s%s%s", transform_fields, transform_ways, transform_sums, matrix_types), text("%s%s%s", matrix_makers, math_library(), collision_types), text("%s%s%s%s%s%s%s", color_fields, color_ways, color_turns, byte_colors, color_gamma, color_linear, color_power), text("%s%s%s%s%s", curve_types, curve_at, curve_kinds, timeline_types, table_types), mesh_types, chunk_types, text("%s%s", animator_types, animator_poses), declared};
+    char *const headers[] = {text("%s%s%s%s", transform_fields, transform_ways, transform_sums, matrix_types), text("%s%s%s", matrix_makers, math_library(), collision_types), text("%s%s%s%s%s%s%s", color_fields, color_ways, color_turns, byte_colors, color_gamma, color_linear, color_power), text("%s%s%s%s%s", curve_types, curve_at, curve_kinds, timeline_types, table_types), mesh_types, chunk_types, text("%s%s%s", tracked_types, animator_types, animator_poses), declared};
     for (size_t i = 0; i < sizeof headers / sizeof *headers; i++) {
         l.prog.names_purr = i > 3; // The methods of a transform's, a curve's and a Timeline's are lowered, and what the others have is purr's
         source *own = NEW(source);
