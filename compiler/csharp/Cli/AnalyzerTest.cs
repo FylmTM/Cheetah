@@ -755,7 +755,7 @@ public class Hud : UnityEngine.MonoBehaviour
         gun.Reload();
         gun.GiveAmmo(5);
         PurrCommands.GiveGold(5);
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if DEBUG
         gun.GiveAmmo(50);
 #endif
     }

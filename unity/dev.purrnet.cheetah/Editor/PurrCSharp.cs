@@ -216,7 +216,7 @@ namespace PurrNet.Cheetah.Editor
         // Unity 7 can give an assembly that still has a script removed just as a compile with it ended, where its cache
         // has none of the scripts without it: no other compile comes, and the game would have the script until the next
         // change to any. A script Unity knows is gone, then: one whose removal it hasn't seen has a compile coming
-        internal static bool AnyGone(string[] scripts) => scripts.Any(script => !AssetDatabase.AssetPathExists(script));
+        internal static bool AnyGone(string[] scripts) => scripts.Any(script => AssetDatabase.AssetPathToGUID(script, AssetPathToGUIDOptions.OnlyExistingAssets).Length == 0);
 
         // The project's scripts that the lowering at `at` is of, by its line map
         internal static string[] ScriptsOf(string at, string key)

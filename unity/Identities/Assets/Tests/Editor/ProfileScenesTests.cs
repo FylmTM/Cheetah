@@ -1,8 +1,9 @@
 // A Build Profile with a Scene List of its own: purr builds the match from the project's list,
 // so the runner takes the match's first scene from there too, and a profile's that is another list is said.
 //
-// An EditMode test: a Build Profile is the editor's.
+// An EditMode test: a Build Profile is the editor's. Unity 2022.3 has none.
 
+#if UNITY_6000_0_OR_NEWER
 using System.Reflection;
 using NUnit.Framework;
 using PurrNet.Cheetah.Editor;
@@ -85,3 +86,4 @@ namespace Identities.EditorTests
         }
     }
 }
+#endif

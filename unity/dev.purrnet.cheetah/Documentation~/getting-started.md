@@ -196,7 +196,7 @@ The **Host and Join** sample is this menu, ready made. It uses Unity UI: in a mi
    up.
 3. For a second player, link a project: in **Project Settings > PurrNet Cheetah**, press **Sign In & Link Free
    Project**. A desktop build can't open or join rooms without one.
-4. In **File > Build Profiles**, add your scene to the scene list and make a **Development Build**.
+4. In **File > Build Profiles**, add your scene to the scene list and make a [development build](dev.md#which-builds-have-dev-code).
 5. Press Play, press **Host**, start the player, type the code and press **Join**. A second cube joins.
 
 The same works between two computers anywhere, and nobody opens a port or passes on an IP address. Both need the same
@@ -211,7 +211,7 @@ Ports and IP addresses are for a local network and for your own servers: `Sessio
 
 ### Through Lion's NetworkManager
 
-1. In **File > Build Profiles**, add the scene to the scene list and make a **Development Build**.
+1. In **File > Build Profiles**, add the scene to the scene list and make a [development build](dev.md#which-builds-have-dev-code).
 2. Start the host in the editor as in step 4, then launch the built player on the same computer.
 3. With the UDP setup above and the standard start flags, the player connects automatically. If your game
    controls startup, join from your lobby or call `networkManager.StartClient()` in the built player.
