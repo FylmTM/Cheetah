@@ -88,7 +88,8 @@ enum {
 typedef struct purr_shown_entity {
     uint64_t birth, lineage;
     uint32_t row;         // In the packet `changes` was given, PURR_PACKET_NONE for one that goes
-    uint32_t class_index; // The last of the classes it has, as `follow` was given them, none of them a part's
+    uint32_t class_index; // The last of the classes it has, as `follow` was given them, none of them a part's. PURR_PACKET_NONE
+                          // for one that's gone with its class, which `follow` was given no more
     int32_t owner;        // The player who owns it, 0 for none
     uint8_t mine, local, purr_pad[2];
 } purr_shown_entity;

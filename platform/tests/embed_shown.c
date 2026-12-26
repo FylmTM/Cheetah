@@ -547,6 +547,45 @@ PURR_TEST(embed_shown_among_many_others)
     for (uint32_t game = 21; game <= 28; game++) PURR_REQUIRE(play(game, 700, game % 2 ? PURR_SHOWN_PLACES | PURR_SHOWN_LOCAL : 0));
 }
 
+// A match of data alone, whose program has no class to show anything by, isn't one that isn't followed
+PURR_TEST(embed_shown_by_no_class)
+{
+    PURR_REQUIRE(begin(31, 0));
+    purr_shown *s = purr_shown_new();
+    purr_packet raw = {0};
+    purr_view_packet packet;
+    purr_shown_changes now;
+    purr_shown_class classes[8];
+    asked much;
+    write_packet(&raw, &builds[0], 0);
+    PURR_REQUIRE(purr_shown_open(s, &packet, raw.bytes, raw.size, NULL, 0));
+    PURR_CHECK(!purr_shown_changes_of(s, builds[0].schema, &packet, &now)); // Nothing is followed yet
+    for (uint32_t frame = 1; frame <= 80; frame++) {
+        const bool none = frame <= 20 || (frame > 40 && frame <= 60); // What was shown by some class goes with it, and comes back
+        if (frame == 1 || frame == 41) PURR_REQUIRE(purr_shown_follow(s, builds[0].schema, NULL, 0, PURR_SHOWN_PLACES));
+        if (frame == 21 || frame == 61) PURR_REQUIRE(purr_shown_follow(s, builds[0].schema, classes, follow(&builds[0], classes, true), PURR_SHOWN_PLACES));
+        step(4);
+        write_packet(&raw, &builds[0], frame);
+        PURR_REQUIRE(purr_shown_open(s, &packet, raw.bytes, raw.size, NULL, 0));
+        if (!none) {
+            PURR_REQUIRE(tell(s, &builds[0], &packet, PURR_SHOWN_PLACES, true, &much));
+            continue;
+        }
+        uint32_t held = 0;
+        for (uint32_t i = 0; i < SLOTS; i++) held += has_shown[i].used && has_shown[i].held;
+        PURR_CHECK(frame != 41 || held);
+        PURR_REQUIRE(purr_shown_changes_of(s, builds[0].schema, &packet, &now));
+        PURR_CHECK(now.gone_count == held && !now.came_count && !now.moved_count && !now.owned_count && !now.parented_count);
+        memset(has_shown, 0, sizeof has_shown);
+        store_shown = -1;
+    }
+    write_packet(&raw, &builds[1], 81); // Another build
+    PURR_REQUIRE(purr_shown_open(s, &packet, raw.bytes, raw.size, NULL, 0));
+    PURR_CHECK(!purr_shown_changes_of(s, builds[1].schema, &packet, &now));
+    purr_shown_free(s);
+    end(&raw);
+}
+
 // ---------------------------------------------------------------------------
 // The same as one block of bytes, to a program that reads nothing else. It places an entity by its body, else by its
 // Transform, of which it wants two of the three numbers
@@ -761,6 +800,29 @@ static bool play_steps(const uint32_t from, const int others, const uint32_t fla
 PURR_TEST(embed_shown_as_one_block)
 {
     for (uint32_t game = 41; game <= 50; game++) PURR_REQUIRE(play_steps(game, game % 3 ? 0 : 400, game % 2 ? PURR_SHOWN_LOCAL : 0));
+}
+
+PURR_TEST(embed_shown_step_of_no_reads)
+{
+    PURR_REQUIRE(begin(32, 0));
+    purr_step *s = purr_step_new();
+    purr_packet raw = {0};
+    PURR_REQUIRE(purr_step_follow(s, builds[0].json, (uint32_t)strlen(builds[0].json), NULL, 0, PURR_SHOWN_LOCAL));
+    for (uint32_t frame = 1; frame <= 3; frame++) {
+        step(4);
+        event_count = 1;
+        events[0] = (event){.tick = frame, .text = "said"};
+        write_packet(&raw, &builds[0], frame);
+        uint32_t size = 0;
+        const uint8_t *block = purr_step_take(s, raw.bytes, raw.size, &size);
+        PURR_REQUIRE(block && size > sizeof(purr_step_header));
+        purr_step_header header;
+        memcpy(&header, block, sizeof header);
+        PURR_CHECK(header.tick == frame && header.in_match && (header.anew != 0) == (frame == 1) && header.event_count == 1);
+        PURR_CHECK(!header.gone_count && !header.came_count && !header.owned_count && !header.parented_count && !header.read_count);
+    }
+    purr_step_free(s);
+    end(&raw);
 }
 
 PURR_TEST(embed_shown_step_refuses_what_it_cannot_read)

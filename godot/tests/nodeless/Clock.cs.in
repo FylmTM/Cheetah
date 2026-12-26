@@ -1,0 +1,21 @@
+using Godot;
+using PurrNet.Cheetah;
+
+[assembly: Settings(startScene = typeof(MainScene))]
+
+public struct MainScene : IScene { }
+
+public struct Clock : IComponent
+{
+    public int Ticks;
+}
+
+// All data: no node shows any of it
+public static class ClockSystems
+{
+    [On<Events.PlayerJoined>]
+    public static void Begin(Events.PlayerJoined e) => Match.Spawn(new Clock());
+
+    [Simulate]
+    public static void Run(ref Clock clock) => clock.Ticks++;
+}

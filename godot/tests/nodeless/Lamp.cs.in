@@ -1,0 +1,11 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// The one simulated node of the scene, until play.gd takes it out
+public partial class Lamp : SimulatedIdentity
+{
+    public int Lit;
+
+    [Simulate]
+    void Shine() => Lit++;
+}

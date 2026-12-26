@@ -2059,7 +2059,8 @@ static shown_as read_as(const purr_simulation *self, const purr_shown_changes *n
 // It stands for a level, and has no node of its own
 static bool is_level(const purr_simulation *self, const purr_shown_changes *now, const uint32_t slot)
 {
-    return self->shown_by[now->shown[slot].class_index] == SHOWN_SOURCE && read_as(self, now, slot).source < -1;
+    const uint32_t which = now->shown[slot].class_index; // None, of one that went as a reload's build has its class no more
+    return which != PURR_PACKET_NONE && self->shown_by[which] == SHOWN_SOURCE && read_as(self, now, slot).source < -1;
 }
 
 // -1 for an entity without a node

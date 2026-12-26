@@ -39,6 +39,8 @@
 #     the root of a scene code makes are made with it, a SimulatedComponent child's fields are on its parent's entity
 #     (in the main scene and in a scene code makes), and a push beside a body's middle turns it
 #   purr_godot_csharp_crowd: one node and 10,000 moving position/velocity rows, timed apart from the mixed scene
+#   purr_godot_csharp_nodeless: a game of data alone (nodeless/), whose scene has no simulated node: from the start, and
+#     after a hot reload that took the last one out
 #   purr_godot_members, purr_godot_csharp_members: a crowd of 10,000 (members/) shown standing, walking, coming and
 #     going, with a view on each, and a thousand sending an event a tick, in both languages: the runner's frame printed
 #     beside a hand-written loop's, and every node shown where the match has it
@@ -329,6 +331,10 @@ if(PURR_GODOT_DOTNET AND PURR_TEST_INSTALLATION)
         COMMAND ${purr_godot_csharp_run} -DMODE=crowd_csharp
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/crowd_csharp" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
     set_tests_properties(purr_godot_csharp_crowd PROPERTIES TIMEOUT 450 LABELS "godot;godot-csharp;bench")
+    add_test(NAME purr_godot_csharp_nodeless
+        COMMAND ${purr_godot_csharp_run} -DMODE=nodeless_csharp
+            "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/nodeless_csharp" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
+    set_tests_properties(purr_godot_csharp_nodeless PROPERTIES TIMEOUT 450 LABELS "godot;godot-csharp")
     add_test(NAME purr_godot_csharp_members
         COMMAND ${purr_godot_csharp_run} -DMODE=members_csharp
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/members_csharp" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")

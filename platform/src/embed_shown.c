@@ -86,6 +86,7 @@ struct purr_shown {
     bool nested;             // Some entity has a parent
     bool linking;            // Something was held a while after it came: what is under it can be put there now
     bool stirred, stirred_before; // Something came or went this time, or the last
+    bool follows;            // A build is followed, by however few classes: a match of data alone is shown by none
     bool refollowed;         // Other classes are followed than those the entities were last looked at by
 };
 
@@ -299,7 +300,7 @@ static followed follow_type(const purr_view_schema *schema, const purr_shown_cla
 bool purr_shown_follow(purr_shown *s, const purr_view_schema *schema, const purr_shown_class *classes, const uint32_t count,
                        const uint32_t flags)
 {
-    const bool anew = (flags & PURR_SHOWN_ANEW) != 0 || !s->class_count, other = s->hash != schema->hash;
+    const bool anew = (flags & PURR_SHOWN_ANEW) != 0 || !s->follows, other = s->hash != schema->hash;
     followed *now = calloc(count ? count : 1, sizeof *now);
     uint32_t *of_type = calloc(schema->type_count ? schema->type_count : 1, sizeof *of_type);
     bool fits = now && of_type && purr_view_index_learn(&s->index, schema->type_count);
@@ -328,6 +329,7 @@ bool purr_shown_follow(purr_shown *s, const purr_view_schema *schema, const purr
     forget_classes(s->classes, s->class_count);
     s->classes = now;
     s->class_count = fits ? count : 0;
+    s->follows = fits;
     free(s->of_type);
     s->of_type = of_type;
     s->of_types = fits ? schema->type_count : 0;
@@ -912,7 +914,7 @@ static void say(purr_shown *s, const uint8_t *entities, const bool linked)
 bool purr_shown_changes_of(purr_shown *s, const purr_view_schema *schema, const purr_view_packet *packet, purr_shown_changes *out)
 {
     *out = (purr_shown_changes){0};
-    if (!s->class_count || s->hash != schema->hash) {
+    if (!s->follows || s->hash != schema->hash) {
         s->more_count = 0;
         return false;
     }
