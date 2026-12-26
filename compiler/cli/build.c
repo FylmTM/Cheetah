@@ -5952,6 +5952,18 @@ static bool declarations_written(const run *r, const char *dir, const char *was,
     return all;
 }
 
+// Unity's editor builds the game while it loads its scripts, which is a part of a refresh of its assets: a script that
+// appears then is imported and left out of its assembly's, whose others don't compile without it. So purr asks before
+// it writes the C#: with a file the editor names, which it removes once it neither refreshes nor compiles.
+static void ask_to_write(void)
+{
+    const char *path = sys_env("PURR_ASKS_TO_WRITE");
+    if (!path || !sys_write_text(path, "")) return;
+    const int step = 10, limit = 120000; // An editor that doesn't answer is gone, or busy for longer than anybody waits
+    for (int waited = 0; sys_exists(path) && waited < limit; waited += step) sys_sleep_ms(step);
+    sys_remove(path);
+}
+
 static bool write_unity_package(const run *r, const char *schema, const uint32_t size)
 {
     if (!r->b.opts->unity_assets) return true;
@@ -6041,6 +6053,7 @@ static bool write_unity_package(const run *r, const char *schema, const uint32_t
         free(assets);
         return true;
     }
+    ask_to_write();
     sys_remove(pkg_stamp_path);
     const char *const names[] = {"package.json", "PurrNet.Cheetah.Game.asmdef", "schema.json"};
     const char *const texts[] = {package, asmdef, typed};

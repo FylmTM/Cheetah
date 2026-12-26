@@ -1,7 +1,11 @@
-// Follow the same Development Build switch as PurrPostProcessor, including when managed checks are enabled separately.
+// A development build has what is [Dev], as PurrPostProcessor and PurrPlayerBuild.IsDevelopment say it: one made with
+// Unity's Development Build ticked. Unity 7's box changes no C#: there it's one of the Debug Managed Code Variant.
 // The console's panel also needs Unity 7's UIElementsControls module (PurrRunner.Console.cs).
 #pragma warning disable UAC0009
-#if (UNITY_EDITOR || DEVELOPMENT_BUILD) && (!UNITY_7000_0_OR_NEWER || PURR_UI_CONTROLS)
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || (UNITY_7000_0_OR_NEWER && DEBUG)
+#define PURR_DEVELOPMENT
+#endif
+#if PURR_DEVELOPMENT && (!UNITY_7000_0_OR_NEWER || PURR_UI_CONTROLS)
 #define PURR_HAS_CONSOLE_PANEL
 #endif
 #pragma warning restore UAC0009
@@ -909,8 +913,11 @@ namespace PurrNet.Cheetah.Unity
         // so testing is one developer's own. A development build has the code of the computer that built it (PurrBuilt)
         // and finds its editor from anywhere; a release build has its own machine's, so a game released with its flags
         // on doesn't put its players in one room.
-        internal static string TestRoom => Debug.isDebugBuild && !Application.isEditor && !string.IsNullOrEmpty(PurrBuilt.TestRoom)
-            ? PurrBuilt.TestRoom : TestRoomOf(Device);
+        internal static string TestRoom =>
+#if PURR_DEVELOPMENT && !UNITY_EDITOR
+            !string.IsNullOrEmpty(PurrBuilt.TestRoom) ? PurrBuilt.TestRoom :
+#endif
+            TestRoomOf(Device);
 
         static string TestRoomOf(string device)
         {
@@ -4473,7 +4480,12 @@ namespace PurrNet.Cheetah.Unity
         internal static string StartScenePath()
         {
 #if UNITY_EDITOR
-            foreach (var scene in UnityEditor.EditorBuildSettings.globalScenes)
+#if UNITY_6000_0_OR_NEWER
+            var scenes = UnityEditor.EditorBuildSettings.globalScenes;
+#else
+            var scenes = UnityEditor.EditorBuildSettings.scenes;
+#endif
+            foreach (var scene in scenes)
             {
                 if (scene.enabled) return scene.path;
             }

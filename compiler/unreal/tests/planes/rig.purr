@@ -1,0 +1,53 @@
+// Each lane is a plane of its own, across y. Characters: 1 walks into a wall that stands askew and is kept by it, where 2,
+// in no plane, slides along it. 3 is thrown and told to walk out of its plane, 4 walks along a wall that stands beside its
+// plane and touches it, and 5 stands on a lift that goes out from under it
+event(EarlySpawned) Rig(with Main)
+{
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(0, 0, -50) }, Box3D.Box { size = float3(20000, 20000, 100), density = 0.001 },
+        Box3D.CollisionFilter { category = 1, mask = 0x400000003FFFFFFF });
+    for (int lane = 1; lane <= 2; lane++)
+        Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(300, lane * 1000.0, 150), rotation = quaternion.AxisAngle(float3(0, 0, 1), Math.Radians(50)) }, Box3D.Box { size = float3(20, 1000, 300) });
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(500, 4046, 150) }, Box3D.Box { size = float3(1500, 20, 300) });
+    Spawn(ASimulatedActor, ASlab { Speed = float3(0, 100, 0) }, Transform { localPosition = float3(0, 5000, 100) }, Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Target, Box3D.Box { size = float3(250, 1500, 40) });
+    Walks(APlanar { Lane = 1, Way = float3(1, 0, 0) }, true, float3(0, 1000, 91));
+    Walks(APlanar { Lane = 2, Way = float3(1, 0, 0) }, false, float3(0, 2000, 91));
+    Walks(APlanar { Lane = 3, Way = float3(0.7, 0.7, 0), Thrown = float3(0, 400, 300) }, true, float3(0, 3000, 91));
+    Walks(APlanar { Lane = 4, Way = float3(1, 0, 0) }, true, float3(0, 4000, 91));
+    Walks(APlanar { Lane = 5 }, true, float3(0, 5000, 211));
+
+    // Bodies: 6 is kicked out of its plane through a trigger, and 7, in no plane, goes. 8 falls through a platform of a kind
+    // it ignores, and 9 stands on it. 10 hangs from a hinge across the plane, and swings
+    Falls(APlanarBody { Lane = 6, Kick = float3(500, 300, 0) }, true, float3(-300, -1000, 50), 0x400000003FFFFFFF);
+    Falls(APlanarBody { Lane = 7, Kick = float3(500, 300, 0) }, false, float3(-300, -2000, 50), 0x400000003FFFFFFF);
+    for (int lane = 6; lane <= 7; lane++)
+        Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(-150, -1000.0 * (lane - 5), 50) }, Box3D.Box { size = float3(20, 600, 100), sensor = true });
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(0, -3500, 200) }, Box3D.Box { size = float3(400, 1500, 20) },
+        Box3D.CollisionFilter { category = 0x4000, mask = 0x400000003FFFFFFF });
+    Falls(APlanarBody { Lane = 8 }, true, float3(0, -3000, 300), 0x400000003FFFBFFF);
+    Falls(APlanarBody { Lane = 9 }, true, float3(0, -4000, 300), 0x400000003FFFFFFF);
+    Entity post = Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(0, -5000, 600) });
+    Entity swing = Falls(APlanarBody { Lane = 10 }, true, float3(-200, -5000, 600), 0x400000003FFFFFFF);
+    quaternion across = quaternion.AxisAngle(float3(1, 0, 0), Math.Radians(90));
+    Spawn(Box3D.Joint { a = post, b = swing, anchorB = float3(200, 0, 0), rotationA = across, rotationB = across }, Box3D.RevoluteJoint { });
+}
+
+component ASlab { float3 Speed; }
+
+system Slides(ASlab slab, mut Transform at, Time time)
+{
+    at.localPosition += slab.Speed * time.dt;
+}
+
+void Walks(APlanar walker, bool held, float3 at)
+{
+    Spawn(ASimulatedActor, walker, UPurrCharacterMovement { bConstrainToPlane = held }, Transform { localPosition = at }, Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Target,
+          Box3D.Capsule { radius = 34, height = 176, rotation = quaternion.AxisAngle(float3(1, 0, 0), Math.Radians(90)) });
+}
+
+// Held as PurrBodies.cpp holds one, by its settings
+Entity Falls(APlanarBody body, bool held, float3 at, long mask)
+{
+    return Spawn(ASimulatedActor, body, Transform { localPosition = at }, Box3D.Body, Box3D.Target, Box3D.Box { size = float3(100, 100, 100), density = 0.001 },
+        Box3D.CollisionFilter { category = 2, mask = mask },
+        Box3D.BodySettings { sleepSpeed = 5, lockPositionY = held, lockRotationX = held, lockRotationZ = held });
+}

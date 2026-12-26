@@ -714,9 +714,10 @@ Keep display work in a view.
 ### Constants and grid cells
 
 A simulation `const` holds one `int`, `float`, `bool`, `String`, `Vector2`, `Vector3`, `Vector4`,
-`Vector2i`, `Vector3i`, `Quaternion` or `Color`, or an array of one of those but `String`:
-`const STEPS: Array[int] = [3, 5, 8]`. A constant array of text gives PGD0031. An array that changes during the match is
-a typed field. For a grid, keep the cell size constant and fill the field when the board spawns.
+`Vector2i`, `Vector3i`, `Quaternion` or `Color`, an array of one of those (`const STEPS: Array[int] = [3, 5, 8]`), or a dictionary
+(`const COSTS: Dictionary[int, int] = {1: 50, 2: 75}`). An array of text and a dictionary go in a simulated node's or
+component's script, not in a system's or an input's. Changing a constant gives PGD0031: change a copy
+(`COSTS.duplicate()`), or make it a typed field. For a grid, keep the cell size constant and fill the field when the board spawns.
 
 ```gdscript godot file=board.gd project=grid
 class_name Board
@@ -762,6 +763,7 @@ For a HUD that needs live elements, see [Reading a collection from a HUD](collec
   Use `ZoneKind` for a helper that takes or returns a zone. Where the signature says `int`, pass or return
   `int(ZoneKind.REPAIR)` to use its number.
 - Other simulated nodes.
+- Data classes: a `class Slot:` written in a simulated script (see [Collections](collections.md)).
 - Typed arrays (`Array[Player]`), `Packed*Array`s and typed dictionaries (`Dictionary[String, int]`) of those (see
   [Collections](collections.md)). An untyped `Array` or `Dictionary` is refused (PGD0005, PGD0008).
 :::

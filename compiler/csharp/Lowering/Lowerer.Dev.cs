@@ -130,7 +130,7 @@ namespace PurrNet.Cheetah.CSharp
                     string whose = by is INamedTypeSymbol ? "can't be built on it" : "can't use it";
                     yield return new KeyValuePair<Location, string>(name.GetLocation(),
                         $"`{marked.Name}` is [Dev], so `{by.Name}` {whose}: a release build doesn't have it. Mark `{by.Name}` [Dev] too"
-                        + (match || by is INamedTypeSymbol || by is IFieldSymbol || by is IPropertySymbol ? "." : ", or put the line in `#if UNITY_EDITOR || DEVELOPMENT_BUILD`."));
+                        + (match || by is INamedTypeSymbol || by is IFieldSymbol || by is IPropertySymbol ? "." : ", or put the line in `#if DEBUG`."));
                 }
             }
         }
@@ -202,13 +202,13 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // Whether a release build's compile leaves a line out: in an `#if` branch that is taken now and isn't with
-        // neither UNITY_EDITOR nor DEVELOPMENT_BUILD defined
+        // none of UNITY_EDITOR, DEVELOPMENT_BUILD (which Unity 7 no longer defines) and DEBUG defined
         static bool LeftOutOfRelease(SyntaxNode node)
         {
             var root = node.SyntaxTree.GetRoot();
             if (!root.ContainsDirectives)
                 return false;
-            var defined = new HashSet<string>(node.SyntaxTree.Options.PreprocessorSymbolNames.Where(s => s != "UNITY_EDITOR" && !s.StartsWith("UNITY_EDITOR_", StringComparison.Ordinal) && s != "DEVELOPMENT_BUILD"));
+            var defined = new HashSet<string>(node.SyntaxTree.Options.PreprocessorSymbolNames.Where(s => s != "UNITY_EDITOR" && !s.StartsWith("UNITY_EDITOR_", StringComparison.Ordinal) && s != "DEVELOPMENT_BUILD" && s != "DEBUG"));
             var open = new Stack<bool>();
             for (var d = root.GetFirstDirective(); d != null && d.SpanStart < node.SpanStart; d = d.GetNextDirective())
             {

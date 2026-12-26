@@ -36,9 +36,10 @@
 //
 //             menu, asked for alone, of a Windows or a WebGL player: one built with a menu scene first in the list
 //             plays the level the menu loads, twice (Assets/Record/MenuRecord.cs)
-//             and dev, asked for alone, of a Windows Mono player: it is built as a Development Build beside the release
-//             one, and what is [Dev] (Bell.cs's cheats) is in the first's game and scripts and in neither of the
-//             second's, which were built from the same C# (neither is run)
+//             and dev, asked for alone, of a Windows or a Linux player whose scripts are .NET's (Mono's or CoreCLR's): it
+//             is built as a development build beside the release one, and what is [Dev] (Bell.cs's cheats) is in the
+//             first's game and scripts and in neither of the second's, which were built from the same C# (neither is
+//             run). On Unity 7 the first is the Debug Managed Code Variant's, and the second has Development Build ticked
 //
 // Managed code is stripped at Unity's highest level in every player built here. One build at a time: an IL2CPP or a
 // WebGL build takes the whole machine.
@@ -62,7 +63,7 @@ const steps = options.only ? options.only.split(",") : ["game", "editor", "build
 for (const step of steps) {
     if (!["game", "editor", "build", "run", "again", "broken", "crowd", "scenes", "dev", "menu"].includes(step)) fail(`Unknown player step: ${step}`);
 }
-if (steps.includes("dev") && (target !== "windows" || options.backend !== "mono")) fail("The dev step reads a Mono player's scripts: use --target windows --backend mono");
+if (steps.includes("dev") && (!desktop || backend === "il2cpp")) fail("The dev step reads a Mono or CoreCLR player's scripts: use --target windows or linux, and --backend mono or coreclr");
 if (steps.includes("menu") && target !== "windows" && target !== "webgl") fail("The menu step runs a Windows or a WebGL player");
 const crowd = steps.includes("crowd") || steps.includes("scenes");
 if (crowd && (target !== "windows" || steps.some(s => !["game", "build", "crowd", "scenes"].includes(s)))) fail("Use --target windows --only game,build,crowd,scenes, or any of them");
@@ -208,32 +209,33 @@ if (steps.includes("build")) {
     }
 }
 
-// What is [Dev]: in a Development Build, and nothing of it in a release
+// What is [Dev]: in a development build, and nothing of it in a release
 if (steps.includes("dev")) {
     const development = join(players, `${name}-development`);
-    for (const [folder, what, more] of [[join(players, name), "dev-release", []], [development, "dev-development", ["-purr-development"]]]) {
+    for (const [folder, what, more] of [[join(players, name), "dev-release", ["-purr-release"]], [development, "dev-development", ["-purr-development"]]]) {
         gone(folder);
         mkdirSync(folder, { recursive: true });
-        const built = await build(what, join(folder, "Identities.exe"), more);
-        say(`the ${name} player is built ${more.length ? "as a Development Build" : "as a release"} (${built.unity} s)`);
+        const built = await build(what, join(folder, basename(output)), more);
+        say(`the ${name} player is built ${folder === development ? "as a development build" : "as a release"} (${built.unity} s)`);
     }
+    const [game, embed] = target === "linux" ? ["game.so", "libpurr_embed.so"] : ["game.dll", "purr_embed.dll"];
     const holds = (folder, file, words, encoding) => readFileSync(join(folder, "Identities_Data", ...file)).includes(Buffer.from(words, encoding));
     for (const [folder, has] of [[join(players, name), false], [development, true]]) {
         if (holds(folder, ["StreamingAssets", "Purr", "schema.json"], "RingLabel", "utf8"))
             fail("A local console method leaked into the match schema.");
         for (const [file, words, encoding] of [
-            [["StreamingAssets", "Purr", "game.dll"], "bell cheat: simulated", "utf8"],
+            [["StreamingAssets", "Purr", game], "bell cheat: simulated", "utf8"],
             [["StreamingAssets", "Purr", "schema.json"], "Bell_CheatRings", "utf8"],
-            [["StreamingAssets", "Purr", "purr_embed.dll"], "purr_embed_console", "utf8"],
+            [["StreamingAssets", "Purr", embed], "purr_embed_console", "utf8"],
             [["Managed", "PurrNet.Cheetah.Runtime.dll"], "DEV CONSOLE", "utf16le"],
             [["Managed", "Identities.Game.dll"], "bell cheat: local", "utf16le"],
             [["Managed", "Identities.Game.dll"], "bell cheat: plain", "utf16le"], // As a .NET assembly keeps text
         ]) {
             if (!existsSync(join(folder, "Identities_Data", ...file))) fail(`${folder} has no ${file.join("/")}`);
-            if (holds(folder, file, words, encoding) !== has) fail(`${file.at(-1)} of the ${has ? "Development Build has no" : "release player has"} "${words}", which is [Dev]'s (${folder})`);
+            if (holds(folder, file, words, encoding) !== has) fail(`${file.at(-1)} of the ${has ? "development build has no" : "release player has"} "${words}", which is [Dev]'s (${folder})`);
         }
     }
-    say("what is [Dev] is in the Development Build's game and scripts, and in neither of the release player's");
+    say("what is [Dev] is in the development build's game and scripts, and in neither of the release player's");
 }
 
 // A match as a record has it: its ticks, each with its lines

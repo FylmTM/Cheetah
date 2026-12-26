@@ -42,7 +42,7 @@ on:
         default: native web mingw tsan godot unreal unity web-packages
         type: string
       editors:
-        description: Unity's editors, with spaces between (empty for the one the projects are of)
+        description: Unity's editors, with spaces between (empty for the one the projects are of and 2022.3)
         default: ''
         type: string
       purrnet:

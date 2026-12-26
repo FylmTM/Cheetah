@@ -1482,12 +1482,12 @@ void purr_session_set_view_corrector(purr_session *s, purr_view_correct_fn corre
 // each tick it confirms with a journal record made of the frame it was sent
 // (purr_replay runs it again), beginning again where a world came whole.
 //
-// Where the game hides state, or the recorder has no `tick`, such a match has
-// no journal here, so it's followed rather
-// than recorded: `verified` (optional) says each tick this machine has had
-// confirmed, once, with the world after `tick` ticks as this machine has it
-// (what its player may have of it, in a game that hides state) and, in
-// `heard`, what the tick that made it sent for the game's local handlers
+// Where the game hides state, in a match with no host (purr_session_hostless),
+// or where the recorder has no `tick`, such a match has no journal here, so
+// it's followed rather than recorded: `verified` (optional) says each tick
+// this machine has had confirmed, once, with the world after `tick` ticks as
+// this machine has it (what its player may have of it, in a game that hides
+// state) and, in `heard`, what the tick that made it sent for the game's local handlers
 // (purr/events.h), where the session's host takes those (purr_session_events);
 // NULL or empty otherwise. Ticks come in order while they follow one another;
 // one that isn't the tick after the last told (the first, a world that came
@@ -1509,6 +1509,10 @@ typedef struct purr_session_recorder {
 
 // Copied; NULL stops recording.
 void purr_session_record(purr_session *s, const purr_session_recorder *recorder);
+
+// Whether the match the session is in is told to a recorder by `verified`, as
+// one that's followed, whatever else the recorder takes.
+bool purr_session_follows(const purr_session *s);
 
 // Players on other machines in the match this machine runs (connected, or
 // joining); 0 for none, and on a client. In a sharded match here, the players

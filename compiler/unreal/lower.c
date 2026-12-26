@@ -2660,19 +2660,20 @@ static void put_change(lowering *l, loc at, value to, const char *before, const 
 #include "timers.inc"
 #include "lifespans.inc"
 
-// Match::MoveCapsule(Motion, MaxStepHeight, WalkableFloorAngle): this Actor's, through the collision as the last step left it
+// Match::MoveCapsule(Motion, MaxStepHeight, WalkableFloorAngle, PlaneNormal): this Actor's, through the collision as the last step left it
 static value capsule_call(lowering *l, const expr *call)
 {
-    if (!takes(l, call, 1, 3)) return lost(l);
+    if (!takes(l, call, 1, 4)) return lost(l);
     decl *d = cpp_find(&l->prog, str_from("FCapsuleMove"));
     use(l, d);
     l->physics = l->uses_capsule = true;
     reach(l, N_PHYSICS | N_TIME);
     const char *motion = arg(l, call, 0, &t_vec3);
     const char *step = call->args.count > 1 ? arg(l, call, 1, &t_float) : "45.0", *angle = call->args.count > 2 ? arg(l, call, 2, &t_float) : "45.0";
+    const char *across = call->args.count > 3 ? text(", %s", arg(l, call, 3, &t_vec3)) : "";
     const bool kept = l->line != call; // What it met isn't asked for on a line of its own
     char *moved = kept ? text("purrMoved%d", ++l->made) : "";
-    put(l, call->at, "%sUnrealMoveCapsule(purrPhysics, %s, %s, %s, %s, %s, %s, purrTime.delta);", kept ? text("FCapsuleMove %s = ", moved) : "", world(l, false), me(l), place(l, true), motion, step, angle);
+    put(l, call->at, "%sUnrealMoveCapsule(purrPhysics, %s, %s, %s, %s, %s, %s, purrTime.delta%s);", kept ? text("FCapsuleMove %s = ", moved) : "", world(l, false), me(l), place(l, true), motion, step, angle, across);
     if (!kept) return made("", &t_void);
     type *t = NEW(type);
     *t = (type){.kind = K_STRUCT, .of = d, .name = d->name};
@@ -6071,8 +6072,9 @@ static void put_physics(lowering *l)
         "",
     };
     static const char *const capsule[] = {
-        "// Its capsule along `motion`, standing up whatever way its Actor is turned, and the Actor with it. One with none only goes there",
-        "FCapsuleMove UnrealMoveCapsule(Box3D.Physics physics, World world, Entity e, mut Transform at, float3 motion, float step, float angle, float dt)",
+        "// Its capsule along `motion`, standing up whatever way its Actor is turned, and the Actor with it. One with none only goes there.",
+        "// `across`: the normal of the upright plane it's held to, or none",
+        "FCapsuleMove UnrealMoveCapsule(Box3D.Physics physics, World world, Entity e, mut Transform at, float3 motion, float step, float angle, float dt, float3 across = float3(0, 0, 0))",
         "{",
         "    if (!world.TryGet<Box3D.Capsule>(e, out var capsule))",
         "    {",
@@ -6084,7 +6086,7 @@ static void put_physics(lowering *l)
         "^    if (world.TryGet<UnrealPiece>(e, out var piece) && piece.enabled % 2 == 0) filter.mask = 0;",
         "    mut var mover = Box3D.CharacterController { slopeLimit = angle, stepOffset = step, skinWidth = 2 };",
         "    if (world.TryGet<Box3D.Body>(e, out var body)) mover.body = body.id;",
-        "    at.$P = physics.Move(mover, capsule, at.$P, motion, dt, filter, true);",
+        "    at.$P = physics.Move(mover, capsule, at.$P, motion, dt, filter, true, across);",
         "    return FCapsuleMove { bSide = (mover.collisionFlags & 1) != 0, bCeiling = (mover.collisionFlags & 2) != 0, bFloor = (mover.collisionFlags & 4) != 0, bSimulatingPhysics = (mover.collisionFlags & 8) != 0 };",
         "}",
         "",

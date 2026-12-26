@@ -560,8 +560,8 @@ const char *purr_embed_words(purr_embed *e, purr_embed_words_kind kind);
 // nothing from its players: this machine is sent all that goes into a tick,
 // so its ticks since it joined are kept, made again, heard and saved as its
 // own match's are (`followed` 3); it never stops for this machine, and isn't
-// this machine's to take back. Where the game hides state, it has no journal
-// here, so it's followed
+// this machine's to take back. Where the game hides state, and in a Consensus
+// room, which no machine runs, it has no journal here, so it's followed
 // (`followed` 1) rather than recorded: the worlds of the latest ticks this
 // machine had confirmed are kept, as it may have them (what its player may
 // see, in a game that hides state), with what each tick sent. Pausing holds
@@ -607,8 +607,8 @@ typedef struct purr_embed_travel {
     uint8_t background;  // Players of other machines are in the match: it goes on behind what's shown
     // Not a match this machine runs alone to record, 0. 1, 2: followed rather than recorded: the ticks this machine
     // had confirmed are kept and shown (`first` the first of them), and it can't be taken back or recorded from here.
-    // 1: another machine's, in a game that hides state from its players. 2: a sharded match, here or elsewhere: each
-    // tick is its player's home shard's world with the other shards it followed beside it, and one this machine runs
+    // 1: another machine's, in a game that hides state from its players, or a Consensus room's. 2: a sharded match,
+    // here or elsewhere: each tick is its player's home shard's world with the other shards it followed beside it, and one this machine runs
     // alone really pauses and steps. 3: another machine's in a game that hides nothing, recorded here from what this
     // machine is sent, as its own would be (every tick since it joined, a recording to save), but not taken back
     uint8_t followed;

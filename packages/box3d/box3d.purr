@@ -951,13 +951,14 @@ singleton Physics
     // step there's nothing to meet. What's in `filter` is met; its own body, sensors and what's destroyed are passed
     // by (mover.inc). One that's off (`enabled`) isn't moved, and keeps what it last touched.
     // With `zUp` the capsule stands along z, and up is +z, as Unreal's is, and collisionFlags has 8 too where what it
-    // touched on its sides is a dynamic body.
-    float3 Move(mut CharacterController controller, Capsule capsule, float3 from, float3 motion, float dt, QueryFilter filter = default, bool zUp = false)
+    // touched on its sides is a dynamic body. With `across`, the normal of an upright plane, it goes along that plane alone.
+    float3 Move(mut CharacterController controller, Capsule capsule, float3 from, float3 motion, float dt, QueryFilter filter = default, bool zUp = false,
+                float3 across = float3(0, 0, 0))
     {
         if (!controller.enabled) return from;
         long asked = Ready() ? stamp : 0;
         Moved moved = MoveCharacter(asked, capsule, from, motion, Math.Cos(Math.Radians(controller.slopeLimit)), controller.stepOffset,
-                                    controller.skinWidth, controller.minMoveDistance, zUp, gone, gone.count, goneShapes, goneShapes.count,
+                                    controller.skinWidth, controller.minMoveDistance, zUp, across, gone, gone.count, goneShapes, goneShapes.count,
                                     controller.body, filter.category, filter.mask);
         controller.collisionFlags = moved.flags;
         controller.velocity = dt > 0 ? (moved.position - from) / dt : float3(0, 0, 0);
@@ -2808,12 +2809,13 @@ extern float3 Started(long body, float3 was);
 
 // How fast the body an entity's touches are of (its own, or the one it's a part of) was as the step found it:
 // what the step before left, with what the tick's code wrote in it (starts.inc), and of a kinematic one a Target sends,
-// how fast the last step took it, which the touch was found by. Nothing for a collider that never moves.
+// how fast the last step took it, which the touch was found by. Nothing for a collider that never moves, nor for a
+// character, however it's moved: Unity's own from 6000.3 on counts one as still (6000.0's counts its Move).
 float3 SpeedAtTouch(World world, Entity entity)
 {
     mut Entity of = entity;
     if (!world.Has<Body>(of) && world.TryGet<Part>(of, out var part)) of = part.of;
-    if (!world.TryGet<Body>(of, out var body) || body.type == BodyType.Static) return default;
+    if (!world.TryGet<Body>(of, out var body) || body.type == BodyType.Static || world.Has<CharacterController>(of)) return default;
     float3 speed = Started(body.id, world.TryGetPrevious<Body>(of, out var before) ? before.velocity : default);
     return body.type == BodyType.Kinematic && world.TryGet<Target>(of, out var target) ? speed + target.sentBefore : speed;
 }
@@ -3004,7 +3006,7 @@ struct Moved
 
 [NativeName("b3t_move_character")]
 extern Moved MoveCharacter(long stamp, in Capsule shape, float3 from, float3 motion, float walkable, float stepOffset, float skinWidth,
-                           float minMoveDistance, bool zUp, List<long> gone, int goneCount, List<long> goneShapes, int goneShapeCount, long ignore,
+                           float minMoveDistance, bool zUp, float3 across, List<long> gone, int goneCount, List<long> goneShapes, int goneShapeCount, long ignore,
                            long queryCategory, long queryMask);
 
 // How a wheel's tire grips, along the way it rolls or across it, by how far it slips: more and more up to

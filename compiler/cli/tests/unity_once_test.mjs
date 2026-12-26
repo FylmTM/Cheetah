@@ -567,6 +567,26 @@ system Glow(mut Lit lit)
     assert.match(api(), /public static int Damage\(/);
     assert.doesNotMatch(api(), /public static int Hit\(/);
 
+    // Unity's editor, which may be loading its scripts, is asked before their folder is written (build.c, ask_to_write):
+    // with nothing to write purr doesn't ask, and what there is waits for the answer
+    const asks = join(root, "asks");
+    env.PURR_ASKS_TO_WRITE = asks;
+    assert.match((await once()).said, nothing, "a build with nothing to write doesn't wait for the editor");
+    const packages = join(project, "Packages"), unasked = snapshot(packages);
+    put(combat, "namespace Combat; int Damage() { return 7; } int Heal() { return 2; } int Late() { return 3; }");
+    let ended = false;
+    const waiting = once().finally(() => ended = true);
+    while (!existsSync(asks) && !ended) await new Promise(accept => setTimeout(accept, 10));
+    assert(!ended, `purr asks before it writes: ${ended && (await waiting).said}`);
+    await new Promise(accept => setTimeout(accept, 300));
+    assert.deepEqual(changes(unasked, snapshot(packages)), [], "nothing of the folder is written until the editor answers");
+    rmSync(asks);
+    const answered = await waiting;
+    delete env.PURR_ASKS_TO_WRITE;
+    assert.equal(answered.code, 0, answered.said);
+    assert.match(api(), /public static int Late\(/, "...and all of it once it has");
+    assert(!existsSync(asks));
+
     // Keep simulation-only declarations legal, but say which ones C# cannot use.
     put(combat, "namespace Combat; int Damage() { return 7; } struct Stats { int[2][3] cells; } T Id<T>(T a) { return a; }");
     const omitted = await once();

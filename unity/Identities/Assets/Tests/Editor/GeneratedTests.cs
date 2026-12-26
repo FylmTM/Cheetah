@@ -8,6 +8,7 @@ using System.Collections.Generic;
 using System.IO;
 using NUnit.Framework;
 using PurrNet.Cheetah.Editor;
+using PurrNet.Cheetah.Unity;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -23,6 +24,50 @@ namespace Identities.EditorTests
         static string Generated => Path.Combine(PurrSettings.ProjectFolder, "Packages", "dev.purrnet.cheetah.generated", "PurrGame.cs");
         // The file as purr wrote it, kept where the load of the scripts leaves it (a test's own values are lost there)
         static string Kept => Path.Combine(PurrSettings.ProjectFolder, "Library", "Identities.GeneratedTests.kept");
+
+        // A script written there as Unity loads the others is in none of its assemblies until the editor starts again:
+        // what the package says of the folder then is that, and not that purr doesn't fit
+        [Test]
+        public void AScriptUnityLeavesOutOfTheFoldersAssemblyIsKnown()
+        {
+            Assert.IsTrue(PurrBuild.Now(), "the game builds first");
+            Assert.IsNull(PurrGenerated.Unlisted(), "Unity compiles each script purr wrote");
+            var left = Path.Combine(Path.GetDirectoryName(Generated), "Components", "LeftOut.cs");
+            File.WriteAllText(left, Words + "\n");
+            try
+            {
+                Assert.AreEqual("Packages/dev.purrnet.cheetah.generated/Components/LeftOut.cs", PurrGenerated.Unlisted());
+            }
+            finally
+            {
+                File.Delete(left);
+            }
+            Assert.IsNull(PurrGenerated.Unlisted());
+        }
+
+        // purr asks before it writes the folder, and the editor answers one it waits for and one it doesn't: a build
+        // that nobody answers goes on by itself only after two minutes
+        [UnityTest, Timeout(900000)]
+        public IEnumerator ABuildThatWritesTheFolderIsAnswered()
+        {
+            Assert.IsTrue(PurrBuild.Now(), "the game builds first");
+            var was = File.ReadAllText(Generated);
+            foreach (var waited in new[] { true, false })
+            {
+                File.WriteAllText(Generated, was + "// changed\n");
+                PurrBuild.Changed();
+                var began = EditorApplication.timeSinceStartup;
+                if (waited) Assert.IsTrue(PurrBuild.Now());
+                else
+                {
+                    Assert.IsTrue(PurrBuild.Start());
+                    while (PurrBuild.Building) yield return null;
+                }
+                Assert.Less(EditorApplication.timeSinceStartup - began, 100, waited ? "a build waited for" : "a build in the background");
+                Assert.AreEqual(was, File.ReadAllText(Generated), "purr wrote the file again");
+                CollectionAssert.IsEmpty(Directory.GetFiles(PurrLibrary.BuildFolder, "*.asks"));
+            }
+        }
 
         [UnityTest, Timeout(900000)]
         public IEnumerator AGeneratedFileThatStopsCompilingIsWrittenAgainAndTheScriptsLoad()

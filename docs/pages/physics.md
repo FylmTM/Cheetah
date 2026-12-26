@@ -2795,6 +2795,10 @@ It pushes the bodies it walks into and presses down on the one it stands on, as 
 Standing Downward Force Scale). A crate of 40 kg goes ahead of it, one of 200 kg slows it down, and one too heavy for the
 force stays where it is. Untick **Enable Physics Interaction**, and it pushes nothing.
 
+For a side scroller, tick **Constrain to Plane**: it keeps to the plane it's placed in, whatever it's told, thrown by or
+stands on, and a wall that stands askew stops it. **Plane Constraint Normal** is the way the plane faces: (0, 1, 0) is the
+XZ plane, (1, 0, 0) the YZ plane. A movement of your own gives it to `MoveCapsule` last.
+
 Swimming, flying and root motion aren't there yet.
 :::
 
@@ -3009,7 +3013,8 @@ its Type Kinematic. `Past` has every trace and overlap `Match` has. In a Bluepri
 - **A collision message comes after the step that found the touch**, as Unity's does: its contacts are where that step
   left the two, its `impulse` the push that step gave, and `relativeVelocity` how fast the
   two came together (the other's velocity less this one's: up, for an object landing on the floor, as PhysX gives it).
-  A body that `MovePosition` or a `CharacterController` moves counts with the speed it was moved at. A contact's point is
+  A body that `MovePosition` moves counts with the speed it was moved at. A `CharacterController` counts as still,
+  however fast it walks, as in Unity 6000.3 and newer; Unity 6000.0 counts its walking speed. A contact's point is
   midway between the two surfaces.
 - **A trigger's Enter and Exit come a step sooner than PhysX's.** The simulation says each as the step that brought
   the body in or out ends; PhysX finds what is in a trigger from where a step began, and says each a step later. The

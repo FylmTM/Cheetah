@@ -36,11 +36,13 @@ for (const system of systems)
             include.push({ system, os: os[system], suite, preset: kinds[suite].preset, shard, shards });
     }
 
-// The editor the projects are of, which they share; others when asked
+// The editor the projects are of, which they share, and the oldest Unity the package is for (unity/tests/older.mjs);
+// others when asked
+const oldest = "2022.3.62f3";
 const projects = ["Identities", "Physics", "Physics2D", "InputActions"];
 const of = projects.map((p) => readFileSync(`unity/${p}/ProjectSettings/ProjectVersion.txt`, "utf8").match(/m_EditorVersion: (\S+)/)[1]);
 if (new Set(of).size !== 1) throw new Error(`the Unity projects are of different editors (${projects.map((p, i) => p + " " + of[i]).join(", ")}): they share one`);
-const editors = (process.env.EDITORS ?? "").trim() ? process.env.EDITORS.trim().split(/\s+/) : [of[0]];
+const editors = (process.env.EDITORS ?? "").trim() ? process.env.EDITORS.trim().split(/\s+/) : [of[0], oldest];
 const unity = [];
 if (suites.includes("unity"))
     for (const editor of editors)
