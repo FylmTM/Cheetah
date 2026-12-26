@@ -104,8 +104,10 @@ test_player() {
         echo "unity/tests/players.mjs builds the Identities project's player, and not $project's" >&2
         exit 2
     fi
+    local backend=mono
+    if [ "${editor%%.*}" -ge 7000 ]; then backend=coreclr; fi # Unity 7 has no Mono player
     ready "$editor" xvfb xauth libgl1 libgl1-mesa-dri libxcursor1 libxrandr2 libxinerama1 libxi6
-    node unity/tests/players.mjs --target linux --editor "/opt/editors/$editor/Editor/Unity" --purr "$PWD/build/purr/bin/purr" \
+    node unity/tests/players.mjs --target linux --backend "$backend" --editor "/opt/editors/$editor/Editor/Unity" --purr "$PWD/build/purr/bin/purr" \
         --purrnet "$PWD/build/PurrNet/Assets/PurrNet" --work "$PWD/build/unity-work" --limit 1800
 }
 
