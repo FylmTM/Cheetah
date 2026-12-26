@@ -215,7 +215,7 @@ target_compile_definitions(purr_platform_embed_shown PRIVATE _CRT_SECURE_NO_WARN
 target_link_libraries(purr_platform_embed_shown PRIVATE purr_platform)
 if(NOT PURR_WEB)
     add_test(NAME purr_platform_embed_shown COMMAND purr_platform_embed_shown)
-    set_tests_properties(purr_platform_embed_shown PROPERTIES TIMEOUT 60)
+    set_tests_properties(purr_platform_embed_shown PROPERTIES TIMEOUT 300) # 9 to over 60 s seen, alone to a slow machine
 endif()
 if(NOT PURR_ANDROID AND NOT PURR_IOS)
     add_executable(purr_perf_view_diff EXCLUDE_FROM_ALL tests/view_diff_perf.c)
