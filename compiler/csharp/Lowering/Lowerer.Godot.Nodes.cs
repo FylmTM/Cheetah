@@ -46,9 +46,9 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (!IsGodotHost || f?.Code == null) return;
             var m = f.Model;
-            foreach (var block in f.Code.DescendantNodesAndSelf().OfType<BlockSyntax>())
+            foreach (var lines in f.Code.DescendantNodesAndSelf())
             {
-                var stmts = block.Statements;
+                var stmts = lines is BlockSyntax block ? block.Statements : lines is SwitchSectionSyntax section ? section.Statements : default;
                 for (int i = 0; i < stmts.Count; i++)
                 {
                     if (!(stmts[i] is LocalDeclarationStatementSyntax decl) || decl.Declaration.Variables.Count != 1)
@@ -100,6 +100,13 @@ namespace PurrNet.Cheetah.CSharp
                                     && Same(m.GetSymbolInfo(Strip(call.ArgumentList.Arguments[0].Expression)).Symbol, local))
                                 {
                                     f.SetInSpawn.Add(call);
+                                    // What the node is under is asked of the World, by the simulation's lines alone
+                                    if (cm.Name == "AddSibling" && !InShown(f, call) && !InLambdaApart(f, call) && IsIdentity(m.GetTypeInfo(init).Type)
+                                        && GodotSpawnsUnder(call, m.GetTypeInfo(init).Type, m, f.Identity))
+                                    {
+                                        if (SelfEntity(ReceiverOf(call), f)) Asks(f, Access.Read);
+                                        else f.World = Max(f.World, Access.Read);
+                                    }
                                     break;
                                 }
                             }
@@ -930,6 +937,17 @@ namespace PurrNet.Cheetah.CSharp
             return Refused(attach, $"`{name}` must finish a spawn in the same block as `var node = scene.Instantiate<T>();`. Move branches before `Instantiate<T>()`, set the node's properties, then call `{name}(node);`.");
         }
 
+        // Whether what `AddChild(v)` or `AddSibling(v)` spawns has a parent in the match: the node the call is of, or the
+        // one that node is under. A physics body is in the world: one that is spawned, or that the call is of, gives it none.
+        // A SimulatedComponent has its node's entity, whose parent is one too far up for AddSibling: none, as in GDScript.
+        static bool GodotSpawnsUnder(InvocationExpressionSyntax call, ITypeSymbol spawned, CachedModel m, INamedTypeSymbol identity)
+        {
+            var receiver = ReceiverOf(call);
+            var of = receiver == null || receiver is BaseExpressionSyntax ? identity : m.GetTypeInfo(receiver).Type;
+            return IsIdentity(of) && !IsGodotBodyNode(of) && !IsGodotBodyNode(spawned)
+                && !(IsGodotComponent(of) && m.GetSymbolInfo(call).Symbol?.Name == "AddSibling");
+        }
+
         // Matches a local variable initialized by `sceneField.Instantiate<T>()` (or `sceneField.Instantiate() as T`),
         // followed by field/Position/Quaternion/GiveOwnership statements and an `AddSibling(v)` / `AddChild(v)`.
         int GodotSpawnStatements(IReadOnlyList<StatementSyntax> statements, int index, int depth)
@@ -1057,12 +1075,11 @@ namespace PurrNet.Cheetah.CSharp
                             && call.ArgumentList.Arguments.Count >= 1
                             && Same(model.GetSymbolInfo(Strip(call.ArgumentList.Arguments[0].Expression)).Symbol, local))
                         {
-                            if (cm.Name == "AddChild" && !IsGodotBodyNode(spawnedType))
+                            if (GodotSpawnsUnder(call, spawnedType, model, code.Identity))
                             {
-                                var receiver = ReceiverOf(call);
-                                var parentType = receiver == null ? code.Identity : model.GetTypeInfo(receiver).Type;
-                                if (IsIdentity(parentType) && !IsGodotBodyNode(parentType))
-                                    spawnParent = GodotHierarchyEntity(call, receiver, false);
+                                spawnParent = GodotHierarchyEntity(call, ReceiverOf(call), false);
+                                if (cm.Name == "AddSibling")
+                                    spawnParent = TheWorld(call) + ".Parent(" + spawnParent + ")";
                             }
                             break;
                         }

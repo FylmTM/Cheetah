@@ -24,14 +24,16 @@ namespace Game
     }
 
     [Tick]
-    system Spawner_Fire(mut Spawner spawner)
+    system Spawner_Fire(mut Spawner spawner, World world)
     {
         if (spawner.Done) return;
         spawner.Done = true;
-        Spawn(GodotScene0_Game_Projectile(), Transform { localPosition = GodotScene0__position(), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 });
+        Entity<Projectile> shot = Spawn(GodotScene0_Game_Projectile(), Transform { localPosition = GodotScene0__position(), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 });
+        shot.SetParent(world.Parent(this), false);
         mut Projectile fastProjectile = GodotScene0_Game_Projectile();
         fastProjectile.Speed = 40.0;
-        Spawn(fastProjectile, Transform { localPosition = GodotScene0__position(), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 });
+        Entity<Projectile> fast = Spawn(fastProjectile, Transform { localPosition = GodotScene0__position(), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 });
+        fast.SetParent(world.Parent(this), false);
     }
 }
 

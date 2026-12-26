@@ -76,6 +76,15 @@ namespace PurrNet.Cheetah.CSharp
             && NamespaceEquals(n.ContainingNamespace, "PurrNet.Cheetah")
             && GodotBases.ContainsKey(n.Name);
 
+        // A script of a node under a simulated one, whose entity is that node's (SimulatedComponent)
+        static bool IsGodotComponent(ITypeSymbol type)
+        {
+            for (var b = type as INamedTypeSymbol; b != null; b = b.BaseType)
+                if (b.Name == "SimulatedComponent" && IsGodotNodeBase(b))
+                    return true;
+            return false;
+        }
+
         static string GodotBodyKind(ITypeSymbol type)
         {
             // A baked deck can be referenced by its native Godot type without a simulated script.

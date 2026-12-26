@@ -1,0 +1,105 @@
+settings
+{
+    title = "SpawnSiblings";
+    tickRate = 60;
+}
+
+component Ball { }
+
+component Crate
+{
+    int Number;
+}
+
+component Gunner { }
+
+[Tick]
+system Gunner_Drop(Box3D.Body body, with Gunner)
+{
+    Spawn(Crate, Transform { localPosition = body.position, localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 });
+}
+
+component Hatch { }
+
+[Tick]
+system Hatch_Drop(with Hatch)
+{
+    Spawn(Crate, Transform { localPosition = GodotScene0__position(), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 });
+}
+
+scene Main { }
+
+component Launcher
+{
+    Entity<Launcher> Other;
+    Entity<Crate> Last;
+}
+
+event(EarlySpawned) Launcher_Setup(with Main)
+{
+    Spawn(Launcher, Hatch, Transform);
+    Spawn(Gunner, Box3D.Body, Godot.Character3D);
+}
+
+[Tick]
+system Launcher_Own(Transform transform, mut Launcher launcher, World world)
+{
+    Entity<Crate> crate = Spawn(Crate { Number = 1 }, Transform { localPosition = float3(1, 0, 0), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 });
+    crate.SetParent(world.Parent(this), false);
+    launcher.Last = crate;
+    Spawn(Ball, Box3D.Body { position = transform.position, rotation = GodotScene1__rotation() }, GodotScene { scene = 1 });
+}
+
+[Tick]
+system Launcher_Others(Launcher launcher, World world)
+{
+    if (!world.Has<Launcher>(launcher.Other)) return;
+    Entity<Crate> crate = Spawn(Crate, Transform { localPosition = GodotScene0__position(), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 });
+    crate.SetParent(world.Parent(launcher.Other), false);
+}
+
+[Tick]
+system Launcher_Helped(World world, with Launcher)
+{
+    Launcher_Make(2);
+}
+
+[Tick]
+system Launcher_Cased(World world, with Launcher)
+{
+    switch (world.ChildCount(this))
+    {
+        case 1:
+            Entity<Crate> crate = Spawn(Crate, Transform { localPosition = float3(2, 0, 0), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 });
+            crate.SetParent(world.Parent(this), false);
+            break;
+    }
+}
+
+[Tick]
+system Launcher_Seen(with Launcher)
+{
+    Send(PurrShown_Game { self = this, line = 269955630 });
+}
+
+void Launcher_Make(int number) given (World world, Entity self)
+{
+    Entity<Crate> crate = Spawn(Crate { Number = number }, Transform { localPosition = GodotScene0__position(), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 });
+    crate.SetParent(world.Parent(self), false);
+}
+
+float3 GodotScene0__position() { return default; } // @scene 0 @position float3
+
+quaternion GodotScene0__rotation() { return quaternion.identity; } // @scene 0 @rotation quaternion
+
+quaternion GodotScene1__rotation() { return quaternion.identity; } // @scene 1 @rotation quaternion
+
+[Shown]
+event PurrShown_Game
+{
+    Entity self;
+    int line;
+}
+
+// Which PackedScene an instantiated simulated node stands for (synced by PurrRunner)
+component GodotScene { int scene; }
