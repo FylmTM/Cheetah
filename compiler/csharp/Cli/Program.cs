@@ -667,7 +667,12 @@ static partial class Program
         if (packages != null)
             (purrArgs ??= new List<string>()).AddRange(new[] { "--packages", Path.GetFullPath(packages) });
         if (expectErrors)
+        {
+            // With -o, what lowered is written too, whatever was said of it: tools/docs.mjs compiles it with purrc
+            if (output != null && !result.Failed)
+                Write(result, output, lineMapOut, project, home);
             return CheckErrors(trees, result.Diagnostics, home);
+        }
         foreach (var diagnostic in result.Diagnostics.Where(d => !d.IsHint))
             Say(diagnostic);
         if (result.Failed)
@@ -688,25 +693,8 @@ static partial class Program
             return 1;
         }
 
-        // What Unity's side needs of each identity, with the C# files' paths as from the folder first named (or the
-        // first file's); or, for a Unity project's assembly, from the project's folder, a file outside it by its whole
-        // path (PurrAnalyzer's)
-        string identities = result.Identities(path =>
-        {
-            string full = Path.GetFullPath(path).Replace('\\', '/');
-            if (project == null)
-                return Path.GetRelativePath(home, full).Replace('\\', '/');
-            return full.StartsWith(project, StringComparison.OrdinalIgnoreCase) ? full.Substring(project.Length) : full;
-        });
-        if (output != null)
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(output)));
-            File.WriteAllText(output, result.Purr);
-            // An assembly with no identity has no facts, as Unity's compile leaves none
-            if (identities != null)
-                File.WriteAllText(Path.ChangeExtension(output, ".identities.json"), identities);
-        }
-        else if (expect == null && expectPurrc == null)
+        string identities = Write(result, output, lineMapOut, project, home);
+        if (output == null && expect == null && expectPurrc == null)
             Console.Out.Write(result.Purr);
 
         if (godotManifestOut != null)
@@ -718,12 +706,6 @@ static partial class Program
                 + (identities != null ? ",\n  \"identities\": " + identities : "")
                 + (result.GodotScreen != null ? ",\n  \"screen\": " + result.GodotScreen : "") + "\n}\n";
             File.WriteAllText(godotManifestOut, manifest);
-        }
-        if (lineMapOut != null)
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(lineMapOut)));
-            File.WriteAllText(lineMapOut, LineMap.Of(result, HostId, path => path.Replace('\\', '/')));
-            File.WriteAllText(Path.ChangeExtension(lineMapOut, ".hints"), result.ThreadHints()); // ...and the hints purrc holds to its schedule
         }
 
         // --expect-purrc: what lowers and purrc refuses (a loop that `.Parallel()` demands on threads and can't be),
@@ -842,6 +824,36 @@ static partial class Program
         else if (expect != null && !SameText(File.ReadAllText(expect), result.Purr, "the Purr written", expect))
             return 1;
         return 0;
+    }
+
+    // Writes the Purr with its identities (-o) and its line map (--line-map), those that were asked for, and returns the identities
+    static string Write(LoweringResult result, string output, string lineMapOut, string project, string home)
+    {
+        // What Unity's side needs of each identity, with the C# files' paths as from the folder first named (or the
+        // first file's); or, for a Unity project's assembly, from the project's folder, a file outside it by its whole
+        // path (PurrAnalyzer's)
+        string identities = result.Identities(path =>
+        {
+            string full = Path.GetFullPath(path).Replace('\\', '/');
+            if (project == null)
+                return Path.GetRelativePath(home, full).Replace('\\', '/');
+            return full.StartsWith(project, StringComparison.OrdinalIgnoreCase) ? full.Substring(project.Length) : full;
+        });
+        if (output != null)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(output)));
+            File.WriteAllText(output, result.Purr);
+            // An assembly with no identity has no facts, as Unity's compile leaves none
+            if (identities != null)
+                File.WriteAllText(Path.ChangeExtension(output, ".identities.json"), identities);
+        }
+        if (lineMapOut != null)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(lineMapOut)));
+            File.WriteAllText(lineMapOut, LineMap.Of(result, HostId, path => path.Replace('\\', '/')));
+            File.WriteAllText(Path.ChangeExtension(lineMapOut, ".hints"), result.ThreadHints()); // ...and the hints purrc holds to its schedule
+        }
+        return identities;
     }
 
     // The hints to say. One that says a method is kept on one thread names the methods it is about

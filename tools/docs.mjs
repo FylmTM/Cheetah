@@ -729,21 +729,57 @@ function writeSnippets(pages, engineId, out) {
 
 // A line of a written file, said at its page's line
 // A C# project's examples lowered by purr-cs: true when it failed. Each problem purr-cs reports and didn't expect fails
-// it, but a hint its block shows on purpose (`allow=PCS0920`), which must be said there
-function lowerCs(run, project, files) {
+// it, but a hint its block shows on purpose (`allow=PCS0920`), which must be said there. What lowers is then compiled by
+// `refused`, which gives what was wrong, or null
+function lowerCs(run, project, files, refused = () => null) {
+    if (run.error) { console.log(`FAILED ${project.key}\n  purr-cs didn't run: ${run.error.message}`); return true; }
     const output = run.stdout + run.stderr;
     const unexpected = [...output.matchAll(/reported and not expected: (.*?\.cs):(\d+):(\w+)/g)].map(m => ({ file: files.find(f => m[1].replace(/\\/g, '/').endsWith(f.name)), line: +m[2], code: m[3] }));
     const wanted = unexpected.filter(u => !u.file?.allow.includes(u.code));
     const heard = new Set(unexpected.filter(u => u.file).map(u => `${u.file.name}:${u.code}`));
     const unheard = files.flatMap(f => f.allow.filter(c => !heard.has(`${f.name}:${c}`)).map(c => `${rel(f.page)}:${f.first - 1}: allow=${c}, but purr-cs doesn't say ${c} of this block any more; take it out`));
     const ok = (run.status === 0 || (unexpected.length && !wanted.length && !/: error /.test(output))) && !unheard.length;
+    const errors = ok ? refused() : null;
+    if (errors) { console.log(`FAILED ${project.key}\n${errors.map(l => '  ' + l).join('\n')}`); return true; }
     if (ok) { console.log(`ok     ${project.key}`); return false; }
     // What it said, but of the hints shown on purpose
     const allowed = l => files.some(f => l.replace(/\\/g, '/').includes(f.name) && f.allow.some(c => l.includes(c)));
     const said = output.split('\n').filter(l => l.trim() && !allowed(l))
-        .map(l => l.replace(/^(.*?\.cs)\((\d+),\d+\)|^(.*?\.cs):(\d+)/, (m, a, b, c, d) => placeOf(files, a ?? c, +(b ?? d)) ?? m));
+        .map(l => atPage(files, l));
     console.log(`FAILED ${project.key}\n${[...said, ...unheard].map(l => '  ' + l).join('\n')}`);
     return true;
+}
+
+// What stands in for a Godot project's scenes, which the examples don't have, as the addon's build writes them
+// (purr_build_csharp.gd): the main scene, unless the C# declares one, with a node of each class (those that are [Dev] in
+// a development build alone), and what code that changes the scene calls (PurrLower.levels_code)
+function godotScene(purr, classes) {
+    const declared = /^scene\s+(\w+)/m.exec(purr)?.[1], main = declared ?? 'Main';
+    const placed = (dev, name, of) => (of.length ? `${dev}event(EarlySpawned) ${name}(with ${main})\n{\n${of.map(c => `    Spawn(${c.name} { }, Transform { });\n`).join('')}}\n` : '');
+    const changes = ['Named', 'FieldScene'].filter(f => purr.includes(`Godot.Levels.${f}(`)).map(f => `    void ${f}(string at) { SceneLoads.To(0); }\n`);
+    const levels = `namespace Godot.Levels\n{\n${changes.join('')}    string ScenePath(SceneLoads.Scenes scenes) { return ""; }\n    string SceneName(SceneLoads.Scenes scenes) { return ""; }\n}\n`;
+    return (declared ? '' : 'scene Main { }\n') + placed('', 'DocsPlaced', classes.filter(c => !c.dev)) + placed('dev ', 'DocsPlacedDev', classes.filter(c => c.dev))
+        + (purr.includes('Godot.Levels.') ? levels : '');
+}
+
+// The Purr a Godot C# project lowered to (purr-cs's out.purr, with its line map beside it) compiled with the packages, as
+// the addon's build does: each error purrc says, at its page's line, or null. Its warnings are of a game: an example's
+// method never runs where no scene has the body it moves
+function refusedGodotCs(purrc, dir, files) {
+    const purr = readFileSync(join(dir, 'out.purr'), 'utf8'), about = join(dir, 'out.identities.json');
+    const classes = existsSync(about) ? JSON.parse(readFileSync(about, 'utf8')).identities : [];
+    writeFileSync(join(dir, 'scene.purr'), godotScene(purr, classes));
+    mkdirSync(join(dir, 'c'), { recursive: true });
+    // What is [Dev] is left out of the first build
+    for (const dev of /^\s*(\[.*\] )?dev /m.test(purr) ? [[], ['--dev']] : [[]]) {
+        const compiled = spawnSync(purrc, [join(dir, 'out.purr'), join(dir, 'scene.purr'), '--packages', join(root, 'packages'), '-o', join(dir, 'c'), ...dev],
+            { encoding: 'utf8', env: { ...process.env, PURR_HIDDEN: '1', NO_COLOR: '1' }, windowsHide: true });
+        if (compiled.error) return [`${purrc} didn't run: ${compiled.error.message}`];
+        if (compiled.status === 0) continue;
+        const errors = (compiled.stdout + compiled.stderr).split('\n').map(l => l.trimEnd()).filter(l => /: error: /.test(l));
+        return errors.length ? errors.map(l => atPage(files, l)) : [`purrc ended with ${compiled.status}: ${compiled.stdout + compiled.stderr}`];
+    }
+    return null;
 }
 
 // Simulated C++ lowered by `purr unreal`, as Play does, and the Purr it becomes compiled: what was wrong, or null
@@ -762,6 +798,11 @@ function checkUnreal(purr, purrc, source, into, library) {
     // Nothing puts its Actors in a level here, and an event may be sent by a line of the page's words, which purrc says
     const wrong = (compiled.stdout + compiled.stderr).split('\n').filter(l => /(error|warning): /.test(l) && !/this method never runs|nothing sends '/.test(l));
     return compiled.status !== 0 || wrong.length ? compiled.stdout + compiled.stderr : null;
+}
+
+// What purr-cs or purrc says of a C# file's line, said at its page's
+function atPage(files, said) {
+    return said.replace(/^(.*?\.cs)\((\d+),\d+\)|^(.*?\.cs):(\d+)/, (m, a, b, c, d) => placeOf(files, a ?? c, +(b ?? d)) ?? m);
 }
 
 function placeOf(files, name, line) {
@@ -865,7 +906,8 @@ if (args.includes('--check') || args.includes('--write')) {
     const out = outOf(join(root, 'build/docs/examples/godot-csharp'));
     let failed = 0;
     for (const { dir, project, files } of writeSnippets(examplePages, 'godot-csharp', out)) {
-        if (lowerCs(spawnSync(dotnet, [purrCs, '--host', 'godot', dir, '--expect-errors', '--purrc', purrc, '-o', join(dir, 'out.purr')], { encoding: 'utf8' }), project, files)) failed++;
+        const run = spawnSync(dotnet, [purrCs, '--host', 'godot', dir, '--expect-errors', '-o', join(dir, 'out.purr'), '--line-map', join(dir, 'out.purr.map')], { encoding: 'utf8' });
+        if (lowerCs(run, project, files, () => refusedGodotCs(purrc, dir, files))) failed++;
     }
     process.exit(failed ? 1 : 0);
 } else if (args.includes('--check-unreal')) {
