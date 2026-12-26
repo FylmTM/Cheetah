@@ -1,0 +1,14 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// walker.gd in C#
+public partial class RigWalker : SimulatedCharacterBody3D
+{
+    [Export] public int Mark = 1;
+    public int Steps;
+
+    [Simulate]
+    void Step() => Steps += Mark;
+
+    public bool Mine() => IsOwner;
+}

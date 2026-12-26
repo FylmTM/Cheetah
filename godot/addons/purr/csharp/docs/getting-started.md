@@ -131,6 +131,9 @@ public partial class Spawner : SimulatedIdentity
 
 Fields are the match's state. They are the same on every machine, rolled back with the match and checked each tick.
 
+To spawn players with no code, add a **PurrPlayerSpawner3D** node in place of this class. It has a player scene, spawn
+points, and what happens when a player leaves.
+
 ## 3. Make the scenes
 
 1. **The player**: a new scene with a `Node3D` root named `Player`. Add a `MeshInstance3D` child and give it a

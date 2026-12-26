@@ -322,7 +322,9 @@ PURR_TEST(consensus_session_time_a_machine_stood_still_is_not_the_rooms_silence)
     for (double now = 60.1; now < 63.0; now += 0.1) purr_session_update(link.s, now);
     PURR_CHECK(!link.closes);
     for (double now = 63.0; now < 66.0; now += 0.1) purr_session_update(link.s, now);
-    PURR_CHECK(link.closes == 1 && purr_session_status_of(link.s).client.reason == PURR_DISCONNECT_TIMED_OUT);
+    const purr_client_status gone = purr_session_status_of(link.s).client;
+    PURR_CHECK(link.closes == 1 && gone.reason == PURR_DISCONNECT_TIMED_OUT);
+    PURR_CHECK(strcmp(gone.message, "Lost the connection to the room. Join the same room to take your place in it again.") == 0);
     purr_session_destroy(link.s);
 }
 

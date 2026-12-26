@@ -36,27 +36,30 @@ for (const system of systems)
             include.push({ system, os: os[system], suite, preset: kinds[suite].preset, shard, shards });
     }
 
-// The editor the projects are of, which they share, and the oldest Unity the package is for (unity/tests/older.mjs);
-// others when asked
-const oldest = "2022.3.62f3";
+// The editor the projects are of, which they share, the oldest Unity the package is for (unity/tests/older.mjs) and
+// the next one, in beta; others when asked
+const oldest = "2022.3.62f3", next = "7000.0.0b2";
 const projects = ["Identities", "Physics", "Physics2D", "InputActions"];
 const of = projects.map((p) => readFileSync(`unity/${p}/ProjectSettings/ProjectVersion.txt`, "utf8").match(/m_EditorVersion: (\S+)/)[1]);
 if (new Set(of).size !== 1) throw new Error(`the Unity projects are of different editors (${projects.map((p, i) => p + " " + of[i]).join(", ")}): they share one`);
-const editors = (process.env.EDITORS ?? "").trim() ? process.env.EDITORS.trim().split(/\s+/) : [of[0], oldest];
+const editors = (process.env.EDITORS ?? "").trim() ? process.env.EDITORS.trim().split(/\s+/) : [of[0], oldest, next];
+// game-ci has images of releases alone: an alpha or a beta is downloaded (.github/unity-editor.sh) and runs in the image
+// of the projects' own editor
+const imageOf = (editor) => /[ab]\d+$/.test(editor) ? of[0] : editor;
 const unity = [];
 if (suites.includes("unity"))
     for (const editor of editors)
         for (const project of projects)
             // Identities' tests are twice as long as any other's: on two machines
-            if (project === "Identities") for (const part of ["1/2", "2/2"]) unity.push({ editor, project, step: "test", part });
-            else unity.push({ editor, project, step: "test" });
+            if (project === "Identities") for (const part of ["1/2", "2/2"]) unity.push({ editor, image: imageOf(editor), project, step: "test", part });
+            else unity.push({ editor, image: imageOf(editor), project, step: "test" });
 if (suites.includes("players"))
-    for (const editor of editors) unity.push({ editor, project: "Identities", step: "player" });
+    for (const editor of editors) unity.push({ editor, image: imageOf(editor), project: "Identities", step: "player" });
 
 console.log("matrix=" + JSON.stringify({ include }));
 console.log("suites=" + (include.length ? "yes" : "no"));
 console.log("unity=" + JSON.stringify({ include: unity }));
-console.log("editor=" + editors[0]);
+console.log("editor=" + imageOf(editors[0]));
 console.log("godot=" + (suites.includes("godot") && systems.includes("windows") ? "yes" : "no"));
 console.log("unreal=" + (suites.includes("unreal") && systems.includes("windows") ? "yes" : "no"));
 // The Windows machines those two run on: how every front end's simulation compares needs what Godot's tests do

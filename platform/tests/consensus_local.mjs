@@ -6,7 +6,7 @@
 // who joined and left, everyone's inputs, their commands in order. A player who comes late asks for the ticks before,
 // a page at a time (0x15, answered with 0x81 and 0x87). There are no checkpoints, and hashes that differ are only noted (`apart`), for a test to say: the world a
 // player comes back with (0x1a) is let go, as a relay that keeps no marks does, and it reads the ticks as anyone. A seat is its
-// token's again, however its player went. A room nobody is in goes at once where each of them said goodbye (0x19). Everything listens on 127.0.0.1 only.
+// token's again, however its player went, and also while the connection before is still there. A room nobody is in goes at once where each of them said goodbye (0x19). Everything listens on 127.0.0.1 only.
 
 import { createHash, randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
@@ -188,8 +188,9 @@ export async function createConsensus(options = {}) {
             conn.token = before?.token ?? randomBytes(32).toString('hex');
             conn.sequence = before?.sequence ?? 0;
         } else if (hello.resume) {
-            slot = room.seats.findIndex(s => s && !s.open && s.token === hello.resume);
+            slot = room.seats.findIndex(s => s?.token === hello.resume);
             if (slot < 0) return conn.close();
+            room.seats[slot].close(); // Whatever became of the connection before: it may not be missed yet
             conn.token = hello.resume;
             conn.sequence = room.seats[slot].sequence;
         } else {
