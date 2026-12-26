@@ -5,7 +5,7 @@
 A cube for each player, moved with the arrow keys, played by two people. It takes two scripts and about ten minutes.
 Every page is listed in [index.md](index.md).
 
-You need Unity 6000.0 or newer, and [git](https://git-scm.com/downloads), which Unity installs packages with.
+You need Unity 2022.3 or newer, and [git](https://git-scm.com/downloads), which Unity installs packages with.
 
 ## 1. Install
 
@@ -48,6 +48,8 @@ so Unity can compile generic attributes like `[On<T>]`: `-langversion:11` in Uni
 from an older Unity is moved to `11` when a newer one opens it. If your scripts already use them, the log can repeat
 `CS8652: The feature 'generic attributes' is currently in Preview` and show `Tundra build failed`.
 Unity picks up the new files and recompiles in the same run. Wait for `Tundra build success`.
+Unity 2022.3 does this only in a project that has compiled with Cheetah before. If it stops on CS8652 the first time it
+opens a project whose scripts already use them, close it and open the project again.
 If CS8652 persists, check the affected assembly's `csc.rsp`. Cheetah preserves an explicit language version.
 
 To avoid those messages in a fresh checkout, commit the generated `csc.rsp` files with your scripts.
