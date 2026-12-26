@@ -61,7 +61,7 @@ console.log("unreal=" + (suites.includes("unreal") && systems.includes("windows"
 const frontends = [];
 if (systems.includes("windows") && suites.includes("godot"))
     frontends.push({ part: "conformance" }, ...[1, 2, 3].map((shard) => ({ part: "godot", shard, shards: 3 })));
-if (systems.includes("windows") && suites.includes("unreal")) frontends.push({ part: "unreal" });
+if (systems.includes("windows") && suites.includes("unreal")) frontends.push(...[1, 2, 3].map((shard) => ({ part: "unreal", shard, shards: 3 })));
 console.log("frontends=" + JSON.stringify({ include: frontends }));
 console.log("unreal_editor=" + (suites.includes("unreal-editor") ? "yes" : "no"));
 // The full Linux suite includes the smoke tests. Only ever request one larger machine.

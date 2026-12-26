@@ -633,8 +633,8 @@ jobs:
           PURR_IOS_SIMULATOR="$device" ctest --preset ios-simulator --timeout 900 --no-tests=error \
             -R "$(cat build/ios-simulator/cpu_tests.txt)"
 
-  # Godot and Unreal's engine-independent tests share the Windows toolchain and installed purr: Unreal's, Godot's in
-  # shards (one test at a time in each: some share ports and folders) and every front end compared, side by side.
+  # Godot and Unreal's engine-independent tests share the Windows toolchain and installed purr: Unreal's and Godot's in
+  # shards (Godot's one test at a time in each: some share ports and folders) and every front end compared, side by side.
   windows-frontends:
     name: Windows frontend tests (${{ matrix.part }}${{ matrix.shard && format(' {0}/{1}', matrix.shard, matrix.shards) || '' }})
     needs: plan
@@ -645,8 +645,6 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 120
     env:
-      # Games lowered and built at once (compiler/unreal/tests/run.mjs): the machine is this job's alone
-      PURR_TEST_JOBS: '3'
       GODOT_VERSION: 4.7.2
       CMAKE_C_COMPILER_LAUNCHER: ccache
       CMAKE_CXX_COMPILER_LAUNCHER: ccache
@@ -763,7 +761,11 @@ jobs:
         run: |
           cmake --build --preset release --target purr_cli purrc purr_unreal purr_unreal_bridge purr_unreal_crowd purr_unreal_shown purr_unreal_rules \
             purr_cli_edits_bench purr_cli_build_compiler purr_cli_unity_schema_library
-          ctest --preset release -j 2 --no-tests=error -L unreal
+          # The lowering's test is most of them: each machine runs its share of that one's games, and of the other tests
+          node .github/ctest-shard.mjs --preset release --times unreal-windows --label unreal --each '^purr_unreal_lower$' \
+            --shard ${{ matrix.shard }}/${{ matrix.shards }} > build/shard.txt
+          PURR_UNREAL_SHARD=${{ matrix.shard }}/${{ matrix.shards }} \
+            ctest --preset release -j 2 --no-tests=error --tests-from-file "$PWD/build/shard.txt"
       - name: Build Godot's addon
         if: matrix.part != 'unreal'
         run: |
@@ -893,18 +895,16 @@ jobs:
   # The Web (Three.js) frontend packages (web/tests/run.mjs: @purrnet/cheetah, @purrnet/three, @purrnet/vite,
   # create-purr, fetch, view_want, bench, lowering, and headless Chrome) plus frontend registry & conformance checks.
   web-packages:
-    name: Web packages (${{ matrix.part }}/2)
+    name: Web packages (${{ matrix.part }}/3)
     needs: plan
     if: needs.plan.outputs.web_packages == 'yes'
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2]
+        part: [1, 2, 3]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
-      # Games built at once by a step that builds many (web/tests/lower.mjs)
-      PURR_TEST_JOBS: '4'
       CMAKE_C_COMPILER_LAUNCHER: ccache
       CMAKE_CXX_COMPILER_LAUNCHER: ccache
       CCACHE_DIR: ${{ github.workspace }}/build/ccache
@@ -972,7 +972,7 @@ jobs:
       - name: Test web packages
         run: |
           (cd web && npm ci)
-          node web/tests/run.mjs --purr "$PURR_BIN" --part ${{ matrix.part }}/2
+          node web/tests/run.mjs --purr "$PURR_BIN" --part ${{ matrix.part }}/3
       # (They need the packages built)
       - name: Installs and measures
         if: matrix.part == 1

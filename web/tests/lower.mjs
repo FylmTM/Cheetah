@@ -7,11 +7,11 @@
 // with --purrc.
 //
 //   node web/tests/lower.mjs --purr <an installed purr> [--update]
+//   node web/tests/lower.mjs --purr <an installed purr> --shard <i>/<n>    every n-th folder from the i-th, for a machine of its own
 //   node web/tests/lower.mjs --purrc build/sanitize/bin/purrc [--only <name>] [--update]
 
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { availableParallelism } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Frontend, originAt, writeAssets } from '../packages/vite/dist/lower/index.js';
@@ -23,6 +23,8 @@ const purr = args.includes('--purr') ? resolve(args[args.indexOf('--purr') + 1])
 const purrc = args.includes('--purrc') ? resolve(args[args.indexOf('--purrc') + 1]) : null;
 const update = args.includes('--update');
 const only = args.includes('--only') ? args[args.indexOf('--only') + 1] : null; // That folder alone, while it is being written
+const [shard, shards] = (args.includes('--shard') ? args[args.indexOf('--shard') + 1] : '1/1').split('/').map(Number);
+if (!(shard >= 1 && shard <= shards)) throw new Error('--shard is <i>/<n>, i from 1 to n');
 const cases = join(web, 'tests', 'lower');
 let failed = 0;
 const fail = (what, detail) => {
@@ -42,16 +44,7 @@ function written(name, lowered) {
     return gen;
 }
 
-/** purr's build of a game, while others are lowered. */
-const builds = gen => new Promise(done => {
-    const child = spawn(purr, ['web', gen, '-o', join(gen, 'out')]), out = [];
-    child.stdout.on('data', some => out.push(some));
-    child.stderr.on('data', some => out.push(some));
-    child.on('error', error => done({ status: null, output: String(error) }));
-    child.on('close', status => done({ status, output: Buffer.concat(out).toString('utf8') }));
-});
-
-async function check(name) {
+for (const name of only ? [only] : readdirSync(cases).sort().filter((_, i) => i % shards === shard - 1)) {
     const folder = join(cases, name);
     const lowered = new Frontend(folder).lower({ title: name });
     const expectedFile = join(folder, 'expected.purr');
@@ -61,7 +54,7 @@ async function check(name) {
     if (existsSync(expectedFile) || update && !lowered.problems.length && !refused) {
         if (lowered.problems.length) {
             fail(`${name} lowers with no problem`, said.join('\n'));
-            return;
+            continue;
         }
         const baked = lowered.assets.get(BAKED), bakedFile = join(folder, 'expected.purrbake');
         const bakedText = baked ? Buffer.from(baked).toString('utf8') : null;
@@ -82,7 +75,7 @@ async function check(name) {
             const at = a.findIndex((line, i) => line !== b[i]);
             fail(`${name} lowers to expected.purr`, `first difference at line ${at + 1}:\n  expected: ${a[at]}\n  lowered:  ${b[at]}\n` +
                 '(node web/tests/lower.mjs --update writes what it lowers to)');
-            return;
+            continue;
         }
         if (name === 'input-guess') {
             // The simulation can be correct while raw decorators still break the browser bundle.
@@ -129,14 +122,16 @@ async function check(name) {
                 }
             }
         }
-        if (!purr) return;
-        const { status, output } = await builds(written(name, lowered));
-        if (status !== 0 || /: (error|warning)\b/.test(output)) {
+        if (!purr) continue;
+        const gen = written(name, lowered);
+        const built = spawnSync(purr, ['web', gen, '-o', join(gen, 'out')], { encoding: 'utf8' });
+        const output = built.stdout + built.stderr;
+        if (built.status !== 0 || /: (error|warning)\b/.test(output)) {
             fail(`purr builds ${name}'s Purr with no warning`, output.split('\n').filter(l => /error|warning|^\s/.test(l)).join('\n'));
         } else {
             console.log(`ok: purr builds ${name}'s Purr with no warning`);
         }
-        return;
+        continue;
     }
     // A folder of refusals: the codes its comments expect, at their lines. What the lowering lets through, purr refuses
     const problems = [...lowered.problems];
@@ -155,7 +150,7 @@ async function check(name) {
         }
     } else if (!problems.length) {
         console.log(`not checked: ${name} is refused by purr itself; pass --purr or --purrc`);
-        return;
+        continue;
     }
     const expected = [];
     for (const file of readdirSync(join(folder, 'src'))) {
@@ -189,11 +184,6 @@ async function check(name) {
         for (const s of said) console.log(`   ${s}`);
     }
 }
-// Several at once, as each waits on purr: PURR_TEST_JOBS, or a quarter of the machine, which others test on too
-const left = only ? [only] : readdirSync(cases).sort();
-await Promise.all(Array.from({ length: Number(process.env.PURR_TEST_JOBS) || Math.max(1, Math.floor(availableParallelism() / 4)) }, async () => {
-    while (left.length) await check(left.shift());
-}));
 console.log('PURR_CONFORMANCE ' + JSON.stringify({ scenario: 'C06_refusals_sourcemap', frontend: 'web', pass: failed === 0 }));
 if (failed) {
     console.log(`${failed} failed`);

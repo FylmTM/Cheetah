@@ -48,7 +48,7 @@ const before = { Porter: { name: "port", method: "Porter.Editor.Steps.Port", wha
 
 // The EditMode classes of Identities a first machine runs. The second runs what isn't these, so a new class is always in
 // one of the two; add it here when 2/2 has become the longer
-const longest = "^Identities\\.EditorTests\\.(LiveTests|RequirementTests|UnsavedTests|BuildTests|IdeTests)\\.";
+const longest = "^Identities\\.EditorTests\\.(LiveTests|RequirementTests|UnsavedTests|BuildTests|HintTests|IdeTests)\\.";
 const part = options.part;
 if (part && (!["1/2", "2/2"].includes(part) || basename(copy) !== "Identities" || options.filter || options.only)) fail("--part is 1/2 or 2/2, of the identities project, with no --filter or --only");
 

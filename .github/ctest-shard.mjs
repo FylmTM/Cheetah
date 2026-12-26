@@ -2,7 +2,8 @@
 // stdout, one a line, for ctest --tests-from-file (which wants an absolute path). Every machine lists the same tests and splits them the same way, so the
 // shares together are the suite, each test once, also one with no time yet.
 //
-//   node .github/ctest-shard.mjs --preset <preset> --times <suite>-<system> --shard <i>/<n> [--label <regex>] [--tests <regex>]
+//   node .github/ctest-shard.mjs --preset <preset> --times <suite>-<system> --shard <i>/<n> [--label <regex>] [--tests <regex>] [--each <regex>]
+//   --each: tests every machine runs, as they split what they do themselves
 //   node .github/ctest-shard.mjs --learn <suite>-<system> <a job's log>...   writes test-seconds.json's times of it again
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -54,7 +55,8 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
         const across = property(test, "RUN_SERIAL") ? cores : Math.min(cores, Number(property(test, "PROCESSORS") ?? 1));
         return { name: test.name, cost: (seconds[test.name] ?? 0.5) * across };
     });
-    const names = share(costs, shard, shards);
+    const each = given("--each") ? costs.filter((test) => new RegExp(given("--each")).test(test.name)).map((test) => test.name) : [];
+    const names = [...each, ...share(costs.filter((test) => !each.includes(test.name)), shard, shards)];
     console.error(`${names.length} of ${tests.length} tests`);
     if (names.length) console.log(names.join("\n"));
 }

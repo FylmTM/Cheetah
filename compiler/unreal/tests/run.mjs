@@ -9,6 +9,7 @@
 //   *.purr           what the project shares with its C++, each beside the *.purr.h purr writes of it
 // The plugin's README and the arena (unreal/Demo) are lowered too, as they are.
 //   node compiler/unreal/tests/run.mjs --purr <purr> --purrc <purrc> --installed <purr or ""> --work <folder> [--update] [--only <name>,<name>]
+// PURR_UNREAL_SHARD=<i>/<n>: every n-th folder from the i-th, for a machine of its own; what isn't a folder's takes seconds, and every one checks it
 import { spawn, spawnSync } from "node:child_process";
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
@@ -155,7 +156,7 @@ async function lower(name) {
         // is by how busy the machine is, so walks, timers and lifespans, whose lines begin with their Actor's number, are held to each one's in order
         // (a crate says its walker's, and is another)
         const crate = (line) => / has a crate /.test(line);
-        if (["walks", "timers", "lifespans"].includes(name)) said.sort((a, b) => (a ? parseInt(a) : Infinity) - (b ? parseInt(b) : Infinity) || crate(a) - crate(b));
+        if (["walks", "planes", "timers", "lifespans"].includes(name)) said.sort((a, b) => (a ? parseInt(a) : Infinity) - (b ? parseInt(b) : Infinity) || crate(a) - crate(b));
         // ...and channels, collision-enabled, joints, constraints, rescale, resize and tick-order by the name or the place each says first
         const of = { channels: /^\w+/, "collision-enabled": /^\w+/, joints: /^\w+/, constraints: /^\w+/, rescale: /^.*/, resize: /^.*/, "tick-order": /^(the dancer)?/ }[name];
         if (of) said.sort((a, b) => (!a - !b) || (of.exec(a) ?? [""])[0].localeCompare((of.exec(b) ?? [""])[0], "en"));
@@ -165,9 +166,11 @@ async function lower(name) {
     }
     console.log(`ok   ${name}`);
 }
-// Several at once, as each waits on programs of its own: PURR_TEST_JOBS, or a quarter of the machine, which others test on too
-const left = readdirSync(here, { withFileTypes: true }).filter((entry) => entry.isDirectory() && (!only || only.includes(entry.name))).map((entry) => entry.name);
-await Promise.all(Array.from({ length: Number(process.env.PURR_TEST_JOBS) || Math.max(1, Math.floor(availableParallelism() / 4)) }, async () => {
+// Several at once, as each waits on programs of its own: a quarter of the machine, which others test on too
+const [shard, shards] = (process.env.PURR_UNREAL_SHARD || "1/1").split("/").map(Number);
+if (!(shard >= 1 && shard <= shards)) throw new Error("PURR_UNREAL_SHARD is <i>/<n>, i from 1 to n");
+const left = readdirSync(here, { withFileTypes: true }).filter((entry) => entry.isDirectory() && (!only || only.includes(entry.name))).map((entry) => entry.name).sort().filter((_, i) => i % shards === shard - 1);
+await Promise.all(Array.from({ length: Math.max(1, Math.floor(availableParallelism() / 4)) }, async () => {
     while (left.length) await lower(left.shift());
 }));
 // What a developer copies from the plugin's README first: each block its text names a file for, and the arena
