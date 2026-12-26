@@ -641,7 +641,7 @@ match runs, as pausing needs it.
 
 | Call | What it does |
 |---|---|
-| `Session.Pause()`, `Session.Resume()` | stops the match at its latest tick, and lets it go on. While a recording shows: stops and plays it |
+| `Session.Pause()`, `Session.Resume()` | pauses and resumes solo play or replay. With other machines connected, freezes this machine's view while the match continues |
 | `Session.Step()` | one tick on |
 | `Session.ShowTick(tick)` | shows the world after `tick` ticks |
 | `Session.ContinueFromHere()` | the match goes on from the tick shown, and the ticks after it are gone |
