@@ -24,6 +24,7 @@
 #include "PreviewScene.h"
 #include "PurrAnimBake.h"
 #include "PurrBody.h"
+#include "PurrCar.h"
 #include "PurrCharacterMovement.h"
 #include "PurrGround.h"
 #include "PurrJoints.h"
@@ -552,6 +553,11 @@ void FPurrBodies::Roll(const AActor* Actor, bool bBody, int64 Category, TArray<F
 	if (Wheels.Num() && !Actor->FindComponentByClass<UPurrBodyComponent>())
 	{
 		UE_LOG(LogPurr, Error, TEXT("%s has a Purr Wheel, %s, and no Purr Body, so its wheels hold nothing up. Add a Purr Body to the Actor, beside its wheels."), *Actor->GetActorNameOrLabel(), *Wheels[0]->GetName());
+	}
+	const UPurrCarComponent* Car = Actor->FindComponentByClass<UPurrCarComponent>();
+	if (Car && Wheels.IsEmpty())
+	{
+		UE_LOG(LogPurr, Error, TEXT("%s has a Purr Car, %s, and no Purr Wheel, so it has nothing to drive. Add a Purr Wheel to the Actor for each of its wheels, and a Purr Body."), *Actor->GetActorNameOrLabel(), *Car->GetName());
 	}
 	for (const UPurrWheelComponent* Wheel : Wheels)
 	{

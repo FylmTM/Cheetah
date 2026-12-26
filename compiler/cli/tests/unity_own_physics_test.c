@@ -892,6 +892,89 @@ PURR_TEST(unity_own_physics_wheels)
     free(root);
 }
 
+// A car driven by its pedals: a PurrCar beside the PurrRigidbody is the package's Car, only what isn't what the package's
+// starts as written, and an instance's own settings over its prefab's
+#define CAR_WHEEL(id, place) CORNER(id, "Wheel" #id, place, "1", WHEEL(id, "  m_Enabled: 1\n  m_Radius: 0.5\n"))
+#define CAR(fields) "--- !u!114 &105\n" PURR_CAR_YAML "  m_GameObject: {fileID: 100}\n  m_Enabled: 1\n" fields
+#define CAR_BODY "--- !u!114 &103\n" PURR_RIGIDBODY_YAML "  m_GameObject: {fileID: 100}\n  m_Mass: 1500\n"
+#define CAR_WHEELS CAR_WHEEL(20, "{x: -1, y: 0, z: 1.5}") CAR_WHEEL(30, "{x: 1, y: 0, z: 1.5}")
+
+// A prefab of a car with two wheels under it, and `more`, the documents of its own components
+static void car_prefab(const char *root, const char *name, const char *guid, const char *more)
+{
+    char file[512], text[8192];
+    snprintf(text, sizeof text,
+             "%%YAML 1.1\n%%TAG !u! tag:unity3d.com,2011:\n"
+             "--- !u!1 &100\nGameObject:\n  m_Component:\n  - component: {fileID: 101}\n  - component: {fileID: 103}\n"
+             "  - component: {fileID: 105}\n  m_Name: %s\n  m_IsActive: 1\n"
+             "--- !u!4 &101\nTransform:\n  m_GameObject: {fileID: 100}\n  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}\n"
+             "  m_LocalPosition: {x: 0, y: 0, z: 0}\n  m_LocalScale: {x: 1, y: 1, z: 1}\n"
+             "  m_Children:\n  - {fileID: 2001}\n  - {fileID: 3001}\n  m_Father: {fileID: 0}\n%s" CAR_WHEELS,
+             name, more);
+    snprintf(file, sizeof file, "Assets/%s.prefab", name);
+    put(root, file, text);
+    snprintf(file, sizeof file, "Assets/%s.prefab.meta", name);
+    snprintf(text, sizeof text, "fileFormatVersion: 2\nguid: %s\n", guid);
+    put(root, file, text);
+}
+
+PURR_TEST(unity_own_physics_car)
+{
+    char *root = scratch("car");
+    static const char listed[] = "  - component: {fileID: 103}\n  - component: {fileID: 105}\n";
+    // As one just added has it, and with each its own
+    car_prefab(root, "Plain", "7e570000000000000000000000000031",
+                  CAR_BODY CAR("  m_Drive: 0\n  m_TopSpeed: 40\n  m_ReverseSpeed: 10\n  m_Acceleration: 6\n  m_BrakeForce: 9\n"
+                               "  m_SteerAngle: 35\n  m_SteerAngleAtTopSpeed: 8\n  m_SteerSpeed: 120\n  m_AntiRoll: 0.5\n  m_Downforce: 0.3\n"));
+    car_prefab(root, "Tuned", "7e570000000000000000000000000032",
+                  CAR_BODY CAR("  m_Drive: 2\n  m_TopSpeed: 50\n  m_ReverseSpeed: 5\n  m_Acceleration: 8\n  m_BrakeForce: 12\n"
+                               "  m_SteerAngle: 30\n  m_SteerAngleAtTopSpeed: 4\n  m_SteerSpeed: 90\n  m_AntiRoll: 1\n  m_Downforce: 0\n"));
+    // With no wheels under it nothing drives, nor with no body of the match's
+    unitys_prefab(root, "Wheelless", "7e570000000000000000000000000033", listed, CAR_BODY CAR(""));
+    car_prefab(root, "Bodiless", "7e570000000000000000000000000034", CAR(""));
+    put(root, "Assets/Fast.prefab",
+        "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+        "--- !u!1001 &900\nPrefabInstance:\n  m_Modification:\n    m_TransformParent: {fileID: 0}\n    m_Modifications:\n"
+        "    - target: {fileID: 105, guid: 7e570000000000000000000000000032, type: 3}\n"
+        "      propertyPath: m_TopSpeed\n      value: 70\n      objectReference: {fileID: 0}\n"
+        "    - target: {fileID: 105, guid: 7e570000000000000000000000000032, type: 3}\n"
+        "      propertyPath: m_Drive\n      value: 1\n      objectReference: {fileID: 0}\n"
+        "    m_RemovedComponents: []\n  m_SourcePrefab: {fileID: 100100000, guid: 7e570000000000000000000000000032, type: 3}\n");
+    put(root, "Assets/Fast.prefab.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000035\n");
+    char *assets = path_join(root, "Assets");
+    unity_sources s;
+    static char said[16384];
+    PURR_REQUIRE(bake_saying(assets, box3d, 1, &s, said, sizeof said));
+    PURR_CHECK(has(text_of(&s, "Assets/Plain.prefab"), "mass = 1500 };\n    Box3D.Car;\n"));
+    PURR_CHECK(has(text_of(&s, "Assets/Tuned.prefab"),
+                   "    Box3D.Car { drive = Box3D.CarDrive.All, topSpeed = 50, reverseSpeed = 5, acceleration = 8, brakeForce = 12, steerAngle = 30, "
+                   "steerAngleAtTopSpeed = 4, steerSpeed = 90, antiRoll = 1, downforce = 0 };\n"));
+    PURR_CHECK(has(text_of(&s, "Assets/Fast.prefab"), "Box3D.Car { drive = Box3D.CarDrive.Front, topSpeed = 70, reverseSpeed = 5, "));
+    PURR_CHECK(times(said, "a PurrCar") == 2);
+    PURR_CHECK(has(said, "Assets/Wheelless.prefab: warning: "));
+    PURR_CHECK(has(said, " has a PurrCar and no PurrWheelCollider under it, so nothing drives it. Add an object under it for each wheel, "
+                         "with a PurrWheelCollider\n"));
+    PURR_CHECK(has(said, " has a PurrCar and no PurrRigidbody on the same object, so nothing drives it. Add a PurrRigidbody to this "
+                         "object, or move the PurrCar to the one that has it\n"));
+    unity_sources_free(&s);
+    // A class whose code reaches its object's car needs one there
+    put(root, UNITY_CSHARP_FOLDER "Game" UNITY_IDENTITIES_SUFFIX,
+        "{\"version\": 1, \"assembly\": \"Game\", \"identities\": [{\"name\": \"Kicker\", \"class\": \"Game.Kicker\", "
+        "\"file\": \"Assets/Scripts/Kicker.cs\", \"line\": 4, \"fields\": [], \"requires\": [\"Box3D.Car\"], "
+        "\"methods\": [], \"commands\": []}], \"shapes\": [], \"enums\": []}\n");
+    put(root, "Assets/Scripts/Kicker.cs.meta", "fileFormatVersion: 2\nguid: 7e57000000000000000000000000cafe\n");
+    kicker_prefab(root, "Driven", "7e570000000000000000000000000036", listed, CAR_BODY CAR(""));
+    PURR_REQUIRE(bake_saying(assets, box3d, 1, &s, said, sizeof said));
+    unity_sources_free(&s);
+    kicker_prefab(root, "Bare", "7e570000000000000000000000000037", "", "");
+    PURR_CHECK(!bake_saying(assets, box3d, 1, &s, said, sizeof said));
+    PURR_CHECK(has(said, " has Kicker, which needs a PurrCar on the same object. Add a PurrCar to it, or open and save the prefab in "
+                         "Unity to add it\n"));
+    unity_sources_free(&s);
+    free(assets);
+    free(root);
+}
+
 #define UNITYS_RIGIDBODY(kinematic) "--- !u!54 &103\nRigidbody:\n  m_GameObject: {fileID: 100}\n  m_Mass: 2\n  m_IsKinematic: " kinematic "\n"
 #define UNITYS_BOX "--- !u!65 &104\nBoxCollider:\n  m_GameObject: {fileID: 100}\n  m_Enabled: 1\n  m_Size: {x: 1, y: 1, z: 1}\n  m_Center: {x: 0, y: 0, z: 0}\n"
 #define UNITYS_ENTITY "--- !u!114 &105\nMonoBehaviour:\n  m_GameObject: {fileID: 100}\n  m_Enabled: 1\n  m_Script: {fileID: 11500000, guid: " PURR_UNITY_ENTITY_GUID ", type: 3}\n"

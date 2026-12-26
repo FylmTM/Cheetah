@@ -222,6 +222,8 @@ namespace PurrNet.Cheetah.CSharp
                 return ControllerComponent;
             if (IsWheel(type))
                 return WheelComponent;
+            if (IsCar(type))
+                return CarComponent;
             if (IsPurrAnimator(type))
                 return AnimatorComponent;
             if (IsPurrMeshCollider(type))
@@ -1447,6 +1449,10 @@ namespace PurrNet.Cheetah.CSharp
                 return ControllerComponent;
             if (IsWheel(symbol as ITypeSymbol))
                 return WheelComponent;
+            if (IsCar(symbol as ITypeSymbol))
+                return CarComponent;
+            if (IsCarDrive(symbol))
+                return CarDriveEnum;
             if (IsPurrAnimator(symbol as ITypeSymbol))
                 return AnimatorComponent;
             if (IsPurrMeshCollider(symbol as ITypeSymbol))

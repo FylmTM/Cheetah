@@ -481,6 +481,8 @@ namespace PurrNet.Cheetah.CSharp
             // A touch in Unity's words is a physics package's event (Lowerer.Touches.cs)
             if (TouchHeard(symbol as ITypeSymbol) is string heard)
                 return heard;
+            if (IsCarDrive(symbol)) // (Unity.Physics.Cars)
+                return CarDriveEnum;
             if (IsPurrApi(symbol))
                 return symbol.Name;
             symbol = Import(symbol);

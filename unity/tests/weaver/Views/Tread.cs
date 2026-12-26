@@ -38,4 +38,12 @@ namespace Views
             Tread.Rolled += controller.isGrounded ? 1 : 0;
         }
     }
+
+    public class Needle : SimulatedIdentity
+    {
+        public float at;
+
+        [View]
+        void Turns(PurrCar car) => at = car.speed;
+    }
 }

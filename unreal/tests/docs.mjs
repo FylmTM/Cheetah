@@ -50,7 +50,7 @@ Components/PointLightComponent.h Components/SkeletalMeshComponent.h Components/S
 Components/TextRenderComponent.h Engine/DataAsset.h Engine/GameInstance.h Engine/LevelStreaming.h Engine/StaticMeshActor.h Engine/World.h EngineUtils.h GameFramework/GameModeBase.h GameFramework/HUD.h
 GameFramework/PlayerController.h GameFramework/SaveGame.h GameFramework/SpringArmComponent.h Kismet/GameplayStatics.h Kismet/KismetMathLibrary.h Misc/AutomationTest.h Misc/FileHelper.h PhysicsEngine/PhysicsConstraintComponent.h
 Particles/ParticleSystem.h Particles/ParticleSystemComponent.h Sound/SoundBase.h TimerManager.h`.split(/\s+/);
-const always = ["CoreMinimal.h", ...readdirSync(join(source, "Purr", "Public")).filter((f) => f.endsWith(".h")).sort(), "../Simulated/PurrChunkViewer.h", "../Simulated/PurrCharacterMovement.h", ...unreals];
+const always = ["CoreMinimal.h", ...readdirSync(join(source, "Purr", "Public")).filter((f) => f.endsWith(".h")).sort(), "../Simulated/PurrCar.h", "../Simulated/PurrChunkViewer.h", "../Simulated/PurrCharacterMovement.h", ...unreals];
 const common = `#pragma once\n${always.map((h) => `#include "${h}"\n`).join("")}`;
 
 const headersIn = (folder) => readdirSync(folder, { recursive: true }).map((f) => join(folder, f)).filter((f) => f.endsWith(".h") && readFileSync(f, "utf8").includes('.generated.h"'));
