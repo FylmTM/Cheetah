@@ -1,0 +1,14 @@
+// What a machine hears of `guard.PlayAlarm(times)` in compiler/csharp/tests/data-states: the object it is for and the
+// number it was called with. Unity's runner calls the method on that object; here data_states_test.c checks each.
+
+local singleton ShownHeard
+{
+    List<Entity> on;
+    List<int> times;
+}
+
+local event(PurrShown_Game_int heard) HearShown(mut ShownHeard total)
+{
+    total.on.Add(heard.self);
+    total.times.Add(heard.a0);
+}
