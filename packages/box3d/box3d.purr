@@ -3077,8 +3077,8 @@ component Wheel
     long mask = -1;
     bool enabled = true; // Off, it finds no ground and holds nothing up
     bool expansionLimited; // It falls away from its body no faster than its spring and its weight take it
-    // The package's own: what code asked of all its body's wheels (1, 2 and 4: ConfigureWheels, ShareWeight), and which of
-    // `category` (8) and `mask` (16) is the wheel's own, where it's FiltersAsBody
+    // The package's own: what code asked of all its body's wheels (1, 2 and 4: ConfigureWheels, ShareWeight), which of
+    // `category` (8) and `mask` (16) is the wheel's own, where it's FiltersAsBody, and what a Car says of it (32 and 64: DriveCars)
     byte asks;
     bool off; // ...and whether its entity is (Off), which its wheel is then too
     // A Firm wheel is Bullet's raycast vehicle's, which Godot's VehicleWheel3D is, and not Unity's. Its spring starts from
@@ -3252,6 +3252,232 @@ extern system WriteWheels(mut Wheel wheel, mut Physics physics, with Body, witho
 [Stage(PhysicsStages.Step, 19)]
 [NativeName("b3t_write_wheel_parts")]
 extern system WriteWheelParts(mut Wheel wheel, mut Physics physics, with Part);
+
+// ---------------------------------------------------------------------------
+// A car driven by its pedals
+// ---------------------------------------------------------------------------
+
+// Which of a car's wheels its engine turns
+enum CarDrive { Rear, Front, All }
+
+// On a car's body, whose wheels are Parts of it: code says what the pedals and the steering wheel do, and before every
+// step each wheel is given its motor, its brake and its angle, worked out of the car's mass and its wheels' radius
+// (DriveCars). The wheels ahead of the middle of the car's are its front ones, which steer; the handbrake holds the
+// others. What a car's wheels were given by anything else is overwritten.
+//
+//     Entity car = Spawn(Body { mass = 1500 }, Box { size = float3(1.6, 0.4, 3.6) }, Car { topSpeed = 50 });
+//     ...
+//     car.throttle = gas; car.steer = turn;
+[Before(PhysicsStages.Step)]
+component Car
+{
+    // What the driver does, until code says something else
+    float throttle; // 1 forward, -1 backward. Against the way the car goes it brakes, and then goes that way
+    float steer; // 1 all the way to the right, -1 to the left
+    float brake; // 0 to 1
+    bool handbrake;
+    // How the car is
+    CarDrive drive;
+    float topSpeed = 40; // Meters a second
+    float reverseSpeed = 10;
+    float acceleration = 6; // Meters a second, each second, while its tires hold. Less and less near its top speed
+    float brakeForce = 9; // The same, of the brakes at 1
+    float steerAngle = 35; // Degrees, standing still
+    float steerAngleAtTopSpeed = 8; // ...and at its top speed: in between, by how fast it goes
+    float steerSpeed = 120; // Degrees a second its wheels are turned by
+    float antiRoll = 0.5; // How much stiffer than its springs it is against leaning: 0 for its springs alone
+    float downforce = 0.3; // How much heavier it's pressed on the road at its top speed: 0.3 is by three tenths of its weight
+    // As the last step left it
+    float speed; // Meters a second along itself: below 0 backward
+    float steered; // Degrees its front wheels are turned by
+    // An engine's own bake says these
+    float meter = 1; // How many of the game's units a meter is, as UseLengthUnits has it: 100 in Unreal
+    bool rightHanded; // Its right is the other way about its up: +x is a car's left that faces +z (Three.js)
+}
+
+// What a car does in a step, worked out of its pedals: every wheel's share is for who asked to work out
+struct CarStep
+{
+    float push; // Newtons its driven wheels push it with together: forward where it's above 0
+    float stop; // Newtons its brakes hold it with, all its wheels together
+    float angle; // Degrees its front wheels are turned by
+}
+
+// What its wheels are, gathered before it's worked out
+struct CarWheels
+{
+    CarDrive drive;
+    bool handbrake;
+    int count;
+    int pushing; // How many share the car's push
+    float ahead; // The farthest ahead of the body one is, and the farthest back
+    float behind;
+    float3 forward; // The way they roll, in the body's frame
+    float3 down; // ...and the way their suspension presses
+    float leaning; // How much the springs' lean turns it back about that way, in newton meters
+    bool grounded;
+    bool moving;
+    CarStep step;
+    float locked; // Newtons the handbrake holds each of its wheels with: more than its tire can
+}
+
+// From `from` toward `to`, by no more than `by`
+float Toward(float from, float to, float by)
+{
+    return Math.Abs(to - from) <= by ? to : from + (to > from ? by : -by);
+}
+
+// A pedal's number, held to what one can be: 0 where it's no number
+float Pedal(float said, float least) { return said >= least ? Math.Min(said, 1) : said < least ? least : 0; }
+
+// A setting held to one the step can use: at least `least`, and that where it's no number
+float Setting(float said, float least) { return said > least ? Math.Min(said, 1000000) : least; }
+
+// How far its wheels are to turn, about its up
+float SteerOf(Car car) { return car.rightHanded ? -Pedal(car.steer, -1) : Pedal(car.steer, -1); }
+
+// One that sleeps with its wheels as they're to be has nothing to do until it's driven, or something else wakes it
+bool IsParked(Car car, Body body)
+{
+    return body.asleep && car.throttle == 0 && car.speed == 0 && car.steered == SteerOf(car) * Setting(car.steerAngle, 0);
+}
+
+CarStep StepOf(mut Car car, float speed, float mass, float dt)
+{
+    // Standing is standing: what's left of a speed isn't one to turn its wheels by, which would keep it awake
+    float meter = Setting(car.meter, 0.001);
+    float goes = Math.Abs(speed) < 0.05 * meter ? 0 : speed;
+    if (car.speed != goes) car.speed = goes;
+    float top = Setting(car.topSpeed, 0.1 * meter);
+    float fast = Math.Min(Math.Abs(goes) / top, 1);
+    float most = Math.Lerp(Setting(car.steerAngle, 0), Setting(car.steerAngleAtTopSpeed, 0), fast);
+    float angle = Toward(car.steered, SteerOf(car) * most, Setting(car.steerSpeed, 0) * dt);
+    if (car.steered != angle) car.steered = angle;
+
+    float gas = Pedal(car.throttle, -1);
+    mut float brakes = Pedal(car.brake, 0);
+    mut float push = 0;
+    if (gas * goes < 0 && Math.Abs(goes) > 0.5 * meter) brakes = Math.Max(brakes, Math.Abs(gas));
+    else if (gas != 0)
+    {
+        // All of it up to three quarters of the way to its top speed, and none there
+        float left = 1 - goes / (gas > 0 ? top : -Setting(car.reverseSpeed, 0.1 * meter));
+        push = gas * mass * Setting(car.acceleration, 0) * Math.Clamp(left * 4, 0, 1);
+    }
+    // With no foot on either it rolls on, and slows by half a meter a second each second
+    float stop = gas == 0 && brakes == 0 ? mass * 0.5 * meter : brakes * mass * Setting(car.brakeForce, 0);
+    return CarStep { push = push, stop = stop, angle = angle };
+}
+
+// How far ahead of its body a wheel is, along the way it rolls
+float AlongOf(Wheel wheel) { return Math.Dot(wheel.center, Math.Rotate(wheel.rotation, float3(0, 0, 1))); }
+
+// Whether a wheel so far ahead is one of its car's front ones, and one of its rear ones: both, where all are side by side
+bool IsFront(CarWheels wheels, float along) { return along >= (wheels.ahead + wheels.behind) * 0.5; }
+bool IsRear(CarWheels wheels, float along) { return along <= (wheels.ahead + wheels.behind) * 0.5; }
+
+// Whether the car's engine turns it: not one the handbrake holds
+bool Pushes(CarWheels wheels, float along)
+{
+    if (wheels.handbrake && IsRear(wheels, along)) return false;
+    return wheels.drive == CarDrive.All || (wheels.drive == CarDrive.Front ? IsFront(wheels, along) : IsRear(wheels, along));
+}
+
+void AddWheel(mut CarWheels to, Wheel wheel)
+{
+    float3 forward = Math.Rotate(wheel.rotation, float3(0, 0, 1));
+    float along = AlongOf(wheel);
+    if (to.count == 0)
+    {
+        to.forward = forward;
+        to.down = Math.Rotate(wheel.rotation, float3(0, -1, 0));
+    }
+    to.ahead = to.count == 0 ? along : Math.Max(to.ahead, along);
+    to.behind = to.count == 0 ? along : Math.Min(to.behind, along);
+    to.count += 1;
+    to.grounded |= wheel.grounded;
+    // A spring pushed in on one side pushes that side up
+    float aside = Math.Dot(wheel.center, Math.Rotate(wheel.rotation, float3(1, 0, 0)));
+    to.leaning += aside * wheel.spring * wheel.compression;
+}
+
+// What holds a car upright, about its own way by how much its springs lean, and down, along its own down by how fast it
+// goes: as impulses. Neither standing still, where it would be pushed for ever and never sleep
+bool HoldCar(CarWheels wheels, Car car, Body body, float mass, float weight, float dt, out float3 turn, out float3 press)
+{
+    turn = float3(0);
+    press = float3(0);
+    if (!wheels.grounded || car.speed == 0) return false;
+    float meter = Setting(car.meter, 0.001);
+    float going = Math.Min(Math.Abs(car.speed) / meter, 1);
+    turn = Math.Rotate(body.rotation, wheels.forward) * (wheels.leaning * Setting(car.antiRoll, 0) * going * dt);
+    float fast = Math.Min(Math.Abs(car.speed) / Setting(car.topSpeed, 0.1 * meter), 1);
+    press = Math.Rotate(body.rotation, wheels.down) * (mass * weight * Setting(car.downforce, 0) * fast * fast * dt);
+    return true;
+}
+
+// Every car's pedals to its wheels, ahead of everything the step does. Wheels are written only where they change, so a
+// car that stands with nothing said of it sleeps
+[Stage(PhysicsStages.Step, 0)]
+system DriveCars(Time time, Physics physics, mut World world, query (Car car, Body body, without Off) cars, query (Part part, Wheel wheel) wheels)
+{
+    mut List<CarWheels> found = [];
+    mut Map<Entity, int> places = default;
+    float weight = Math.Length(physics.gravity);
+    foreach (var each in cars)
+    {
+        if (IsParked(each.car, each.body)) continue;
+        places[each.entity] = found.count;
+        found.Add(CarWheels { drive = each.car.drive, handbrake = each.car.handbrake });
+    }
+    if (found.count == 0) return;
+    foreach (var each in wheels)
+    {
+        if (!places.TryGet(each.part.of, out int at)) continue;
+        mut CarWheels of = found[at];
+        AddWheel(of, each.wheel);
+        found[at] = of;
+    }
+    foreach (var each in wheels)
+        if (places.TryGet(each.part.of, out int at) && Pushes(found[at], AlongOf(each.wheel))) found[at].pushing += 1;
+    foreach (var each in cars)
+    {
+        if (!places.TryGet(each.entity, out int at) || found[at].count == 0) continue;
+        float mass = each.body.mass > 0 ? each.body.mass : physics.MassOf(each.body);
+        float speed = Math.Dot(each.body.velocity, Math.Rotate(each.body.rotation, found[at].forward));
+        mut Car car = each.car;
+        found[at].step = StepOf(car, speed, mass, time.dt);
+        found[at].locked = mass * weight;
+        found[at].moving = car.speed != 0;
+        if (car.speed != each.car.speed || car.steered != each.car.steered) world.Edit<Car>(each.entity, now) { now = car; }
+        if (HoldCar(found[at], car, each.body, mass, weight, time.dt, out var turn, out var press))
+            world.Edit<Body>(each.entity, held)
+            {
+                held.angularImpulse += turn;
+                held.impulse += press;
+            }
+    }
+    foreach (var each in wheels)
+    {
+        if (!places.TryGet(each.part.of, out int at)) continue;
+        CarWheels of = found[at];
+        float along = AlongOf(each.wheel);
+        bool held = of.handbrake && IsRear(of, along);
+        float motor = Pushes(of, along) ? of.step.push * each.wheel.radius / of.pushing : 0;
+        float brake = held ? of.locked * each.wheel.radius : of.step.stop * each.wheel.radius / of.count;
+        float angle = IsFront(of, along) ? of.step.angle : 0;
+        // WHEEL_SLIDES for one that's locked, while the car goes, and WHEEL_GRIPS for the others (wheels.inc)
+        byte asks = byte((each.wheel.asks & ~96) | (!held ? 64 : of.moving ? 32 : 0));
+        if (each.wheel.motorTorque == motor && each.wheel.brakeTorque == brake && each.wheel.steerAngle == angle && each.wheel.asks == asks) continue;
+        world.Edit<Wheel>(each.entity, driven)
+        {
+            driven.motorTorque = motor;
+            driven.brakeTorque = brake;
+            driven.steerAngle = angle;
+            driven.asks = asks;
+        }
+    }
+}
 
 // ---------------------------------------------------------------------------
 // A joint's ends, as code that makes one or asks of one works them out

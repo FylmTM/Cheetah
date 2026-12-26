@@ -995,6 +995,18 @@ add_test(NAME purr_box3d_wheels_join
         "-DEMULATOR=${CMAKE_CROSSCOMPILING_EMULATOR}" "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/box3d_wheels_join"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/box3d/test/join.cmake")
 
+# Cars driven by their pedals (Car): how fast they go, stop, turn and lean, asleep, from a snapshot, and what one costs
+purr_add_game(purr_box3d_pedals SOURCES box3d/bridge.c box3d/test/pedals.purr NAME pedals PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/pedals_test.c)
+target_include_directories(purr_box3d_pedals PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_pedals PRIVATE purr_box3d)
+if(TARGET purr_platform)
+    target_compile_definitions(purr_box3d_pedals PRIVATE BOX3D_TEST_JOBS)
+    target_link_libraries(purr_box3d_pedals PRIVATE purr_platform)
+endif()
+add_test(NAME purr_box3d_pedals COMMAND purr_box3d_pedals)
+set_tests_properties(purr_box3d_pedals PROPERTIES TIMEOUT 120)
+
 # Cars of packages/vehicles, Bullet's raycast vehicle and so Godot's VehicleBody3D: where Godot's went, driven, steered,
 # braked and sliding, and what one costs
 purr_add_game(purr_vehicles SOURCES box3d/bridge.c vehicles/test/cars.purr NAME cars

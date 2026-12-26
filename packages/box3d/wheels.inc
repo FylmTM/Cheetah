@@ -76,6 +76,9 @@ enum { WHEEL_HOLDS_FORWARD = 1, WHEEL_HOLDS_SIDEWAYS = 2 };
 // Its small steps are to be all the wheels'; every wheel is to have its share worked out again; and its own share was
 // said since, which stays
 enum { WHEEL_ASKS_STEPS = 1, WHEEL_ASKS_SHARES = 2, WHEEL_ASKS_ITS_SHARE = 4, WHEEL_ASKS = 7 }; // 8 and 16: SetWheelCategory, SetWheelMask
+// A Car's (DriveCars): the tire holds two thirds as well sideways, as one the handbrake locks; and neither its motor nor its
+// brake makes it slip past where it grips best, as traction control and ABS have it
+enum { WHEEL_SLIDES = 32, WHEEL_GRIPS = 64 };
 
 #define WHEEL_SOLVES 8          // Times the rows of a body's wheels are gone through in each small step
 #define WHEEL_MOST_STEPS 100    // ...and the most small steps a step is taken in
@@ -111,7 +114,7 @@ typedef struct rolling {
     b3Vec3 up, side; // Its suspension's way up and its axle's, in the body's frame
     float radius, mass, inertia, up_travel, down_travel, damping, spring, damper, app, motor, brake, share;
     float steer_sine, steer_cosine;
-    float top_offset, reach_offset, push_offset, rest_load, forward_peak, side_peak, h_over_inertia, spin_denom;
+    float top_offset, reach_offset, push_offset, rest_load, forward_peak, side_peak, side_holds, h_over_inertia, spin_denom;
     float rebound, most_force, grip, origin; // Of a firm one; origin is how far above its body's center of mass its position is
 
     // The ground under it: a plane, and how the body it's on moves
@@ -689,6 +692,27 @@ static void share_weight(const vehicle *v, const b3Vec3 center)
     }
 }
 
+// What a Car's wheel pulls its body along the ground with: what its motor and its brake come to at its rim, and no more than
+// `most`. It's what a spin that slipped to give as much would come to, without the many small steps it takes to find it. A
+// brake takes no more than the speed there is, so it stops a car and never sends it back
+static float gripping_pull(const rolling *r, const float along, const float most, const float h)
+{
+    float pull = (r->motor - r->damping * along / r->radius) / r->radius;
+    const float stops = (along < 0 ? -along : along) * r->share / h, brake = r->brake / r->radius;
+    pull += (along > 0 ? -1.0f : 1.0f) * (brake < stops ? brake : stops);
+    return held_in(pull, -most, most);
+}
+
+// ...and how fast it spins for that, a tire that gives `share` of its most slipping by as much of what it grips best at
+static float gripping_spin(const rolling *r, const float along, const float share, const float slow)
+{
+    const float slip = held_in(share * r->w.forward_friction.extremum_slip, -0.9f, 0.9f);
+    if (r->brake > 0 && r->motor == 0 && along < slow && along > -slow) return 0.0f;
+    const float goes = along < 0 ? -along : along, way = along < 0 ? -1.0f : 1.0f;
+    const float faster = slip * way;
+    return way * (faster > 0 ? goes / (1.0f - faster) : goes * (1.0f + faster)) / r->radius;
+}
+
 // How hard a tire grips at a slip, for each newton it's pressed by: up to its extremum along a curve that starts at
 // nothing, on to its asymptote along another, and that from there on
 static float grip(const tire *t, const float slip)
@@ -775,7 +799,7 @@ static void wheel_forces(rolling *r, chassis *c, const wheel_step *step, substep
     const b3Vec3 rest = b3RotateVector(c->turn, r->rest);
     const float down_normal = r->meets ? b3Dot(r->normal, down) : 0.0f;
     float compression = -r->down_travel;
-    float along = 0, drag = 0;
+    float along = 0, drag = 0, gripped = 0;
     bool on_ground = false;
     r->rows = 0;
     w->forward_slip = w->sideways_slip = 0;
@@ -887,9 +911,15 @@ static void wheel_forces(rolling *r, chassis *c, const wheel_step *step, substep
             const float forward_by = forward_slip < 0 ? -forward_slip : forward_slip;
             const float side_by = side_slip < 0 ? -side_slip : side_slip;
             float pulls = forward_by >= 1.0e-5f ? grip(&w->forward_friction, forward_by) * load : 0.0f;
-            float turns = side_by >= 1.0e-5f ? grip(&w->sideways_friction, side_by) * load : 0.0f;
+            float turns = side_by >= 1.0e-5f ? grip(&w->sideways_friction, side_by) * load * r->side_holds : 0.0f;
             if (forward_slip < 0) pulls = -pulls;
             if (side_slip > 0) turns = -turns;
+            if (w->asks & WHEEL_GRIPS) {
+                // Some of what it grips with is left to hold it sideways
+                pulls = holds & WHEEL_HOLDS_FORWARD ? 0.0f : gripping_pull(r, along, forward_most > 0 ? 0.93f * forward_most : 0.0f, h);
+                gripped = forward_most > 0 ? pulls / forward_most : 0.0f;
+                forward_slip = gripped * w->forward_friction.extremum_slip;
+            }
             // The two together are no more than the ellipse of what each could be
             if (pulls != 0.0f || turns != 0.0f) {
                 const float ex = forward_most != 0 ? pulls / forward_most : 0.0f, ey = side_most != 0 ? turns / side_most : 0.0f;
@@ -933,6 +963,7 @@ static void wheel_forces(rolling *r, chassis *c, const wheel_step *step, substep
     const float braking = w->spin > 0 ? -r->brake : w->spin < 0 ? r->brake : 0.0f;
     const float spin = held_in((w->spin + r->h_over_inertia * (drag + r->motor + braking)) / r->spin_denom, -1.0e5f, 1.0e5f);
     w->spin = r->brake > 0 && w->spin * spin <= 0 ? 0.0f : spin;
+    if (on_ground && w->asks & WHEEL_GRIPS) w->spin = gripping_spin(r, along, gripped, step->slow);
     w->turned_by += seen_spin(r, along, step->seen_slow, on_ground) * h;
 }
 
@@ -1161,7 +1192,8 @@ static void ready_wheel(rolling *r, const b3Vec3 center, const float unit)
     r->reach_offset = 2.0f * r->radius + r->up_travel;
     r->push_offset = r->app - r->radius;
     r->forward_peak = w->forward_friction.extremum_value * w->forward_friction.stiffness;
-    r->side_peak = w->sideways_friction.extremum_value * w->sideways_friction.stiffness;
+    r->side_holds = w->asks & WHEEL_SLIDES ? 0.65f : 1.0f;
+    r->side_peak = w->sideways_friction.extremum_value * w->sideways_friction.stiffness * r->side_holds;
 }
 
 // The ground under a wheel as the step begins: the plane its ray meets, and what the body that is moves by
