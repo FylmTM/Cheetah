@@ -1770,6 +1770,7 @@ purr_add_game(purrc_e2e_visibility_own_run SOURCES e2e/visibility_repairs.purr e
     NAME game HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/visibility_own_run_test.c")
 target_include_directories(purrc_e2e_visibility_own_run PRIVATE "${PROJECT_SOURCE_DIR}/tests" "${PROJECT_SOURCE_DIR}/engine/src")
 add_test(NAME purrc_e2e_visibility_own_run COMMAND purrc_e2e_visibility_own_run)
+purr_e2e_test(visibility_behind) # A player corrected every tick keeps up with the server on a slow network
 # What players are told of the waits of what they see there, and that nobody is told what they may not have
 purr_e2e_test(visibility_waits)
 purr_add_game(purrc_e2e_visibility_waits_split SPLIT_PLUMBING SPLIT_CODE
@@ -3606,7 +3607,9 @@ endforeach()
 # a Select of FindAll<T>()'s rows names, each once, OfType and Cast over a list of references and one of objects, a
 # lambda handed the objects OfType gives, and groups of references (identity-linq-entities), and the match's own time
 # scale (identity-time-scale: a pause and a resume by a button's command, the waits that hold through it and those that
-# go on, a snapshot taken while paused, a set repaired as Unity repairs its own, the fixed step at half). Each game is
+# go on, a snapshot taken while paused, a set repaired as Unity repairs its own, the fixed step at half), and a state
+# machine of a class a state (data-states: what each Enter, Tick and Exit does, whose alarm plays, and from a copy of
+# any tick on). Each game is
 # the Purr its test's C# must lower to, so no dotnet is needed, and it runs on every
 # platform the suites do.
 foreach(name IN ITEMS identity_messages identity_clock identity_coroutines identity_properties identity_nulls identity_math
@@ -3615,7 +3618,7 @@ foreach(name IN ITEMS identity_messages identity_clock identity_coroutines ident
         identity_other_coroutines identity_inherit_messages identity_other_stops identity_active identity_active_messages
         identity_active_enabled identity_active_helpers identity_active_fields identity_object_uses identity_events identity_events_turned identity_events_unity identity_events_lambdas identity_events_inspector identity_code_fields identity_code_lists identity_late identity_reach_others identity_reach_inline identity_given
         identity_collection_properties identity_reach_properties identity_handed_entity identity_loop_edits identity_effects
-        identity_effects_invoked identity_time_scale)
+        identity_effects_invoked identity_time_scale data_states)
     string(REPLACE "_" "-" folder "${name}")
     configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/${folder}/${folder}.purr.expected"
         "${CMAKE_CURRENT_BINARY_DIR}/csharp_run/${name}.purr" COPYONLY)

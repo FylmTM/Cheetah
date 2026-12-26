@@ -2,11 +2,56 @@
 
 # State machines
 
-A state machine runs different code depending on what an object is doing: a guard patrols, chases, attacks. The state
-is an ordinary field of an enum type: set it to change state, and read it anywhere, in a view too. A table, declared
-once as a static field of the class, names each state's methods: what runs as the state is entered, every tick while
-it is in it, and as it is left. The state and which state was entered last are part of the match: rolled back and
-replayed with it, and checked every tick.
+A state machine runs different code depending on what an object is doing: a zombie wanders, then chases. It needs
+nothing special here. Write it as you would in a single-player game: the state is an ordinary field, so it is rolled
+back and replayed with the match, and a sound or an effect goes in a method that [shows something](views.md).
+
+## An enum
+
+```gdscript
+class_name Zombie
+extends SimulatedIdentity
+
+enum Mood { WANDER, CHASE }
+
+var mood: Mood = Mood.WANDER
+var sees_player := false
+var speed := 0.0
+
+
+func _ready() -> void:
+	Simulated.on(tick, _think)
+	Simulated.view_call(_play_growl)
+
+
+func _think(_delta: float) -> void:
+	match mood:
+		Mood.WANDER:
+			if sees_player:
+				change_mood(Mood.CHASE)
+		Mood.CHASE:
+			speed += 0.1
+			if not sees_player:
+				change_mood(Mood.WANDER)
+
+
+func change_mood(next: Mood) -> void:
+	if mood == Mood.CHASE: # leaving
+		speed = 0.0
+	mood = next
+	if mood == Mood.CHASE: # entering
+		speed = 6.0
+		_play_growl()
+
+
+func _play_growl() -> void:
+	(get_node("Growl") as AudioStreamPlayer3D).play()
+```
+
+## A table of states
+
+`StateMachine` is a shorter way to write the enum version. A table, declared once as a static field of the class,
+names what runs as each state is entered, every tick while the object is in it, and as it is left.
 
 ```gdscript
 class_name Guard
@@ -62,7 +107,7 @@ func _show_mode(_was: Mode, now: Mode) -> void:
 		(get_node("Alarm") as AudioStreamPlayer3D).play()
 ```
 
-## When a state changes
+### When a state changes
 
 A state set is entered at the machine's next run, not at once: there the old state's exit runs, then the new state's
 enter, then its tick, all in that run. A state set inside an enter or a tick is entered at the run after, so one tick
@@ -88,7 +133,7 @@ field that holds the state is typed with one of the script's enums. A script may
 own field. To change another node's state, set its field. The machine, its field and its states' functions belong to
 one script, a script under it doesn't write a state's function again, and a state's function isn't a signal's handler.
 
-## Showing the state
+### Showing the state
 
 The state is a field, so what only this machine shows reads it as any other ([views](views.md)). To play something
 as the state changes, hear the field change on this machine, as the guard's alarm does: the handler is told the state

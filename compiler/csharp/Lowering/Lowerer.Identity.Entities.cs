@@ -217,6 +217,10 @@ namespace PurrNet.Cheetah.CSharp
         // identity's own helper's. One whose calls on it use no entity is handed none.
         static bool HandedComponent(Facts f, Bound b) => b != null && f != null && !f.Entry && b.Parameter != null && b != f.Self;
 
+        // Such a component a call is made on (`guard.PlayAlarm()`, a [ViewCall]); null for any other receiver
+        Bound HandedReceiver(Facts f, ExpressionSyntax receiver) =>
+            receiver != null && !IsThisOrBase(receiver) && BoundOf(receiver, f) is Bound bound && HandedComponent(f, bound) ? bound : null;
+
         // The facts' (Reach): a method called on such a component changes its fields, and uses its entity where the
         // method uses its own. Nothing else of that entity is handed: a call that reaches more is refused (HandedRefused).
         static bool HandedReach(Bound handed, Facts callee)

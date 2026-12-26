@@ -271,7 +271,8 @@ namespace PurrNet.Cheetah.CSharp
                 var receiver = ReceiverOf(call);
                 if (receiver != null && prefabs.Count > 0 && IsPrefabValue(receiver, model))
                     return NotAnEntity(call, receiver);
-                self = SelfEntity(receiver, code) ? code.Own : EntityText(receiver);
+                self = HandedReceiver(code, receiver) is Bound handed ? HandedEntityOf(handed, call)
+                    : SelfEntity(receiver, code) ? code.Own : EntityText(receiver);
             }
             // The arguments are worked out in the order the call writes them, as C# does whatever order the parameters
             // are in (`PlayHit(blow: Next(), amount: Count())`): a made event's fields are, in the order written here
@@ -358,7 +359,10 @@ namespace PurrNet.Cheetah.CSharp
             var root = ViewCallRoot(original);
             if (root == null)
                 return false;
-            if (!root.IsStatic && SelfEntity(receiver, f))
+            // (on a component the code is handed, that one's entity, handed beside it: Identity.Entities, Handed)
+            if (!root.IsStatic && HandedReceiver(f, receiver) is Bound handed)
+                handed.EntityHanded = true;
+            else if (!root.IsStatic && SelfEntity(receiver, f))
                 f.Entity = true;
             return true;
         }

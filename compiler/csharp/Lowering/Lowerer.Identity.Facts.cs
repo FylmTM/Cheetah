@@ -1950,6 +1950,19 @@ namespace PurrNet.Cheetah.CSharp
         {
             var counts = f.Names ??= DeclaredNames(f);
             var taken = new HashSet<string>(counts.Keys, StringComparer.Ordinal);
+            // A struct's or a data class's method reads its fields by their names alone, so nothing it is handed has one
+            // of them: `float time` in a state that adds `Match.deltaTime` to it. In a hierarchy, every class's (Family)
+            if (IsMember(f.Method))
+            {
+                if (KeptFamily(f.Method.ContainingType) is Family family)
+                {
+                    taken.UnionWith(family.Fields.Select(field => field.Name));
+                    taken.Add(family.Tag);
+                }
+                else
+                    taken.UnionWith(f.Method.ContainingType.GetMembers()
+                        .Where(m => !m.IsStatic && !m.IsImplicitlyDeclared && (m is IFieldSymbol || m is IPropertySymbol property && IsAutoProperty(property))).Select(m => m.Name));
+            }
             string unique(string wanted, string otherwise)
             {
                 string name = IsLanguages(wanted) || taken.Contains(wanted) ? otherwise : wanted;

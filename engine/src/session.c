@@ -8922,6 +8922,7 @@ static bool apply_frame(purr_client *c, void *world, const pending_frame *f)
 }
 
 static void catch_up_room(purr_client *c);
+static int64_t due_tick(const purr_client *c);
 
 // Runs a tick whose frame came whole on `world`, a private one: nothing it sends is recorded or heard. Its hash isn't
 // looked at: the world is to be compared, and is expected to be another than the server's.
@@ -8989,12 +8990,17 @@ static void keep_own_run(purr_client *c, const void *world, const uint32_t to)
 // before their frames come, each then a repair of its own a round trip long: so it goes on to where the server will be
 // as it hears this, as this machine predicts it, or by the frames it has where it predicts no whole world so far. The
 // server says what of all that came out otherwise. `room`: the bytes there are to say it in.
+// One that's catching up runs only a few ticks an update: a run ending far short of the server is repaired to where it
+// ends, a round trip later, so each repair would leave it further behind until it's sent the whole world again. It asks
+// for the server's world as it is by then instead (`repair_stream`).
 static bool settle_own_run(purr_client *c, const uint32_t room)
 {
     const purr_game *g = c->game;
     own_run *own = &c->own;
     if (c->repairs && c->now - c->repaired_at <= 1.0) {
         const double waits = c->waited_known && c->waited > 0 ? (double)c->waited * (double)c->tick_rate / WAITS : 0.0;
+        const int64_t due = due_tick(c);
+        const int64_t server = (due > (int64_t)c->ahead ? due : (int64_t)c->ahead) - (int64_t)waits - 1;
         uint32_t to = c->ahead > (uint32_t)waits + 1u ? c->ahead - (uint32_t)waits - 1u : 0u;
         if (to > own->from + OWN_TICKS) to = own->from + OWN_TICKS;
         if (g->predict_far && to > c->far_from) to = c->far_from; // From there on, what's far from its player stood still
@@ -9003,6 +9009,10 @@ static bool settle_own_run(purr_client *c, const uint32_t room)
             while (own->to - own->from < OWN_TICKS && run_quietly(c, own->world, own->to) == QUIET_RAN) own->to++;
         }
         if (!own->kept || (g->prepare_pending && g->prepare_pending(own->world))) return false;
+        if (server > (int64_t)own->to + (int64_t)(c->tick_rate / 4u)) {
+            c->repair_stream = true;
+            return false;
+        }
     }
     const uint32_t before = 1u + 5u + JOURNAL_DIGEST * (own->to - own->from) + 1u;
     own->sums.count = room > before ? (room - before) / 2u : 0u;
@@ -9016,9 +9026,12 @@ static uint32_t say_own_run(purr_client *c, purr_writer *w, const uint32_t room)
 {
     own_run *own = &c->own;
     const uint32_t at = w->size;
+    const bool streamed = c->repair_stream;
     if (own->kept && (own->from != c->verified || c->repair_stream || (!own->summed && !settle_own_run(c, room)))) own->kept = false;
     if (!own->kept) {
-        purr_write_u8(w, OWN_NONE);
+        // This CLIENT's flags are written: one that only now asks for the server's world as it is says so in its next,
+        // and until then nothing the server would repair to an older tick by
+        purr_write_u8(w, c->repair_stream && !streamed ? OWN_SAID : OWN_NONE);
         return w->size - at;
     }
     const uint32_t ticks = own->to - own->from;
