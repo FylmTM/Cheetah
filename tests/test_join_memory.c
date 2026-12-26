@@ -11,6 +11,13 @@
 #include "purr/table.h"
 #include "purr_test.h"
 
+#if defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#include <sanitizer/allocator_interface.h>
+#define JM_ASAN 1
+#endif
+#endif
+
 // The memory a world another machine sent may take: what comes in is kept as it comes, whatever size the server says
 // it will be, and one that takes more than a match may have here (purr_memory_world_most) ends the join with a
 // message, where an allocation that finds no memory would end the program.
@@ -234,6 +241,16 @@ static double jm_used(void)
     return unit[0] == 'G' ? amount * 1024.0 : amount;
 }
 
+// AddressSanitizer keeps up to 256 MB of what was freed, which the system counts as the program's: what's still
+// allocated is asked of it, and the system's figure is held to that much more
+#if defined(JM_ASAN)
+#define JM_FREED 256.0
+static double jm_allocated(void) { return (double)__sanitizer_get_current_allocated_bytes() / (1024.0 * 1024.0); }
+#else
+#define JM_FREED 0.0
+static double jm_allocated(void) { return 0; }
+#endif
+
 #define JM_COOKIE 0xC00C1Eull
 #define JM_PART (PURR_NET_MTU - 200u)
 
@@ -294,7 +311,7 @@ PURR_TEST(join_memory_a_size_said_costs_none_until_it_comes)
         PURR_REQUIRE(size > 48u && data[3] == 1u); // HELLO
         purr_reader r = {data, size, 44u, false};
         const uint32_t nonce = purr_read_u32(&r);
-        const double before = jm_used();
+        const double before = jm_used(), allocated = jm_allocated();
         // The same said again and again, and of each a few chunks from anywhere in it
         for (uint32_t number = 1; number <= 20u; number++) {
             server.send(server.self, from, data, jm_welcome(data, nonce, number, claimed));
@@ -309,7 +326,8 @@ PURR_TEST(join_memory_a_size_said_costs_none_until_it_comes)
         PURR_CHECK(status.player.id == 2u);
         PURR_CHECK(status.state == (refused ? PURR_SESSION_OFFLINE : PURR_SESSION_CONNECTING));
         PURR_CHECK(!refused || (status.reason == PURR_DISCONNECT_FAILED && strstr(status.message, "(1.0 GB)")));
-        PURR_CHECK(jm_used() < before + 64.0);
+        PURR_CHECK(jm_allocated() < allocated + 64.0);
+        PURR_CHECK(jm_used() < before + JM_FREED + 64.0);
         purr_client_destroy(client);
         purr_loopback_destroy(net);
     }
