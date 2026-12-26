@@ -4,6 +4,7 @@
 [ext_resource type="Script" path="res://tests/scenes/scene_spawner.gd" id="spawner"]
 [ext_resource type="PackedScene" path="res://tests/scenes/body.tscn" id="body"]
 [ext_resource type="Script" path="res://tests/scenes/scene_keeper.gd" id="keeper"]
+[ext_resource type="PackedScene" path="res://tests/scenes/part.tscn" id="part"]
 
 [node name="Level1" type="Node3D"]
 
@@ -14,6 +15,7 @@ current = true
 [node name="Arena" type="Node3D" parent="."]
 script = ExtResource("arena")
 level = 1
+part = ExtResource("part")
 
 [node name="Spawner" type="Node3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1)
