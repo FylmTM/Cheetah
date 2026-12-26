@@ -1,0 +1,24 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// truck.gd's car in C#: away, a turn to the right, the brakes, and then backwards
+public partial class RigTruck : SimulatedVehicleBody3D
+{
+    public int Ticks;
+    public float Fastest;
+    public bool Stood;   // the brakes had it standing
+    public float Backwards;
+
+    [Simulate]
+    void Drive(PurrCar car)
+    {
+        Ticks++;
+        car.Throttle = Ticks > 30 && Ticks <= 420 ? 1f : Ticks > 540 ? -1f : 0f;
+        car.Steer = Ticks > 300 && Ticks <= 420 ? 1f : 0f;
+        car.Brake = Ticks > 420 && Ticks <= 540 ? 1f : 0f;
+        Fastest = Mathf.Max(Fastest, car.Speed);
+        Backwards = Mathf.Min(Backwards, car.Speed);
+        if (Ticks == 540)
+            Stood = Mathf.Abs(car.Speed) < 0.1f;
+    }
+}

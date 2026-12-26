@@ -1,0 +1,76 @@
+using Box3D;
+using Vehicles;
+
+// Cars driven by their pedals (DriveCar; pedals_test.c): what an engine's own car component is to the package, `Racer`
+// here, on a floor that may slope. Its two rear wheels drive and its two front ones steer
+scene Main { }
+
+singleton Track
+{
+    // The test's to say, before the first tick
+    int cars = 1;
+    float slope; // Degrees the floor rises along +z
+    CarSettings settings;
+    float stiffness = 40;
+    float rollInfluence = 0.1;
+    float grip = 3;
+    bool built;
+    // The test's to say at any time, of every car
+    CarPedals pedals;
+    Entity car;
+    List<Entity> wheels;
+}
+
+[Before(PhysicsStages.Step)]
+component Racer
+{
+    CarSettings settings;
+    CarPedals pedals;
+    float speed;
+}
+
+[Before(PhysicsStages.Step)]
+system Build(mut Track track, mut Physics physics)
+{
+    if (track.built) return;
+    track.built = true;
+    physics.gravity = float3(0, -9.8, 0);
+    quaternion turned = quaternion.AxisAngle(float3(1, 0, 0), Math.Radians(-track.slope));
+    Spawn(Body { type = BodyType.Static, position = Math.Rotate(turned, float3(0, -1, 0)), rotation = turned }, Box { size = float3(4000, 2, 4000) });
+    for (int i = 0; i < track.cars; i++)
+    {
+        Entity car = Spawn(Body { position = Math.Rotate(turned, float3(i * 6, 0.75, 0)), rotation = turned, mass = 1000, linearDamping = 0.1, angularDamping = 0.1 },
+                           Box { size = float3(1.6, 0.5, 3.6) }, Vehicle, Racer { settings = track.settings });
+        if (i == 0) track.car = car;
+        for (int k = 0; k < 4; k++)
+        {
+            float3 place = float3(k % 2 == 0 ? 0.8 : -0.8, -0.1, k < 2 ? 1.3 : -1.3);
+            track.wheels.Add(Spawn(Part { of = car }, Wheel,
+                                   VehicleWheel { position = place, radius = 0.4, restLength = 0.3, travel = 0.3, stiffness = track.stiffness,
+                                                  mostForce = 20000, compression = 2, relaxation = 3, frictionSlip = track.grip,
+                                                  rollInfluence = track.rollInfluence, drives = k >= 2, steers = k < 2 }));
+        }
+    }
+}
+
+[Before(PhysicsStages.Step)]
+system Press(Track track, mut Racer racer) { racer.pedals = track.pedals; }
+
+[Stage(PhysicsStages.Step, 16)]
+system DriveRacers(Time time, mut World world, query (Wheel wheel, VehicleWheel own, Part part) wheels, query (Racer racer) racers)
+{
+    mut Map<Entity, CarWheels> sums = [];
+    foreach (var row in racers) sums[row.entity] = default;
+    foreach (var row in wheels) AddWheel(sums, row.part.of, row.wheel, row.own);
+    foreach (var row in racers)
+    {
+        float speed = DriveCar(world, row.entity, row.racer.settings, row.racer.pedals, sums[row.entity], time.dt);
+        if (speed != row.racer.speed) world.Edit<Racer>(row.entity, racer) { racer.speed = speed; }
+    }
+}
+
+[Stage(PhysicsStages.Step, 18), After(Fit)]
+system LockRacers(mut Wheel wheel, VehicleWheel own, Part part, World world)
+{
+    if (world.TryGet<Racer>(part.of, out var racer) && racer.pedals.handbrake) Lock(wheel, own, world.Get<Body>(part.of).mass);
+}

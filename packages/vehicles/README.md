@@ -8,4 +8,7 @@ brake, and a `VehicleWheel` for each wheel. It's Bullet's raycast vehicle, which
 purr add vehicles
 ```
 
+`DriveCar` drives one by its pedals (`CarPedals`: throttle, steer, brake, handbrake) and what a designer sets
+(`CarSettings`: top speed, acceleration, steering angles, anti-roll, downforce). Godot's `PurrCar` is that.
+
 `vehicles.purr` says what each of its parts does.

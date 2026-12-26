@@ -413,6 +413,77 @@ public:
 A torque and an angle stay until the next call. In a Blueprint each is a node.
 :::
 
+:::godot godot-csharp
+## PurrCar
+
+`PurrCar` drives a car for you, by its top speed and how quickly it gets there. Your code gives it the pedals.
+:::
+
+:::godot
+1. Add a **PurrCar** node right under the car's `VehicleBody3D`.
+2. Set its fields in the Inspector, and give it the pedals each tick:
+:::
+
+:::godot-csharp
+1. Add a `Node` right under the car's `VehicleBody3D`, and attach `addons/purr/csharp/PurrCar.cs` to it. (The **PurrCar** in
+   the Add Child Node dialog is GDScript's, which C# can't drive.)
+2. Build the project, set its fields in the Inspector, and give it the pedals each tick:
+:::
+
+:::godot godot-csharp
+```gdscript godot file=racer.gd
+class_name Racer
+extends SimulatedVehicleBody3D
+
+@onready var car: PurrCar = $PurrCar
+
+
+func _ready() -> void:
+	Simulated.on(tick, _drive)
+
+
+func _drive(_delta: float) -> void:
+	car.throttle = Input.get_axis("move_back", "move_forward")
+	car.steer = Input.get_axis("move_left", "move_right")
+	car.handbrake = Input.is_action_pressed("ui_accept")
+```
+
+```csharp godot-csharp file=Racer.cs
+public partial class Racer : SimulatedVehicleBody3D
+{
+    [Simulate]
+    void Drive(PurrCar car)
+    {
+        car.Throttle = Input.GetAxis("move_back", "move_forward");
+        car.Steer = Input.GetAxis("move_left", "move_right");
+        car.Handbrake = Input.IsActionPressed("ui_accept");
+    }
+}
+```
+
+| Pedal | |
+|---|---|
+| Throttle | -1 to 1. Below 0 it brakes while the car still goes forward, and then goes backwards |
+| Steer | -1 to 1. **Above 0 is to the right**, unlike `VehicleBody3D`'s own steering |
+| Brake | 0 to 1 |
+| Handbrake | Locks the wheels that don't steer, so the tail slides out |
+
+| Setting | |
+|---|---|
+| Top Speed, Reverse Speed | in meters a second: 40 is 144 km/h |
+| Acceleration, Braking | in meters a second, each second. The tires still have to hold |
+| Steer Angle, Steer Angle At Top Speed | how far the wheels turn standing, and at top speed, in degrees |
+| Steer Speed | how quickly they turn there, in degrees a second |
+| Anti Roll | how much the car resists leaning in a turn. 0 leaves it to the springs |
+| Downforce | what presses the car onto the road at top speed: 1 is its own weight again |
+
+- A pedal stays where it was until your code moves it.
+- `speed` (`Speed` in C#) is how fast the car goes forward, below 0 backwards. Read it anywhere, for a dashboard or a sound.
+- The wheels with **Use As Traction** drive and the ones with **Use As Steering** steer, as without it.
+- Leave the car's own engine force, steering and brake alone: `PurrCar` sets them every tick.
+- A `VehicleBody3D` with no script can have one too. Another node drives it by an exported `PurrCar` field.
+:::
+
 ## What the wheel stands on
 
 :::unity
