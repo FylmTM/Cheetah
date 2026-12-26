@@ -52,7 +52,7 @@ on:
         type: string
       shards:
         description: Machines a suite is split over
-        default: '3'
+        default: '4'
         type: choice
         options: ['1', '2', '3', '4', '6']
       tests:
@@ -255,31 +255,39 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: build/ccache
-          key: ccache-${{ runner.os }}-${{ runner.arch }}-${{ matrix.preset }}-${{ env.LLVM_VERSION }}-${{ needs.plan.outputs.sha }}
-          restore-keys: ccache-${{ runner.os }}-${{ runner.arch }}-${{ matrix.preset }}-${{ env.LLVM_VERSION }}-
+          key: ccache-${{ runner.os }}-${{ runner.arch }}-${{ matrix.preset }}-${{ env.LLVM_VERSION }}-${{ matrix.shard }}of${{ matrix.shards }}-${{ needs.plan.outputs.sha }}
+          restore-keys: |
+            ccache-${{ runner.os }}-${{ runner.arch }}-${{ matrix.preset }}-${{ env.LLVM_VERSION }}-${{ matrix.shard }}of${{ matrix.shards }}-
+            ccache-${{ runner.os }}-${{ runner.arch }}-${{ matrix.preset }}-${{ env.LLVM_VERSION }}-
 
-      - name: Build
-        run: |
-          cmake --preset ${{ matrix.preset }}
-          # Linux: as many at once as there are CPUs, below the runner's own work. Ninja's default, two more, had all
-          # three of the sanitizers' machines lose their runner at the same point of the build
-          if [ "$RUNNER_OS" = Linux ]; then
-            nice -n 10 cmake --build --preset ${{ matrix.preset }} -j "$(nproc)"
-          else
-            cmake --build --preset ${{ matrix.preset }}
-          fi
-          ccache --show-stats || true
       # This shard's share of the tests, balanced by how long each took: the shards together are the suite, each
-      # test once (.github/ctest-shard.mjs). A browser's test reserves every CPU, so two never share a runner.
-      - name: Test
+      # test once (.github/ctest-shard.mjs). Only its tests' programs are built: a change to an engine header compiles
+      # every test's game again, which took one machine forty minutes
+      - name: Build
         env:
           TESTS: ${{ inputs.tests }}
         run: |
+          cmake --preset ${{ matrix.preset }}
+          node .github/ctest-shard.mjs --preset ${{ matrix.preset }} --times ${{ matrix.suite }}-${{ matrix.system }} \
+            --shard ${{ matrix.shard }}/${{ matrix.shards }} --tests "$TESTS" \
+            --build build/${{ matrix.preset }} --root ${{ matrix.preset == 'tsan' && 'purr_threads_programs' || 'all' }} > build/shard.txt
+          ccache --zero-stats > /dev/null || true
+          # Linux: as many at once as there are CPUs, below the runner's own work. Ninja's default, two more, had all
+          # three of the sanitizers' machines lose their runner at the same point of the build
+          if [ "$RUNNER_OS" = Linux ]; then
+            nice -n 10 cmake --build --preset ${{ matrix.preset }} --target shard -j "$(nproc)" -- -f shard.ninja
+          else
+            cmake --build --preset ${{ matrix.preset }} --target shard -- -f shard.ninja
+          fi
+          ccache --show-stats || true
+          # What this build didn't use is of older code
+          ccache --evict-older-than 6h || true
+      # A browser's test reserves every CPU, so two never share a runner.
+      - name: Test
+        run: |
           jobs=$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 2)
           # A test with no limit of its own has 15 minutes: one that hangs fails by name, and the shard goes on
-          node .github/ctest-shard.mjs --preset ${{ matrix.preset }} --times ${{ matrix.suite }}-${{ matrix.system }} \
-            --shard ${{ matrix.shard }}/${{ matrix.shards }} --tests "$TESTS" > build/shard.txt
-          # (None is this one's when TESTS names fewer than there are shards)
+          # (None is this one's when the run's `tests` names fewer than there are shards)
           if [ ! -s build/shard.txt ]; then exit 0; fi
           ctest --preset ${{ matrix.preset }} -j "$jobs" --timeout 900 --no-tests=error --tests-from-file "$PWD/build/shard.txt"
       - name: The tests' log
@@ -290,10 +298,10 @@ jobs:
           path: build/${{ matrix.preset }}/Testing/Temporary/LastTest*.log
           if-no-files-found: ignore
           retention-days: 7
-      # One shard of each system and suite saves what it compiled, for the next run's build; also when a test
+      # Each shard saves what it compiled, for the next run's build; also when a test
       # failed, so the fix's run builds little
       - name: Save compiled objects
-        if: always() && !cancelled() && matrix.shard == 1 && steps.compiled-objects.outputs.cache-primary-key != '' && steps.compiled-objects.outputs.cache-hit != 'true'
+        if: always() && !cancelled() && steps.compiled-objects.outputs.cache-primary-key != '' && steps.compiled-objects.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: build/ccache

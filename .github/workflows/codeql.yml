@@ -1,6 +1,6 @@
 # GitHub's scanner for unsafe code (Security > Code scanning), once a week and when asked: Actions > CodeQL > Run workflow.
-# Not each push, as GitHub's own setup of it does: what that caches is more than half of the 10 GB the repository has, and
-# Validate's builds, their own caches gone, took forty minutes instead of five.
+# Not each push, as GitHub's own setup of it does: what that caches is more than half of the 10 GB the repository has, which
+# Validate's builds need for theirs.
 name: CodeQL
 on:
   workflow_dispatch:

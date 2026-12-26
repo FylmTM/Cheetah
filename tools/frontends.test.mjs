@@ -414,6 +414,13 @@ test("Validate's machines share a suite's tests: each test once, the long ones a
     assert.deepEqual(shares.map((s) => s[0]), ["a", "b", "c"]);
     assert.deepEqual([1, 2, 3].map((shard) => share([...tests].reverse(), shard, 3)), shares);
     assert.deepEqual(share(tests.slice(0, 1), 2, 3), []);
+    // A program's tests go together; one that most tests name keeps none together
+    const programs = { a: ["x"], b: ["y"], c: ["y", "z"], d: ["z"] };
+    const together = [1, 2, 3].map((shard) => share(tests.map((t) => ({ ...t, programs: programs[t.name] })), shard, 3));
+    assert.deepEqual(together.flat().sort(), tests.map((t) => t.name).sort());
+    assert.equal(together.filter((names) => ["b", "c", "d"].some((name) => names.includes(name))).length, 1);
+    const many = Array.from({ length: 12 }, (_, i) => ({ name: "t" + i, cost: 1, programs: ["purrc"] }));
+    assert.deepEqual([1, 2, 3].map((shard) => share(many, shard, 3).length), [4, 4, 4]);
     assert.deepEqual(learn("12Z  2/12 Test  #4: slow ......   Passed   12.61 sec\n12Z  3/12 Test #5: off ...***Skipped   0.20 sec\n"), { slow: 13 });
 });
 
