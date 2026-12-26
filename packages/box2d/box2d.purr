@@ -987,8 +987,9 @@ singleton Physics
     bool Touching(Entity collider, out List<TouchPoint> points)
     {
         points = [];
-        if (fixtures.count == 0 || !fixtures.TryGet(collider, out var held) || held.shapes.count == 0 || !Ask()) return false;
-        long body = held.shapes[0].state.body;
+        if (fixtures.count == 0 || !fixtures.TryGet(collider, out var held) || !Ask()) return false;
+        mut long body = 0; // (a place for each kind of shape, and the entity's own in its kind's)
+        foreach (var fixture in held.shapes) if (body == 0) body = fixture.state.body;
         if (body == 0) return false;
         Contacts(out var contacts, body);
         Entity entity = OwnerOf(body);

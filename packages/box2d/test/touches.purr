@@ -3,7 +3,7 @@
 // that touches nothing, and a sensor on another category over the crate's
 // box; another crate on a floor of that category; a kinematic body's sensor
 // over a solid and over another sensor; a dynamic body's sensor that rests in
-// a floor. What Unity's IsTouching, IsTouchingLayers and GetContacts of
+// a floor; and a ball and a wedge at rest. What Unity's IsTouching, IsTouchingLayers and GetContacts of
 // colliders ask, as Unity's own answered of the same (unity-physics2d, item 2).
 
 using Box2D;
@@ -21,6 +21,8 @@ component Ledge { }
 component Gate { }
 component Drop { }
 component DropFloor { }
+component Ball { }
+component Wedge { }
 
 // What Touches said in the last tick
 singleton Answers
@@ -65,6 +67,11 @@ singleton Answers
     float floorNormalY;
     Entity floorOther;
     Entity floorPart;
+    // ...and of a circle and a polygon, each at rest on the other floor
+    int ballPoints;
+    float ballNormalY;
+    int wedgePoints;
+    float wedgeNormalY;
 }
 
 singleton Made
@@ -83,6 +90,8 @@ system Arrange(mut Made made)
           CollisionFilter { category = 16 }, Trigger);
     Spawn(Body { type = BodyType.Static, position = float2(10, -0.5) }, Box { size = float2(4, 1) }, CollisionFilter { category = 16 }, WaterFloor);
     Spawn(Body { position = float2(10, 0.5) }, Box, Crate2);
+    Spawn(Body { position = float2(11.5, 0.25) }, Circle { radius = 0.25 }, Ball);
+    Spawn(Body { position = float2(8.5, 0) }, Polygon { points = [float2(-0.3, 0), float2(0.3, 0), float2(0, 0.5)] }, Wedge);
     Spawn(Body { type = BodyType.Kinematic, position = float2(20, 0.5) }, Box { size = float2(0.5, 0.5), sensor = true }, Watcher);
     Spawn(Body { type = BodyType.Static, position = float2(20, 0.4) }, Box { size = float2(2, 0.5) }, Ledge);
     Spawn(Body { type = BodyType.Static, position = float2(20.2, 0.5) }, Box { size = float2(0.5, 0.5), sensor = true }, Gate);
@@ -113,7 +122,7 @@ bool On(List<Touch> touches, long category)
 system Ask(mut Answers answers, Physics physics, query (with Floor) floors, query (Body body, with Crate) crates,
            query (with Cap) caps, query (with Trigger) triggers, query (with Crate2) crates2,
            query (with Watcher) watchers, query (with Ledge) ledges, query (with Gate) gates,
-           query (with Drop) drops, query (with DropFloor) dropFloors)
+           query (with Drop) drops, query (with DropFloor) dropFloors, query (with Ball) balls, query (with Wedge) wedges)
 {
     mut Entity floor = default;
     foreach (var row in floors) floor = row.entity;
@@ -205,5 +214,17 @@ system Ask(mut Answers answers, Physics physics, query (with Floor) floors, quer
         answers.floorNormalY = floorAt[0].normal.y;
         answers.floorOther = floorAt[0].otherPart;
         answers.floorPart = floorAt[0].part;
+    }
+    foreach (var row in balls)
+    {
+        physics.Touching(row.entity, out var at);
+        answers.ballPoints = at.count;
+        if (at.count > 0) answers.ballNormalY = at[0].normal.y;
+    }
+    foreach (var row in wedges)
+    {
+        physics.Touching(row.entity, out var at);
+        answers.wedgePoints = at.count;
+        if (at.count > 0) answers.wedgeNormalY = at[0].normal.y;
     }
 }
