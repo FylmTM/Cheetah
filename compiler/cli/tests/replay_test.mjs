@@ -87,6 +87,25 @@ function played(file) {
     return [count, end];
 }
 
+// What the state changed by on the tick it ran last, by the schema's names: {"State": {score: 9}}, null for one that's gone
+function stated(file) {
+    const memory = () => Buffer.from(file.memory.buffer), json = file.purr_replay_schema() >>> 0;
+    const { types } = JSON.parse(memory().toString("utf8", json + 4, json + 4 + memory().readUInt32LE(json)));
+    const at = file.purr_replay_state() >>> 0, m = memory(), end = at + 8 + m.readUInt32LE(at), out = {};
+    const reads = { bool: o => !!m[o], u8: o => m[o], i32: o => m.readInt32LE(o), u32: o => m.readUInt32LE(o), f32: o => m.readFloatLE(o), player: o => m.readUInt32LE(o),
+        entity: o => m.readBigUInt64LE(o) > 0n };
+    for (let p = at + 8; p < end;) {
+        const type = types[m.readUInt32LE(p)], row = p + 32;
+        out[type.name] = m.readUInt32LE(p + 8) ? null : Object.fromEntries(type.columns.map(c => {
+            const v = reads[c.type](row + c.offset);
+            return [c.name, c.values?.[v] ?? v];
+        }));
+        if (type.managed.length && out[type.name]) out[type.name].text = m.toString("latin1", row + type.rowSize, row + m.readUInt32LE(p + 12));
+        p = row + ((m.readUInt32LE(p + 12) + 7) & ~7);
+    }
+    return out;
+}
+
 // The result it has now
 function result(file) {
     const at = file.purr_replay_result() >>> 0, memory = Buffer.from(file.memory.buffer);
@@ -105,7 +124,8 @@ try {
     const one = await replay(plain, desktop);
     assert.equal(one.code, 0, one.said);
     const { pack } = parts(one.bytes);
-    assert.deepEqual(exported(one.bytes), ["memory", "purr_replay_begin", "purr_replay_next", "purr_replay_rate", "purr_replay_verify"]);
+    assert.deepEqual(exported(one.bytes), ["memory", "purr_replay_begin", "purr_replay_next", "purr_replay_rate",
+        "purr_replay_schema", "purr_replay_state", "purr_replay_verify"]);
     assert(pack.includes(rules), "the match's own asset is in it");
     for (const text of [secret, picture, "picture.txt", ".purr", root, root.replaceAll("\\", "/")]) assert(!one.bytes.includes(text), `it has ${text}`);
     assert.deepEqual((await replay(plain, desktop)).bytes, one.bytes, "asked again, it is the same file");
@@ -119,6 +139,40 @@ try {
     assert.deepEqual(played(given(one.bytes, desktop, [opened, row(1), row(2), row(3), row(4)], 5)), [5, 1]);
     assert.deepEqual(played(given(one.bytes, desktop, [opened, row(1), another(2), row(3), row(4)], 5)), [3, 3], "the code changed after tick 2");
     assert.deepEqual(played(given(one.bytes, desktop, [opened, row(1), row(2), row(9), row(4)], 5)), [3, 0]);
+
+    // It says what the match's state is: all of it on the first tick, then what changed. Asking changes nothing in the match
+    const states = game("states", `enum Mode { Idle, Run }
+input Controls { byte move; }
+component Runner { int health = 100; Mode mode; string title; }
+component Tired { }
+singleton Quiet { int never; }
+local singleton Mine { int hidden; }
+event(EarlySpawned) Setup(with Main) { Spawn(Transform, Runner { title = "The one" }); }
+[After(Tick)] system Tire(State state, mut Runner runner) {
+    if (state.score == 18) { runner.mode = Mode.Run; runner.title = "Another"; this.Add(Tired); }
+    if (state.score == 36) this.Destroy();
+}`);
+    const statesId = await built(states, "unity", "--release"), seen = await replay(states, statesId);
+    assert.equal(seen.code, 0, seen.said);
+    const match = () => given(seen.bytes, statesId, [opened, row(1), row(2), row(3), row(4)], 5), asked = match(), said = [];
+    while (asked.purr_replay_next() >>> 0 > 3) said.push(stated(asked));
+    assert.deepEqual(Object.keys(said[0]).sort(), ["Controls", "Main", "Quiet", "Runner", "State"], "what only this machine has is none of the match's");
+    assert.deepEqual([said[0].State.score, said[0].Runner.health, said[0].Runner.mode], [9, 100, "Idle"]);
+    assert(said[0].Runner.text.includes("The one"));
+    assert.deepEqual([said[1].State.score, said[1].Runner.mode, said[1].Runner.text.includes("Another"), Object.keys(said[1]).sort()],
+        [18, "Run", true, ["Runner", "State", "Tired"]]);
+    assert.deepEqual(said[2], { State: { score: 27, cheated: 0 } }, "nothing else changed");
+    assert.deepEqual([said[3].Runner, said[3].Tired, said[4]], [null, null, { State: { score: 45, cheated: 0 } }]);
+    const hashes = file => { const at = file.purr_replay_verify() >>> 0; return Buffer.from(file.memory.buffer).subarray(at, at + 16 + 5 * 8).toString("hex"); };
+    const quiet = match(), frames = [];
+    for (let at; (at = quiet.purr_replay_next() >>> 0) > 3;) frames.push(Buffer.from(quiet.memory.buffer).subarray(at, at + 8).toString("hex"));
+    const loud = match();
+    for (const hash of frames) {
+        const at = loud.purr_replay_next() >>> 0;
+        stated(loud);
+        assert.equal(Buffer.from(loud.memory.buffer).subarray(at, at + 8).toString("hex"), hash);
+    }
+    assert(hashes(match()).includes(frames[4]), "...and verification comes to the same");
 
     // One that marks what its match comes to says it, the finishing tick's own changes in it
     const marked = game("marked", `struct Outcome { PlayerID winner; int score; string said = "a \\"tie\\""; }

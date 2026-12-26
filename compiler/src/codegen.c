@@ -35580,6 +35580,8 @@ static void gen_replay_pose(gen *g)
               "    *scale = t.localScale;\n    return true;\n}\n\n");
 }
 
+#include "replay_state_codegen.inc"
+
 // The fields marked [MatchResult] as JSON (purr_game.match_result): a struct that is the only one is the result, and a
 // `RaceResult?` that is it or `null`; or else an object with each of them. In the scratch area, which is left as it was.
 static void gen_match_result(gen *g)
@@ -35648,7 +35650,10 @@ static void gen_game_api(gen *g)
     const program *prog = g->prog;
     sb *o = &g->c;
     gen_archetype_words(g);
-    if (g->opts->replay_reactor) gen_replay_pose(g);
+    if (g->opts->replay_reactor) {
+        gen_replay_pose(g);
+        gen_replay_state(g);
+    }
     gen_match_result(g);
     sb_put(o, "void purr_local_set_io(purr_local *local, const purr_io *io)\n{\n    local->purr_io = io;\n}\n\n");
     if (!g->opts->replay_reactor) sb_put(o, "#ifdef __wasm__\n__attribute__((export_name(\"purr_uses_io\")))\n#endif\n");

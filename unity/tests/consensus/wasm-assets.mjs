@@ -95,7 +95,8 @@ function replay(build, rules) {
     // Inspect only this test's own compiler output. Execution belongs to the isolated worker.
     const module = new WebAssembly.Module(wasm);
     assert.deepEqual(WebAssembly.Module.exports(module).map(entry => entry.name).sort(),
-        ["memory", "purr_replay_begin", "purr_replay_next", "purr_replay_rate", "purr_replay_verify"]);
+        ["memory", "purr_replay_begin", "purr_replay_next", "purr_replay_rate",
+            "purr_replay_schema", "purr_replay_state", "purr_replay_verify"]);
     for (const section of ["name", ".debug_info", ".debug_line", "sourceMappingURL"])
         assert.equal(WebAssembly.Module.customSections(module, section).length, 0, section);
     for (const marker of [secret, visual, "PRIVATE_TITLE", "tests.private.app", ".purr", "visual.txt", root, root.replaceAll("\\", "/")])
@@ -171,11 +172,11 @@ view Show() { Debug.Assert(visual.length > 0); }
     assert.equal(rec.lastTick, 124);
     assert.equal(rec.footer.chunks, 2);
     assert.equal(rec.footer.streams, rec.streams.size);
-    assert.equal(rec.footer.entities, 2);
+    assert.equal(rec.footer.entities, 4); // Two in the world, the scene and the match, whose components its singletons are
     assert.deepEqual(rec.players.map(p => [p.tick, p.player, p.event]),
         [[0, 1, "joined"], [0, 2, "joined"], [1, 2, "left"], [1, 2, "joined"]]);
     const root = [...rec.entities.values()].find(e => e.owner === 1);
-    const child = [...rec.entities.values()].find(e => e.owner === null);
+    const child = [...rec.entities.values()].find(e => e.owner === null && e.transform !== undefined);
     assert.equal(rec.despawns.get(child.entity), 121);
     const data = sample => [...rec.data.values()].find(d => d.stream.sample === sample);
     assert.deepEqual(Buffer.from(data("cheetahHash").rows), reference.hashes);
@@ -185,6 +186,14 @@ view Show() { Debug.Assert(visual.length > 0); }
         assert.deepEqual(worldPoseAt(reader, reader.data.get(root.transform), 120).position, [363, 0, 0]);
         assert.deepEqual(worldPoseAt(reader, reader.data.get(child.transform), 120).position, [365, 1, -3]);
         assert.equal(reader.checksumErrors, 0);
+        // The game's own state, by its names, whichever chunk said it last
+        const held = s => { const d = reader.data.get(s.id); return d.row(d.heldAt(120), reader.types); };
+        const state = name => held([...reader.streams.values()].find(s => s.componentType === name));
+        const track = state("Track");
+        assert.deepEqual([track.child, track.count], [child.entity, 121]);
+        assert.ok(Math.abs(track.seconds - 121 / 60) < 0.001);
+        assert.equal(root.name, "Runner");
+        assert.deepEqual(held([...reader.streams.values()].find(s => s.sample === "inputFields" && s.player === 1)), { move: 3 });
     }
     // A room opened at another rate than the game's is replayed at it: its ticks are longer, and its worlds others
     const at = rate => runWasm({ ...request, record: { ...request.record, rate }, recordingId }, { start });
@@ -300,7 +309,7 @@ async function arenaTrial() {
     const rec = await readRecording(result.recording);
     assert.equal(rec.checksumErrors, 0);
     assert.equal(rec.lastTick, ticks - 1);
-    assert.equal(rec.footer.entities, 36);
+    assert.equal([...rec.entities.values()].filter(e => e.transform !== undefined).length, 36);
     assert.equal(rec.colliders.length, 36);
     const streams = [...rec.data.values()];
     assert.deepEqual(Buffer.from(streams.find(d => d.stream.sample === "cheetahHash").rows), reference.hashes);
@@ -362,11 +371,11 @@ view Show() { Debug.Assert(visual.length > 0); }
     const rec = await readRecording(result.recording);
     assert.equal(rec.checksumErrors, 0);
     assert.equal(rec.footer.chunks, 1800);
-    assert.equal(rec.footer.entities, 4);
+    assert.equal(rec.footer.entities, 5); // And the scene
     assert.equal(rec.lastTick, ticks - 1);
     const hashes = [...rec.data.values()].find(d => d.stream.sample === "cheetahHash");
     assert.deepEqual(Buffer.from(hashes.rows), reference.hashes);
-    for (const entity of rec.entities.values())
+    for (const entity of [...rec.entities.values()].filter(e => e.transform !== undefined))
         assert.equal(worldPoseAt(rec, rec.data.get(entity.transform), ticks - 1).position[0], ticks);
     console.log(`Hour: ${ticks} matching hashes and four movers, ${result.recording.length} bytes, ${result.state.ms.toFixed(1)} ms in worker.`);
 }
