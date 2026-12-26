@@ -219,6 +219,28 @@ struct FPlayerCamera
 	static FPlayerCamera Of(FPlayerID Player) { return Purr::Outside<FPlayerCamera>(TEXT("FPlayerCamera::Of")); }
 };
 
+/**
+ * Where something tracked in the real world is and how it's turned (a headset, a hand, a phone), as a UPROPERTY of your
+ * FMatchInput. It's sent in small steps, a tenth of a millimetre unless meta = (Precision = 0.001) says coarser, in metres
+ * from 0.0001 to 0.1. On a bad connection it stays where it was last known, and other players' follow their motion for a
+ * moment. Set it from the tracked component's relative transform, so it's relative to the play area:
+ *
+ * Rig.LeftHand = FTrackedTransform(LeftController->GetRelativeTransform());
+ */
+USTRUCT(BlueprintType)
+struct FTrackedTransform
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cheetah") FVector Location = FVector::ZeroVector;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cheetah") FQuat Rotation = FQuat::Identity;
+
+	FTrackedTransform() {}
+	FTrackedTransform(const FVector& At, const FQuat& Turn) : Location(At), Rotation(Turn) {}
+	FTrackedTransform(const FVector& At, const FRotator& Turn) : Location(At), Rotation(Turn.Quaternion()) {}
+	explicit FTrackedTransform(const FTransform& From) : Location(From.GetLocation()), Rotation(From.GetRotation()) {}
+};
+
 /** Who a trace or an overlap of the match's passes by: an Actor, {this, Mate}, a TArray of Actors, or nullptr. */
 struct FActorsToIgnore
 {

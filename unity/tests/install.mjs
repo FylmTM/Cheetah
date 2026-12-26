@@ -8,14 +8,14 @@
 //       [--from <tag, the release before the newest>] [--to <tag, the newest release>]
 //       [--repository <git URL, the package's own repository>] [--archives <folder>]
 //       [--purrnet <git URL, PurrNet's release, as the README has it>]
-//       [--limit <seconds a launch may take, 900>] [--only fresh,second,update,together,downgrade,race,compiler]
+//       [--limit <seconds a launch may take, 900>] [--only fresh,second,update,together,downgrade,race,compiler,new,open]
 //
 //   --archives  a folder holding v<version>/purr-<system>.zip, served from this machine in place of purrnet.dev
 //               (where the website can't be reached); what is asked of it is counted
 //   --repository  what a project adds the package from: the git URL as it is pasted, with a ?path= where the
 //               package is in a folder of the repository
-//   --only      the steps to run, by commas; each needs the ones before it in the list but race, which stands alone,
-//               and compiler, which needs race
+//   --only      the steps to run, by commas; each needs the ones before it in the list but race and new, which stand
+//               alone, compiler, which needs race, and open, which needs new
 //
 // The steps, each on projects made new from unity/Install (one script, a scene made by editor code, a PlayMode test):
 //   fresh      project A adds the package at --from: its purr is fetched, the game built, Play plays
@@ -27,6 +27,12 @@
 //   compiler   C's game is compiled 40 times by the editor's own C# compiler, with the package's analyzer as the
 //              editor compiled it: the compiler never ends by itself (an analyzer that asks the compiler's own
 //              compilation ends it now and then, and Unity then says the scripts have errors)
+//   new        on another empty machine, project N adds --to: its purr is fetched, the game built, Play plays
+//   open       N goes from --to to --from in an editor that stays open, twice: with every script compiling, which the
+//              Console says nothing of, and with one that stops compiling meanwhile, of which it says that alone, and
+//              nothing is built until it compiles.
+//              To the older version, so that the scripts which are loaded as the package's folder changes are --to's
+// A release runs new and open on each Unity version it supports, before it is published (.github/workflows/release.yml).
 // Every launch is an editor with -batchmode -nographics, ended when its time is up (batch.mjs). Ends with 0 when
 // every step asked passed.
 
@@ -39,7 +45,7 @@ import { folder as served, serve } from "../../tools/test_program.mjs";
 
 named("unity install");
 const usage = "node unity/tests/install.mjs --editor <Unity executable> --work <folder>";
-const all = ["fresh", "second", "update", "together", "downgrade", "race", "compiler"];
+const all = ["fresh", "second", "update", "together", "downgrade", "race", "compiler", "new", "open"];
 const options = arguments_(["--editor", "--work", "--from", "--to", "--repository", "--purrnet", "--archives", "--limit", "--only"], [], { limit: "900" }, "see the top of unity/tests/install.mjs");
 for (const needed of ["editor", "work"]) if (!options[needed]) fail(`--${needed} is missing: ${usage}`);
 const editor = resolve(options.editor);
@@ -378,7 +384,53 @@ if (steps.includes("compiler")) {
     passed("compiler", since, `${commands.map((command) => command.assembly).join(", ")}, ${times} times each, and the compiler never ended by itself`);
 }
 
+let n = null, third = null;
+if (steps.includes("new")) {
+    const since = begin(`new: a new project adds ${to}`);
+    third = machine("machine-3");
+    n = project("N", to, third);
+    await open(n);
+    await build(n);
+    await play(n);
+    purrs(third, installed(n).purr);
+    builtBy(n);
+    quiet(n);
+    passed("new", since, `the package fetched its purr, built the game and Play walked the Walker`);
+}
+
+if (steps.includes("open")) {
+    expect("open needs new before it (--only new,open)", n !== null);
+    const since = begin(`open: N goes from ${to} to ${from} in an open editor`);
+    // What the Console may say of a script that doesn't compile: its own error
+    const own = /Broken\.cs\(1,\d+\): error CS\d+/;
+    for (const broken of [false, true]) {
+        const what = broken ? "switch-broken" : "switch";
+        if (broken) {
+            manifest(n, to);
+            await build(n);
+            quiet(n);
+            logs.clear();
+        }
+        const url = `${repository}#${from}`;
+        ended(await editorOn(n, what, ["-executeMethod", "SwitchVersion.To", "-switchTo", url, ...(broken ? ["-switchBroken"] : [])]), n, `going to ${from}`);
+        n.tag = from;
+        installed(n);
+        builtBy(n);
+        if (!broken) {
+            quiet(n);
+            continue;
+        }
+        const record = join(n.folder, "install-console.txt");
+        const errors = existsSync(record) ? readFileSync(record, "utf8").split("\n").filter((line) => line && !line.startsWith("Warning\t")) : [];
+        rmSync(record, { force: true });
+        const other = errors.filter((line) => !own.test(line));
+        expect(`N's Console had ${other.length} error(s) that aren't of the script that doesn't compile:\n  ${other.join("\n  ")}`, other.length === 0);
+    }
+    passed("open", since, `the game was built with ${from}'s purr each time, and no purr was given the other version's C#`);
+}
+
 if (a) nothingLeft(a.folder);
 if (b) nothingLeft(b.folder);
+if (n) nothingLeft(n.folder);
 say(`${steps.join(", ")}: passed, ${from} to ${to} on Unity ${unity}`);
 process.exit(0);

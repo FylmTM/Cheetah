@@ -3365,6 +3365,8 @@ func _attr(e: Dictionary, target: bool) -> Array:
 			return ["%s.point" % o[0], "Vector3"]
 	if o[1] == "PlayerCamera":
 		return _player_camera_attr(e, o[0], name, target)
+	if o[1] == "TrackedTransform":
+		return _tracked_attr(e, o[0], name, target)
 	if o[1] == "PurrAnimator":
 		return _animator_attr(e, o[0], name, target)
 	if o[1] == "PurrAnimatorStateInfo":
@@ -3597,6 +3599,9 @@ func _call(e: Dictionary) -> Array:
 	if callee.k == "attr" and callee.obj.k == "name" and callee.obj.id == "Simulated":
 		if callee.name == "view" or callee.name == "view_verified":
 			return _view_call(e, callee.name == "view_verified")
+		if callee.name == lower.PRECISION:
+			err(e, "PGD0117", "`Simulated.precision(field, 0.001)` says how fine an input's TrackedTransform is sent, and goes in the `func _init() -> void:` of the script that extends SimulatedInput.")
+			return ["", ""]
 		if lower.GUESS_MARKS.has(callee.name):
 			err(e, "PGD0117", "`Simulated.%s(field)` says what a late player's guessed input does with one of its fields, and goes in the `func _init() -> void:` of the script that extends SimulatedInput." % callee.name)
 			return ["", ""]
@@ -3711,6 +3716,8 @@ func _call(e: Dictionary) -> Array:
 	# Chunks.chunk_at / set_viewer / remove_viewer / attach
 	if callee.k == "attr" and callee.obj.k == "name" and callee.obj.id == "Chunks" and not locals.has("Chunks"):
 		return _chunks_call(e, callee.name)
+	if callee.k == "attr" and callee.name == "new" and callee.obj.k == "name" and callee.obj.id == "TrackedTransform" and not locals.has("TrackedTransform"):
+		return _tracked_new(e)
 	# PlayerCamera.of(player): the player's camera, as their input says
 	if callee.k == "attr" and callee.obj.k == "name" and callee.obj.id == "PlayerCamera" and not locals.has("PlayerCamera"):
 		return _player_camera_call(e, callee.name)
@@ -7231,6 +7238,33 @@ func _player_camera_attr(e: Dictionary, cam: String, name: String, target: bool)
 	if name == "size":
 		return ["(%s.orthographicSize * 2.0)" % cam, "float"]
 	return ["%s.%s" % [cam, _PLAYER_CAMERA[name][0]], _PLAYER_CAMERA[name][1]]
+
+
+# `TrackedTransform.new(at, turned)`: a value in the match, where the script's own is an object
+func _tracked_new(e: Dictionary) -> Array:
+	if e.args.size() > 2:
+		return _bad_arity(e, "TrackedTransform.new", 2)
+	var parts := PackedStringArray()
+	for i in e.args.size():
+		var v := expr(e.args[i])
+		if v[0] == "":
+			return ["", ""]
+		if v[1] != ["Vector3", "Quaternion"][i]:
+			err(e.args[i], "PGD0022", "`TrackedTransform.new` takes a Vector3 and a Quaternion, not `%s`." % v[1])
+			return ["", ""]
+		parts.append("%s = %s" % [["position", "rotation"][i], v[0]])
+	return ["TrackedTransform { %s }" % ", ".join(parts) if not parts.is_empty() else "TrackedTransform { }", "TrackedTransform"]
+
+
+# (Read alone: a script's own is an object, which each variable that holds it would see changed, and the match's a value)
+func _tracked_attr(e: Dictionary, of: String, name: String, target: bool) -> Array:
+	if name != "position" and name != "rotation":
+		err(e, "PGD0022", "`TrackedTransform` has no `%s`. It has `position` and `rotation`." % name)
+		return ["", ""]
+	if target:
+		err(e, "PGD0022", "Simulated code only reads a TrackedTransform's `%s`. Make a new one instead: `TrackedTransform.new(at, turned)`." % name)
+		return ["", ""]
+	return ["%s.%s" % [of, name], "Vector3" if name == "position" else "Quaternion"]
 
 
 # A use of the camera or the viewport that isn't a value of the screen's: said, ["", ""]; [] for code that isn't one

@@ -917,7 +917,7 @@ func _declare_signals(c: Dictionary) -> void:
 			check_name(p)
 			var skey := "signal:%s.%d" % [s.name, pi]
 			var ptype: String = _apply_player_type(p.type, _player_types[skey]) if _player_types.has(skey) else p.type
-			var t := _purr_type(ptype)
+			var t := _purr_type(ptype) if not "TrackedTransform" in ptype else ""
 			if t == "":
 				_type_error(p.line, p.col, "PGD0050", "Signal `%s` parameter `%s`" % [s.name, p.name], ptype, "%s: int" % p.name)
 				continue
@@ -952,7 +952,7 @@ func _declare_world_signals() -> void:
 				check_name(p)
 				var skey := "signal:%s.%d" % [sig.name, pi]
 				var ptype: String = _apply_player_type(p.type, _player_types[skey]) if _player_types.has(skey) else p.type
-				var t := _purr_type(ptype)
+				var t := _purr_type(ptype) if not "TrackedTransform" in ptype else ""
 				if t == "":
 					_type_error(p.line, p.col, "PGD0050", "Signal `%s` parameter `%s`" % [sig.name, p.name], ptype, "%s: int" % p.name)
 					continue
@@ -1094,6 +1094,8 @@ func _purr_type(t: String, ctx_cls := "") -> String:
 		return "VisibilityGroup"
 	if t == "PlayerCamera":
 		return "PurrPlayerCamera"
+	if t == "TrackedTransform":
+		return t
 	if t in NODE_TYPES or _classes.has(t):
 		return "Entity"
 	var g := parse_generic(t)
@@ -1114,7 +1116,7 @@ func _purr_type(t: String, ctx_cls := "") -> String:
 func _ctx_type(t: String, ctx_cls := "") -> String:
 	if shared_types.has(t):
 		return t
-	if TYPES.has(t) or t == "PackedScene" or t == "PlayerID" or t == "Audience" or t == "VisibilityGroup" or t == "PlayerCamera":
+	if TYPES.has(t) or t == "PackedScene" or t == "PlayerID" or t == "Audience" or t == "VisibilityGroup" or t == "PlayerCamera" or t == "TrackedTransform":
 		return t
 	var ek := resolve_enum(t, ctx_cls)
 	if ek != "":
@@ -1198,6 +1200,8 @@ func purr_of_ctx(t: String) -> String:
 		return "VisibilityGroup"
 	if t == "PlayerCamera":
 		return "PurrPlayerCamera"
+	if t == "TrackedTransform":
+		return t
 	if t == "Entity" or t.begins_with("Entity:"):
 		return "Entity"
 	var g := parse_generic(t)
@@ -1456,7 +1460,7 @@ func _not_in_result(t: String) -> String:
 			return "Dictionary by %s" % g[1]
 		var key := _not_in_result(g[1])
 		return key if key != "" else _not_in_result(g[2])
-	if t.begins_with("Entity") or t in ["PackedScene", "Audience", "VisibilityGroup", "PlayerCamera", "StateMachine"]:
+	if t.begins_with("Entity") or t in ["PackedScene", "Audience", "VisibilityGroup", "PlayerCamera", "TrackedTransform", "StateMachine"]:
 		return t
 	return ""
 
@@ -2285,6 +2289,9 @@ func _field_decl_line(c: Dictionary, f: Dictionary, is_static: bool) -> String:
 				_error(f.line, f.col, "PGD0003", "Give `%s` a type or infer it with `%svar %s := value`." % [f.name, "static " if is_static else "", f.name])
 		else:
 			_type_error(f.line, f.col, "PGD0005", "`%s`" % f.name, f.type, "%svar %s: int = 0" % ["static " if is_static else "", f.name])
+		return ""
+	if "TrackedTransform" in t:
+		_error(f.line, f.col, "PGD0005", "`%s` can't be a %s, which is what a player's input holds. Keep its `position` in a Vector3 and its `rotation` in a Quaternion." % [f.name, f.type])
 		return ""
 	var marks := PackedStringArray()
 	if f.has("correction"):
@@ -5133,7 +5140,7 @@ func _declare_input(c: Dictionary) -> void:
 			ctx.const_class = c.name
 			var t: String = ctx.expr(f.value)[1]
 			errors.resize(quiet)
-			if TYPES.has(t):
+			if TYPES.has(t) or t == "TrackedTransform":
 				f.type = t
 			elif t.begins_with("Enum:"):
 				f.type = t.substr(5)
@@ -5147,6 +5154,7 @@ func _declare_input(c: Dictionary) -> void:
 # `Simulated.absolute(at)` and `Simulated.dont_extrapolate(jump)` in a function's tokens: {mark, name (the field it names,
 # "" for anything but a plain name), line, col}
 const GUESS_MARKS := {"absolute": "Absolute", "dont_extrapolate": "DontExtrapolate"}
+const PRECISION := "precision" # `Simulated.precision(left_foot, 0.01)`, read as they are, with `value`: "" for no plain number
 const OLD_GUESS_MARK := "dont_predict" # dont_extrapolate's old name, refused with the new one
 
 
@@ -5154,7 +5162,12 @@ static func guess_marks(tokens: Array) -> Array:
 	var out := []
 	for i in range(tokens.size() - 2):
 		var t: Dictionary = tokens[i]
-		if t.k != "ident" or t.text != "Simulated" or tokens[i + 1].text != "." or tokens[i + 2].k != "ident" or not (GUESS_MARKS.has(tokens[i + 2].text) or tokens[i + 2].text == OLD_GUESS_MARK):
+		if t.k != "ident" or t.text != "Simulated" or tokens[i + 1].text != "." or tokens[i + 2].k != "ident" or not (GUESS_MARKS.has(tokens[i + 2].text) or tokens[i + 2].text in [OLD_GUESS_MARK, PRECISION]):
+			continue
+		if tokens[i + 2].text == PRECISION:
+			var given: bool = i + 7 < tokens.size() and tokens[i + 3].text == "(" and tokens[i + 4].k == "ident" and tokens[i + 5].text == "," \
+				and tokens[i + 7].text == ")"
+			out.append({"mark": PRECISION, "name": tokens[i + 4].text if given else "", "value": tokens[i + 6].text if given else "", "line": t.line, "col": t.col})
 			continue
 		var name := ""
 		if i + 5 < tokens.size() and tokens[i + 3].text == "(" and tokens[i + 4].k == "ident" and tokens[i + 5].text == ")":
@@ -5173,15 +5186,30 @@ func _guess_mark(c: Dictionary, fn: Dictionary, m: Dictionary) -> void:
 		_error(m.line, m.col, "PGD0117", "Say `%s(field)` in %s's `func _init() -> void:`, which is where it's read, not in `%s`." % [call, c.name, fn.name])
 		return
 	if m.name == "":
+		if m.mark == PRECISION:
+			_error(m.line, m.col, "PGD0117", "`%s` takes one of %s's TrackedTransforms by its name and a number of metres: `%s(left_foot, 0.01)`." % [call, c.name, call])
+			return
 		_error(m.line, m.col, "PGD0117", "`%s` takes one of %s's fields by its name: `%s(%s)`." % [call, c.name, call, fields.keys()[0] if not fields.is_empty() else "yaw"])
 		return
 	if m.name.begins_with("_"):
-		_error(m.line, m.col, "PGD0117", "`%s` stays on this machine, so no other machine guesses it. Remove `%s(%s)`." % [m.name, call, m.name])
+		_error(m.line, m.col, "PGD0117", "`%s` stays on this machine, so no other machine %s it. Remove `%s(%s)`." % [m.name, "is sent" if m.mark == PRECISION else "guesses", call, m.name])
 		return
 	if not fields.has(m.name):
 		_error(m.line, m.col, "PGD0117", "%s has no field `%s`. Name one of its fields: %s." % [c.name, m.name, ", ".join(fields.keys().map(func(k): return "`%s`" % k))])
 		return
 	var f: Dictionary = fields[m.name]
+	if m.mark == PRECISION:
+		var metres: float = m.value.to_float() if m.value.is_valid_float() else 0.0
+		if f.type != "TrackedTransform":
+			_error(m.line, m.col, "PGD0117", "`%s` says how fine a TrackedTransform is sent, and `%s` is `%s`. Remove it." % [call, m.name, f.type])
+		elif f.has("precision"):
+			_error(m.line, m.col, "PGD0117", "`%s` already has `%s` on line %d. Remove this one." % [m.name, call, f.precision_line])
+		elif metres < 0.0001 or metres > 0.1:
+			_error(m.line, m.col, "PGD0117", "`%s` takes a number from 0.0001 to 0.1 metres: `%s(%s, 0.001)` is a millimetre." % [call, call, m.name])
+		else:
+			f.precision = _float(metres)
+			f.precision_line = m.line
+		return
 	if f.has("guess"):
 		if f.guess == GUESS_MARKS[m.mark]:
 			_error(m.line, m.col, "PGD0117", "`%s` already has `%s` on line %d. Remove this one." % [m.name, call, f.guess_line])
@@ -5201,6 +5229,9 @@ func _misplaced_guess_marks(tokens: Array) -> void:
 	for m in guess_marks(tokens):
 		if m.mark == OLD_GUESS_MARK:
 			_renamed_guess_mark(m)
+			continue
+		if m.mark == PRECISION:
+			_error(m.line, m.col, "PGD0117", "`Simulated.precision(field, 0.001)` says how fine an input's TrackedTransform is sent, and goes in the `func _init() -> void:` of the script that extends SimulatedInput.")
 			continue
 		_error(m.line, m.col, "PGD0117", "`Simulated.%s(field)` says what a late player's guessed input does with one of its fields, and goes in the `func _init() -> void:` of the script that extends SimulatedInput%s." % [
 			m.mark, "" if _inputs.is_empty() else " (%s)" % ", ".join(_inputs.values().map(func(own): return own.file.get_file()))])
@@ -5232,8 +5263,13 @@ func _input_fields(given: Dictionary) -> Array:
 	var out := []
 	_file = given.file
 	for f in given.fields.values():
-		var line := "    %s%s %s" % ["[%s] " % f.guess if f.has("guess") else "", _purr_type(f.type, given.name), word(f.name)]
-		if f.value != null and f.value.k != "null":
+		var marks := PackedStringArray()
+		if f.has("guess"):
+			marks.append(f.guess)
+		if f.has("precision"):
+			marks.append("Precision(%s)" % f.precision)
+		var line := "    %s%s %s" % ["[%s] " % ", ".join(marks) if not marks.is_empty() else "", _purr_type(f.type, given.name), word(f.name)]
+		if f.value != null and f.value.k != "null" and not (f.type == "TrackedTransform" and f.value.k == "call" and f.value.args.is_empty()):
 			var v := _expr_const(f.value, f.type, given.name)
 			if v != "":
 				line += " = " + v

@@ -1,0 +1,6 @@
+// expect: [Precision] can only go on a TrackedTransform in an input or a struct
+component Avatar
+{
+    [Precision(0.001)] TrackedTransform head;
+}
+scene Main { }

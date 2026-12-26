@@ -2896,6 +2896,7 @@ target_include_directories(purrc_e2e_predict_range_control PRIVATE "${PROJECT_SO
 target_compile_definitions(purrc_e2e_predict_range_control PRIVATE PURR_TEST_RANGE=1)
 add_test(NAME purrc_e2e_predict_range_control COMMAND purrc_e2e_predict_range_control)
 purr_e2e_test(predict_fields) # Attribute-only input: no custom method or repair path
+purr_e2e_test(tracked) # TrackedTransform: in steps, the same everywhere, followed on in a guess
 purr_e2e_test(predict_method) # Method-only input: no attribute defaults
 purr_e2e_test(seen) # How late other players see what one does: from a key read to another's view
 purr_e2e_test(random_net) # Generators through prediction and rollback, and the seed a server picks for its match

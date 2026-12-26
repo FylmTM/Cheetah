@@ -380,6 +380,50 @@ static bool add_player_camera(program *prog)
     return prog->camera_sent && prog->camera_now && prog->player_camera;
 }
 
+// Whether a file names TrackedTransform, as a word
+bool tracked_prelude_wanted(const char *const *texts, const size_t *lens, const int count)
+{
+    for (int i = 0; i < count; i++) {
+        if (texts[i] && lex_text_names(texts[i], lens[i], str_from("TrackedTransform"))) return true;
+    }
+    return false;
+}
+
+// TrackedTransform, in a game that names it and declares none of its own: where something tracked in the real world is
+// (a headset, a hand) and how it's turned. An input sends it in steps (purr/tracked.h), and a guess of another player's
+// follows it on. Purr's own words in the game's text, as the player's camera is
+const char *tracked_prelude(size_t *len)
+{
+    static const char text[] = "struct TrackedTransform { float3 position; quaternion rotation = quaternion.identity; }\n";
+    *len = sizeof text - 1;
+    return text;
+}
+
+bool tracked_prelude_add(program *prog, const source *src, token *toks)
+{
+    for (int i = 0; i < prog->decls.count; i++) {
+        const decl *d = prog->decls.items[i];
+        if (str_eq_c(d->name, "TrackedTransform") && !(d->unit && d->unit->ns.len)) return true;
+    }
+    read_frame(prog);
+    const int count = prog->decls.count;
+    if (!toks || !parse_file(prog, src, toks, false)) return false;
+    for (int i = count; i < prog->decls.count; i++) {
+        prog->decls.items[i]->embed_own = true;
+        prog->decls.items[i]->tracked = true;
+    }
+    return true;
+}
+
+static bool add_tracked(program *prog)
+{
+    source *src = NEW(source);
+    src->path = TRACKED_PRELUDE_PATH;
+    src->text = tracked_prelude(&src->len);
+    diag_add_source(src);
+    return tracked_prelude_add(prog, src, lex(src));
+}
+
 #include "scene_loads.inc"
 
 // The schedule's text of a checked program: what purrc --schedule prints, and what a compile that generates C
@@ -591,6 +635,7 @@ static bool compile_inputs_impl(const compile_input *inputs, const int count, co
     const int camera_named = names_player_camera(texts, lens, count);
     if ((embedding || camera_named) && !add_player_camera(prog)) return false;
     prog->camera_read = (camera_named & 2) != 0;
+    if (tracked_prelude_wanted(texts, lens, count) && !add_tracked(prog)) return false;
     if (embedding && opts->dev) dev_last(prog);
     prog->game_folder = opts->game_folder;
     prog->library = opts->csharp_data || opts->bindings;

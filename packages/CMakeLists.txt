@@ -1254,6 +1254,17 @@ foreach(dimension 2 3)
     target_link_libraries(purr_box${dimension}d_unity_moved PRIVATE purr_box${dimension}d)
     add_test(NAME purr_box${dimension}d_unity_moved COMMAND purr_box${dimension}d_unity_moved)
     set_tests_properties(purr_box${dimension}d_unity_moved PROPERTIES TIMEOUT 120)
+    # ...and one whose code turns off objects under Rigidbodies too, some of them sized (unity_parts_off.purr)
+    purr_add_game(purr_box${dimension}d_unity_parts_off
+        SOURCES box${dimension}d/bridge.c box${dimension}d/test/unity_parts_off.purr
+        NAME unity_parts_off PACKAGES Box${dimension}D box${dimension}d/box${dimension}d.purr
+            "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box${dimension}D.purr" "${moved_glue}"
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" test/unity_parts_off_test.c)
+    target_include_directories(purr_box${dimension}d_unity_parts_off PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_compile_definitions(purr_box${dimension}d_unity_parts_off PRIVATE UNITY_GLUE_${dimension}D=1)
+    target_link_libraries(purr_box${dimension}d_unity_parts_off PRIVATE purr_box${dimension}d)
+    add_test(NAME purr_box${dimension}d_unity_parts_off COMMAND purr_box${dimension}d_unity_parts_off)
+    set_tests_properties(purr_box${dimension}d_unity_parts_off PROPERTIES TIMEOUT 120)
 endforeach()
 # ...and a static 2D body on an object that is off, slid by its Transform and turned on (box2d/test/unity_off.purr):
 # the glue's StaticAtTransform and the package's Off together

@@ -287,6 +287,8 @@ func _step(delta: float, aim: Aim) -> void:             # the owner's, on every 
 A handler of the node's own signals takes it the same way, after the signal's own parameters, and either can hand it on
 to a helper. The input's own functions can be called too, if all they read is its fields.
 
+A headset, a hand or anything else that's tracked goes in a `TrackedTransform`: [VR](vr.md).
+
 ### Several inputs
 
 A game can have as many inputs as it has things to say: how a player moves in one, where they aim in another. Each is set

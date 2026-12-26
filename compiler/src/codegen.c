@@ -11853,7 +11853,7 @@ static void gen_header(gen *g)
     sb_put(o, "#include <stdbool.h>\n#include <stddef.h>\n#include <stdint.h>\n\n");
     sb_put(o, "#include \"purr/color.h\"\n#include \"purr/devices.h\"\n#include \"purr/entity.h\"\n#include \"purr/external.h\"\n"
               "#include \"purr/grid.h\"\n#include \"purr/math.h\"\n#include \"purr/list.h\"\n#include \"purr/map.h\"\n#include \"purr/mesh.h\"\n#include \"purr/player.h\"\n#include \"purr/rect.h\"\n#include \"purr/session.h\"\n"
-              "#include \"purr/jobs.h\"\n#include \"purr/worker.h\"\n#include \"purr/table.h\"\n#include \"purr/attached.h\"\n#include \"purr/text.h\"\n#include \"purr/views.h\"\n#include \"purr/debug.h\"\n#include \"purr/io.h\"\n");
+              "#include \"purr/jobs.h\"\n#include \"purr/worker.h\"\n#include \"purr/table.h\"\n#include \"purr/tracked.h\"\n#include \"purr/attached.h\"\n#include \"purr/text.h\"\n#include \"purr/views.h\"\n#include \"purr/debug.h\"\n#include \"purr/io.h\"\n");
     if (prog->decodes) sb_put(o, "#include \"purr/png.h\"\n"); // grid.Decode: only in a game that calls it
     if (prog->mesh_decodes) sb_put(o, "#include \"purr/mesh_data.h\"\n#include \"purr/skinned_data.h\"\n"); // Mesh<V>.Decode
     if (prog->uses_resident) sb_put(o, "#include \"purr/resident.h\"\n"); // A Resident field: only in a game that has one
@@ -26355,6 +26355,7 @@ static sent_fields sent_fields_of(const program *prog)
     sent_fields out = {0};
     for (int i = 0; prog->input && i < prog->input->fields.count; i++) {
         const field *f = &prog->input->fields.items[i];
+        if (f->last_of) continue; // What one was, which nothing sends
         const decl *input = f->type.kind == TY_STRUCT && f->type.decl->sent_in == prog->input ? f->type.decl : NULL;
         if (!input) vec_push(out, ((sent_field){f, field_cname(f)}));
         for (int k = 0; input && k < input->fields.count; k++) {
@@ -26368,11 +26369,15 @@ static sent_fields sent_fields_of(const program *prog)
 
 // Whether a guess of this input has anything to let go of: a field that isn't
 // [Absolute], the devices match code reads among them.
+static bool field_dont_extrapolate(const field *f);
+
 static bool input_lets_go(const program *prog)
 {
     const sent_fields sent = sent_fields_of(prog);
     for (int i = 0; i < sent.count; i++) {
-        if (!field_absolute(sent.items[i].f)) return true;
+        const type t = sent.items[i].f->type;
+        const bool tracked = t.kind == TY_STRUCT && t.decl->tracked && !field_dont_extrapolate(sent.items[i].f);
+        if (!field_absolute(sent.items[i].f) && !tracked) return true;
     }
     return false;
 }
@@ -26385,9 +26390,97 @@ static bool field_dont_extrapolate(const field *f)
     return false;
 }
 
+// Where the field a hidden one keeps the last of is (keep_tracked), in C
+static const char *last_path(const decl *input, const field *last, const field **of)
+{
+    const field *f = &input->fields.items[last->last_of - 1];
+    sb at = {0};
+    sb_printf(&at, "%s", field_cname(f));
+    if (last->last_part) {
+        f = &f->type.decl->fields.items[last->last_part - 1];
+        sb_printf(&at, ".%s", field_cname(f));
+    }
+    *of = f;
+    return at.data;
+}
+
+static bool input_tracks(const program *prog)
+{
+    for (int i = 0; prog->input && i < prog->input->fields.count; i++) {
+        if (prog->input->fields.items[i].last_of) return true;
+    }
+    return false;
+}
+
+// A TrackedTransform's steps, as C: its place's in a unit of the match, and its rotation's in 1, each for
+// `precision` metres a step (0: a tenth of a millimetre). 1/16384 is 0.012 degrees off at most
+static const char *tracked_steps(const program *prog, const double precision)
+{
+    const double metres = precision > 0.0 ? precision : 0.0001;
+    double per = 1.0 / (metres * (prog->meter > 0.0f ? (double)prog->meter : 1.0));
+    if (fabs(per - round(per)) < 1.0e-6 * per) per = round(per);
+    double turn = 16384.0;
+    for (double coarser = 0.0002; coarser <= metres * 1.0001 && turn > 512.0; coarser *= 2.0) turn /= 2.0;
+    sb out = {0};
+    sb_printf(&out, "%.17g, %.1f", per, turn);
+    return out.data;
+}
+
+// Each TrackedTransform in a value of type `t` at `at` (C), through its structs and arrays: snapped to its steps, or,
+// with `was`, followed on from what it was, or, by TRACKED_KEEP, `was` itself
+#define TRACKED_KEEP (-1.0)
+static void gen_tracked(gen *g, const type t, const char *at, const char *was, const double precision)
+{
+    char a[512], b[512];
+    if (t.kind == TY_ARRAY) {
+        static int depth;
+        type element = t.decl->fields.items[0].type;
+        while (element.kind == TY_ARRAY) element = element.decl->fields.items[0].type;
+        if (element.kind != TY_STRUCT) return;
+        line(g, &g->c, "for (int32_t purr_k%d = 0; purr_k%d < %d; purr_k%d++) {", depth, depth, t.decl->array_length, depth);
+        snprintf(a, sizeof a, "%s.at[purr_k%d]", at, depth);
+        if (was) snprintf(b, sizeof b, "%s.at[purr_k%d]", was, depth);
+        depth++;
+        g->indent++;
+        gen_tracked(g, t.decl->fields.items[0].type, a, was ? b : NULL, precision);
+        g->indent--;
+        depth--;
+        line(g, &g->c, "}");
+    } else if (t.kind == TY_STRUCT && t.decl->tracked) {
+        const char *place = field_cname(&t.decl->fields.items[0]), *turn = field_cname(&t.decl->fields.items[1]);
+        if (precision == TRACKED_KEEP) line(g, &g->c, "%s = %s;", at, was);
+        else if (was) {
+            line(g, &g->c, "purr_tracked_follow(&%s.%s, &%s.%s, &%s.%s, &%s.%s, %s, purr_keep, purr_most);", at, place, at, turn,
+                 was, place, was, turn, tracked_steps(g->prog, precision));
+        } else line(g, &g->c, "purr_tracked_snap(&%s.%s, &%s.%s, %s);", at, place, at, turn, tracked_steps(g->prog, precision));
+    } else if (t.kind == TY_STRUCT) {
+        for (int i = 0; i < t.decl->fields.count; i++) {
+            const field *f = &t.decl->fields.items[i];
+            snprintf(a, sizeof a, "%s.%s", at, field_cname(f));
+            if (was) snprintf(b, sizeof b, "%s.%s", was, field_cname(f));
+            gen_tracked(g, f->type, a, was ? b : NULL, f->precision > 0.0 && precision != TRACKED_KEEP ? f->precision : precision);
+        }
+    }
+}
+
+// The TrackedTransforms of the input at `in` (C) snapped to what's sent of them, so every machine has the same; and
+// what's kept of the last ones, which only the match's own previous inputs have, 0
+static void gen_input_tracked(gen *g, const char *in)
+{
+    const decl *input = g->prog->input;
+    for (int i = 0; i < input->fields.count; i++) {
+        if (!input->fields.items[i].last_of) continue;
+        const field *f;
+        char at[512];
+        snprintf(at, sizeof at, "%s.%s", in, last_path(input, &input->fields.items[i], &f));
+        gen_tracked(g, f->type, at, NULL, f->precision);
+        line(g, &g->c, "%s.%s = (%s){0};", in, field_cname(&input->fields.items[i]), c_type(f->type));
+    }
+}
+
 static bool input_predicts(const program *prog)
 {
-    if (inputs_extrapolate(prog)) return true;
+    if (inputs_extrapolate(prog) || input_tracks(prog)) return true;
     const sent_fields sent = sent_fields_of(prog);
     for (int i = 0; i < sent.count; i++) {
         if (field_dont_extrapolate(sent.items[i].f)) return true;
@@ -26643,7 +26736,7 @@ static void gen_repair(gen *g)
     sb_put(o, ";\n    (void)purr_def;\n");
     for (int i = 0; i < input->fields.count; i++) {
         const field *f = &input->fields.items[i];
-        if (!has_floats(f->type) && !has_enums(f->type)) continue;
+        if (f->last_of || (!has_floats(f->type) && !has_enums(f->type))) continue;
         char in[256];
         char def[256];
         snprintf(in, sizeof in, "purr_in.%s", field_cname(f));
@@ -26653,6 +26746,7 @@ static void gen_repair(gen *g)
     if (g->prog->match_devices) line(g, o, "purr_keep_devices(&purr_in.purr_dev);");
     gen_bounds(g, input, "purr_in.", 0);
     gen_clear_padding(g, input, "purr_in.", 0);
+    if (input_tracks(g->prog)) gen_input_tracked(g, "purr_in");
     line(g, o, "return purr_in;");
     g->indent = 0;
     sb_put(o, "}\n\n");
@@ -26663,8 +26757,9 @@ static void gen_incoming_input(const gen *g, sb *o, const char *value)
 {
     const bool repair = input_needs_repair(g->prog->input);
     const bool sanitize = inputs_sanitize(g->prog);
-    sb_printf(o, "%s%s%s%s%s", sanitize ? "purr_input_sanitize(" : "", repair ? "purr_input_repair(" : "", value,
-              repair ? ")" : "", sanitize ? ")" : "");
+    const bool tracked = sanitize && input_tracks(g->prog); // What Sanitize changed goes in steps too
+    sb_printf(o, "%s%s%s%s%s%s%s", tracked ? "purr_input_repair(" : "", sanitize ? "purr_input_sanitize(" : "",
+              repair ? "purr_input_repair(" : "", value, repair ? ")" : "", sanitize ? ")" : "", tracked ? ")" : "");
 }
 
 // Roughly what running code once costs, to tell whether a tick's systems are
@@ -32790,7 +32885,15 @@ static void gen_api(gen *g)
     if (completions) sb_printf(o, "    purr_rows_finish_tick(purr_completions, %du, &w->entities);\n    w->purr_completions = NULL;\n", completions);
     if (program_reacts(prog)) sb_put(o, "    purr_react(w); // ...and what changed of them\n");
     if (program_watches(prog)) sb_put(o, "    if (purr_watching) purr_changes_end(w); // ...and what changed of it\n");
-    if (prog->input) sb_put(o, "    memcpy(w->previous_inputs, w->inputs, sizeof w->inputs);\n");
+    if (prog->input && !input_tracks(prog)) sb_put(o, "    memcpy(w->previous_inputs, w->inputs, sizeof w->inputs);\n");
+    if (input_tracks(prog)) { // ...with what each TrackedTransform was before, which a guess follows on from
+        sb_printf(o, "    for (uint32_t i = 0; i <= PURR_SERVER_INPUT; i++) {\n        %s purr_now = w->inputs[i];\n", type_cname(prog->input));
+        for (int i = 0; i < prog->input->fields.count; i++) {
+            const field *last = &prog->input->fields.items[i], *of;
+            if (last->last_of) sb_printf(o, "        purr_now.%s = w->previous_inputs[i].%s;\n", field_cname(last), last_path(prog->input, last, &of));
+        }
+        sb_put(o, "        w->previous_inputs[i] = purr_now;\n    }\n");
+    }
     // Time.t is worked out from the tick each time, never added to, so it doesn't drift
     sb_put(o, "    if (++w->purr_identity_clock == 0u) { fputs(\"purr: entity identity clock exhausted\\n\", stderr); abort(); }\n    if (w->purr_main_occurrence & PURR_PLAYERS_CAME)\n        for (uint32_t i = 0; i < PURR_GAME_PLAYERS; i++) w->purr_lifecycle_occurrences[i] &= PURR_PLAYER_BEFORE;\n    w->purr_main_occurrence = 0;\n    w->Time.tick = (int32_t)((uint32_t)w->Time.tick + 1u);\n    w->Time.t = (float)w->Time.tick * w->Time.dt;\n");
     if (prog->time_scale) sb_put(o, "    purr_time_advance(w);\n");
@@ -33454,6 +33557,18 @@ static void bits_same(sb *o, const char *at, const type t)
     sb_printf(o, "in->%s == base->%s", at, at);
 }
 
+static double bits_precision; // The [Precision] of the field gen_bits is in
+
+// A field, `f` at `at`, with what its attributes say of how it's sent
+static void gen_field_bits(gen *g, const char *at, const field *f, const bits_mode mode, uint32_t *bits)
+{
+    if (f->last_of) return; // What one was: the match's own
+    const double outer = bits_precision;
+    if (f->precision > 0.0) bits_precision = f->precision;
+    gen_bits(g, at, f->type, mode, bits);
+    bits_precision = outer;
+}
+
 static void gen_bits(gen *g, const char *at, const type t, const bits_mode mode, uint32_t *bits)
 {
     sb *o = &g->c;
@@ -33683,6 +33798,13 @@ static void gen_bits(gen *g, const char *at, const type t, const bits_mode mode,
         g->indent--;
         line(g, o, "}");
         *bits += 1;
+    } else if (t.kind == TY_STRUCT && t.decl->tracked) { // In steps (purr/tracked.h)
+        const char *place = field_cname(&t.decl->fields.items[0]), *turn = field_cname(&t.decl->fields.items[1]);
+        char was[1200] = "NULL, NULL";
+        if (delta) snprintf(was, sizeof was, "&base->%s.%s, &base->%s.%s", at, place, at, turn);
+        line(g, o, "purr_tracked_%s(&b, &in->%s.%s, &in->%s.%s, %s, %s);", mode == BITS_WRITE || mode == BITS_WRITE_DELTA ? "put" : "get",
+             at, place, at, turn, was, tracked_steps(g->prog, bits_precision));
+        *bits += 160u; // PURR_TRACKED_BITS
     } else if (t.kind == TY_STRUCT && t.decl->delta_group && delta) {
         // One bit for "none of it changed", then each field as a delta: the player's camera, still in most ticks
         static int group_depth;
@@ -33730,7 +33852,7 @@ static void gen_bits(gen *g, const char *at, const type t, const bits_mode mode,
         for (int i = 0; i < t.decl->fields.count; i++) {
             const field *f = &t.decl->fields.items[i];
             snprintf(inner, sizeof inner, "%s.%s", at, field_cname(f));
-            gen_bits(g, inner, f->type, mode, bits);
+            gen_field_bits(g, inner, f, mode, bits);
         }
         // A T? field as what changed: one with no value is zeros, whatever came with it
         if (is_stored_optional(t) && mode == BITS_READ_DELTA) {
@@ -34934,7 +35056,7 @@ static void gen_commands_api(gen *g)
                      "    purr_bits_put(&b, (uint32_t)target.lineage, 32);\n"
                      "    purr_bits_put(&b, (uint32_t)(target.lineage >> 32), 32);\n", name, name, name, d->index);
         g->indent = 1;
-        for (int i = 0; i < d->fields.count; i++) gen_bits(g, field_cname(&d->fields.items[i]), d->fields.items[i].type, BITS_WRITE, &ignored);
+        for (int i = 0; i < d->fields.count; i++) gen_field_bits(g, field_cname(&d->fields.items[i]), &d->fields.items[i], BITS_WRITE, &ignored);
         sb_put(o, "    return purr_bits_end(&b);\n}\n\n");
         sb_printf(o, "static bool purr_read_command_%s(const uint8_t *data, uint32_t size, purr_entity *target, %s *in)\n{\n"
                      "    if (!data || size < 18u || size > %s) return false;\n"
@@ -34942,7 +35064,7 @@ static void gen_commands_api(gen *g)
                      "    if (purr_bits_get(&b, 16) != %du) return false;\n"
                      "    target->birth = purr_bits_get(&b, 32);\n    target->birth |= (uint64_t)purr_bits_get(&b, 32) << 32;\n    target->lineage = purr_bits_get(&b, 32);\n    target->lineage |= (uint64_t)purr_bits_get(&b, 32) << 32;\n",
                   name, name, command_limit(d), name, d->index);
-        for (int i = 0; i < d->fields.count; i++) gen_bits(g, field_cname(&d->fields.items[i]), d->fields.items[i].type, BITS_READ, &ignored);
+        for (int i = 0; i < d->fields.count; i++) gen_field_bits(g, field_cname(&d->fields.items[i]), &d->fields.items[i], BITS_READ, &ignored);
         sb_put(o, "    return !b.overflow && (b.bit + 7u) / 8u == size\n"
                   "        && (!(b.bit & 7u) || (data[size - 1u] >> (b.bit & 7u)) == 0);\n}\n\n");
         // purr_embed_command says what it gives back. Local code's own Send says a full channel only, and nothing of
@@ -35755,7 +35877,7 @@ static void gen_game_api(gen *g)
                      "    const %s *in = input;\n    purr_bits b = *bp;\n", in);
         g->indent = 1;
         for (int i = 0; i < input->fields.count; i++) {
-            gen_bits(g, field_cname(&input->fields.items[i]), input->fields.items[i].type, BITS_WRITE, &ignored);
+            gen_field_bits(g, field_cname(&input->fields.items[i]), &input->fields.items[i], BITS_WRITE, &ignored);
         }
         sb_put(o, "    *bp = b;\n}\n\n");
         sb_put(o, "static uint32_t purr_game_write_input(const void *input, uint8_t *out, uint32_t capacity)\n{\n"
@@ -35764,7 +35886,7 @@ static void gen_game_api(gen *g)
         sb_printf(o, "static void purr_game_read_input_bits(purr_bits *bp, void *input)\n{\n"
                      "    %s *in = input;\n    *in = (%s){0};\n    purr_bits b = *bp;\n", in, in);
         for (int i = 0; i < input->fields.count; i++) {
-            gen_bits(g, field_cname(&input->fields.items[i]), input->fields.items[i].type, BITS_READ, &ignored);
+            gen_field_bits(g, field_cname(&input->fields.items[i]), &input->fields.items[i], BITS_READ, &ignored);
         }
         sb_put(o, "    *bp = b;\n}\n\n");
         sb_put(o, "static bool purr_game_read_input(const uint8_t *data, uint32_t size, void *input)\n{\n"
@@ -35774,7 +35896,7 @@ static void gen_game_api(gen *g)
                      "    const %s *in = input;\n    const %s *base = previous;\n    purr_bits b = *bp;\n",
                   in, in);
         for (int i = 0; i < input->fields.count; i++) {
-            gen_bits(g, field_cname(&input->fields.items[i]), input->fields.items[i].type, BITS_WRITE_DELTA, &bits);
+            gen_field_bits(g, field_cname(&input->fields.items[i]), &input->fields.items[i], BITS_WRITE_DELTA, &bits);
         }
         sb_put(o, "    *bp = b;\n}\n\n");
         sb_put(o, "static uint32_t purr_game_write_input_delta(const void *input, const void *previous, uint8_t *out,\n"
@@ -35786,7 +35908,7 @@ static void gen_game_api(gen *g)
                      "    purr_bits b = *bp;\n",
                   in, in, in);
         for (int i = 0; i < input->fields.count; i++) {
-            gen_bits(g, field_cname(&input->fields.items[i]), input->fields.items[i].type, BITS_READ_DELTA, &ignored);
+            gen_field_bits(g, field_cname(&input->fields.items[i]), &input->fields.items[i], BITS_READ_DELTA, &ignored);
         }
         g->indent = 0;
         sb_put(o, "    *bp = b;\n}\n\n");
@@ -35815,12 +35937,37 @@ static void gen_game_api(gen *g)
                 if (field_dont_extrapolate(sent.items[i].f))
                     sb_printf(o, "        purr_guess.%s = purr_declared.%s;\n", sent.items[i].at, sent.items[i].at);
             }
+            // A TrackedTransform goes on as it last moved, less each tick: most of what's left is gone in 50 ms, past which
+            // a hand has changed its mind. Faster than 20 metres a second, it jumped
+            if (input_tracks(prog)) {
+                sb_printf(o, "        const float purr_keep = purr_exp_f(w->Time.dt * -20.0f), purr_most = w->Time.dt * %.1ff;\n        (void)purr_keep, (void)purr_most;\n",
+                          (double)(20.0f * (prog->meter > 0.0f ? prog->meter : 1.0f)));
+                g->indent = 2;
+                for (int i = 0; i < input->fields.count; i++) {
+                    const field *of;
+                    if (!input->fields.items[i].last_of) continue;
+                    const char *path = last_path(input, &input->fields.items[i], &of);
+                    if (field_dont_extrapolate(of)) continue;
+                    char at[512], was[512];
+                    snprintf(at, sizeof at, "purr_guess.%s", path);
+                    snprintf(was, sizeof was, "w->previous_inputs[i].%s", field_cname(&input->fields.items[i]));
+                    gen_tracked(g, of->type, at, was, of->precision);
+                }
+                g->indent = 0;
+            }
             if (inputs_extrapolate(prog)) sb_put(o, "        purr_guess = purr_input_extrapolate(purr_guess);\n");
             sb_put(o, "        purr_guess = ");
             gen_incoming_input(g, o, "purr_guess");
             sb_put(o, ";\n"
                       "        if (memcmp(&purr_guess, &w->inputs[i], sizeof purr_guess) == 0) continue;\n"
-                      "        w->inputs[i] = purr_guess;\n        w->previous_inputs[i] = purr_guess;\n"
+                      "        w->previous_inputs[i] = purr_guess;\n");
+            for (int i = 0; i < input->fields.count; i++) { // ...but from where it was, so the next guess has how it moved
+                const field *of;
+                if (!input->fields.items[i].last_of) continue;
+                const char *path = last_path(input, &input->fields.items[i], &of);
+                sb_printf(o, "        w->previous_inputs[i].%s = w->inputs[i].%s;\n", path, path);
+            }
+            sb_put(o, "        w->inputs[i] = purr_guess;\n"
                       "        changed = true;\n    }\n    return changed;\n}\n\n");
         }
         // What a client's guess of the other players' inputs comes to once it
@@ -35838,6 +35985,18 @@ static void gen_game_api(gen *g)
             for (int i = 0; i < sent.count; i++) {
                 if (field_absolute(sent.items[i].f)) sb_printf(o, "        purr_guess.%s = w->inputs[i].%s;\n", sent.items[i].at, sent.items[i].at);
             }
+            g->indent = 2;
+            for (int i = 0; i < input->fields.count; i++) { // A tracked hand says where it is: absolute, marked so or not
+                const field *of;
+                if (!input->fields.items[i].last_of) continue;
+                const char *path = last_path(input, &input->fields.items[i], &of);
+                if (field_absolute(of) || field_dont_extrapolate(of)) continue;
+                char at[512], was[512];
+                snprintf(at, sizeof at, "purr_guess.%s", path);
+                snprintf(was, sizeof was, "w->inputs[i].%s", path);
+                gen_tracked(g, of->type, at, was, TRACKED_KEEP);
+            }
+            g->indent = 0;
             if (input_needs_repair(input) || inputs_sanitize(prog)) {
                 sb_put(o, "        purr_guess = ");
                 gen_incoming_input(g, o, "purr_guess");

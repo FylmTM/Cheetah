@@ -18,5 +18,12 @@ typedef struct compile_input {
 // Errors go to stderr; returns false after reporting them.
 bool compile_inputs(const compile_input *inputs, int count, const codegen_options *opts, sb *schedule);
 
+// TrackedTransform's declaration, for a game that names it: what tracked_prelude_add parses into the program, unless
+// the game declares its own. The language server adds it as purrc does.
+#define TRACKED_PRELUDE_PATH "<purr-tracked>"
+bool tracked_prelude_wanted(const char *const *texts, const size_t *lens, int count);
+const char *tracked_prelude(size_t *len);
+bool tracked_prelude_add(program *prog, const source *src, token *toks);
+
 // "dir/game.purr" -> "game", in the arena.
 const char *path_stem(const char *path);

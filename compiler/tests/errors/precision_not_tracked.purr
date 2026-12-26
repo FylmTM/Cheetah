@@ -1,0 +1,6 @@
+// expect: [Precision] can only go on a TrackedTransform in an input or a struct
+input Rig
+{
+    [Precision(0.001)] float3 head;
+}
+scene Main { }

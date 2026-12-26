@@ -273,6 +273,8 @@ export interface SimField {
     readonly result?: boolean;
     /** An input's field marked @absolute or @dontExtrapolate: what a late player's guessed input does with it. */
     readonly guess?: "Absolute" | "DontExtrapolate" | undefined;
+    /** An input's TrackedTransform marked @precision: how many metres a step of its place is. */
+    readonly precision?: number | undefined;
     readonly name: string;
     /** Its name in Purr: a Purr keyword gets a _. */
     readonly purr: string;

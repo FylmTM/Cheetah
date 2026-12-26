@@ -14,6 +14,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using NUnit.Framework;
+using PurrNet.Cheetah;
 using PurrNet.Cheetah.Unity;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -217,6 +218,19 @@ namespace Identities.Tests
             runner.enabled = true;
             yield return Until(() => aimer.pushed == 0.25f && aimer.pushedAt == 5f, 30,
                 () => $"the game that starts to have both; it reads {aimer.pushed} and {aimer.pushedAt}");
+        }
+
+        // A TrackedTransform in an input: as set, but for the step it's sent in; the coarser one off by more
+        [UnityTest]
+        public IEnumerator ATrackedTransformIsWhereItWasSet()
+        {
+            var turn = Quaternion.Euler(20f, -130f, 45f);
+            var at = new Vector3(0.123456f, 1.654321f, -0.333333f);
+            Assert.IsTrue(runner.SetInput(new Pedals { hand = new TrackedTransform(at, turn), knee = new TrackedTransform(at, turn) }));
+            yield return Until(() => (aimer.handAt - at).magnitude < 0.0002f, 30, () => $"the hand to be at {at:F6}; it is at {aimer.handAt:F6}");
+            Assert.That(Quaternion.Angle(aimer.handTurn, turn), Is.LessThan(0.05f), "turned as it was set");
+            Assert.That((aimer.kneeAt - at).magnitude, Is.LessThan(0.01f), "within its centimetre");
+            Assert.That((aimer.kneeAt - new Vector3(0.12f, 1.65f, -0.33f)).magnitude, Is.LessThan(1e-4f), "in whole steps of one");
         }
 
         // A finger on the screen: counted, Began once, and the ray through it the camera's, where it touched and where
