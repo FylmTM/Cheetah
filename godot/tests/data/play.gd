@@ -4,13 +4,14 @@
 ## `rows`: the runner's GDScript writes the fields, as it does on the web.
 extends SceneTree
 
-const WORKED := "size 2, heights [1.0, 2.0, 3.0, 4.0], tiles [4.0, 5.0, 6.0, 7.0], marks [3], by_id [0, 1, 2, 3], best 0.5, top 6.0, none <null>, raised [9.0, 10.0, 11.0, 12.0], down 15"
+const WORKED := "size 2, heights [1.0, 2.0, 3.0, 4.0], tiles [4.0, 5.0, 6.0, 7.0], marks [3], by_id [0, 1, 2, 3], best 0.5, top 6.0, none <null>, raised [9.0, 10.0, 11.0, 12.0], down 15, around [P: (0.0, 0.0, 0.0), S: (4.0, 5.0, 6.0)]"
 
 var runner: PurrRunner
 var kept: Object    # the slot a view might hold on to
 var empty := 0
 var full := 0
 var frames := 0
+var claimed := false
 
 
 func _initialize() -> void:
@@ -66,6 +67,22 @@ func _process(_delta: float) -> bool:
 	var said := pack._said.split(" ")
 	if said.size() != 3 or int(said[1]) != int(said[0]) * t or int(said[2]) != pack.slots.size():
 		return _fail("tick %d: the view was handed \"%s\"" % [t, pack._said])
+	var room := AABB(Vector3(t, 1, 2), Vector3(3, 4, 5))
+	# A field's numbers glide from one tick to the next, as every float's do
+	if pack.zone.position.x < t - 1 or pack.zone.position.x > t or pack.zone.size != Vector2(3, 4) or pack.cells != Rect2i(1, 2, 3, t):
+		return _fail("tick %d: zone is %s, and cells %s" % [t, pack.zone, pack.cells])
+	if pack.rooms != [room] or slot.room != room or pack.plots != {"home": Rect2(t - 1, 1, 5, 6)}:
+		return _fail("tick %d: rooms is %s, a slot's room %s, and plots %s" % [t, pack.rooms, slot.room, pack.plots])
+	if pack._seen != "%s %s" % [room, Vector2(t + 3, 6)]:
+		return _fail("tick %d: the view was handed \"%s\"" % [t, pack._seen])
+	if not claimed:
+		claimed = Simulated.send_command(pack.claim, [Rect2(1.5, 2, 3, 4), Rect2i(5, 6, 7, 8), AABB(Vector3(9, 0, 10), Vector3(11, 0, 12)), [Rect2(13, 14, 15, 16)] as Array[Rect2]])
+		if not claimed:
+			return _fail("a command with rectangles was refused: the errors above say why")
+	if pack.claimed.is_empty():
+		return false
+	if pack.claimed != [Rect2(1.5, 2, 3, 4), Rect2(5, 6, 7, 8), Rect2(9, 10, 11, 12), Rect2(13, 14, 15, 16)]:
+		return _fail("tick %d: the command was given %s" % [t, pack.claimed])
 	var land: DataLand = current_scene.get_node("Land")
 	if empty < 30 or full < 30 or t < 45 or land._said == "":
 		return false

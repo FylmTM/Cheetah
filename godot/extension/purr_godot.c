@@ -1493,6 +1493,16 @@ static int32_t enum_at(const uint8_t *at, const uint32_t size)
 // bools is an Array either way, as its bytes say nothing of what they are, but for who knows (WITH_BOOLS)
 enum { WITH_BOOLS = 2, DECODE_DEPTH = 32 };
 
+// Godot's rectangles and boxes, which are structs of packages/godot (rects.purr) laid out as Godot's own. NIL for others.
+static GDExtensionVariantType rect_of(const purr_view_shape *s)
+{
+    if (s->kind != PURR_SHAPE_STRUCT) return GDEXTENSION_VARIANT_TYPE_NIL;
+    if (s->size == 16u && !strcmp(s->type_name, "Godot.Rect2")) return GDEXTENSION_VARIANT_TYPE_RECT2;
+    if (s->size == 16u && !strcmp(s->type_name, "Godot.Rect2i")) return GDEXTENSION_VARIANT_TYPE_RECT2I;
+    if (s->size == 24u && !strcmp(s->type_name, "Godot.AABB")) return GDEXTENSION_VARIANT_TYPE_AABB;
+    return GDEXTENSION_VARIANT_TYPE_NIL;
+}
+
 static void decode_type_dict(const purr_view_schema *schema, const purr_view_packet *pkt, const uint8_t *value,
                              uint32_t value_size, const purr_view_type *t, uint32_t depth, int packed, gd_variant *out);
 
@@ -1656,6 +1666,13 @@ static void decode_shape(const purr_view_schema *schema, const purr_view_packet 
         return;
     }
     case PURR_SHAPE_STRUCT:
+        if (rect_of(s) != GDEXTENSION_VARIANT_TYPE_NIL) {
+            float v[6]; // A Rect2i's whole numbers as well: only their bits are carried
+            memcpy(v, at, s->size);
+            gd.from_type[rect_of(s)](out, v);
+            return;
+        }
+        // Falls through
     case PURR_SHAPE_OPTIONAL:
         decode_type_dict(schema, pkt, at, s->size, &schema->types[s->ref], depth + 1u, packed, out);
         return;
@@ -4107,7 +4124,14 @@ static void godot_label(void *user, const purr_view_shape *s, char *out, const s
     case PURR_SHAPE_PLAYER: is = "a player's number"; break;
     case PURR_SHAPE_ENUM: snprintf(out, size, "an int of the enum `%s`", type); return;
     case PURR_SHAPE_PREFAB: snprintf(out, size, "a scene's number (`%s`)", type); return;
-    case PURR_SHAPE_STRUCT: snprintf(out, size, "a Dictionary with the fields of `%s`", type); return;
+    case PURR_SHAPE_STRUCT:
+        switch (rect_of(s)) {
+        case GDEXTENSION_VARIANT_TYPE_RECT2: snprintf(out, size, "a Rect2"); return;
+        case GDEXTENSION_VARIANT_TYPE_RECT2I: snprintf(out, size, "a Rect2i"); return;
+        case GDEXTENSION_VARIANT_TYPE_AABB: snprintf(out, size, "an AABB"); return;
+        default: break;
+        }
+        snprintf(out, size, "a Dictionary with the fields of `%s`", type); return;
     case PURR_SHAPE_MAP: snprintf(out, size, "a Dictionary (`%s`)", type); return;
     case PURR_SHAPE_LIST:
     case PURR_SHAPE_SET:
@@ -4139,6 +4163,27 @@ static bool give_array(purr_view_writer *w, GDExtensionConstVariantPtr v)
     for (int64_t i = 0; ok && i < count; i++) ok = give(w, gd.array_at_const(&arr, (GDExtensionInt)i));
     gd.destroy[GDEXTENSION_VARIANT_TYPE_ARRAY](&arr);
     return ok;
+}
+
+// A rectangle or a box, a Rect2i where a Rect2 is wanted too
+static bool give_rect(purr_view_writer *w, GDExtensionConstVariantPtr v, const GDExtensionVariantType tv)
+{
+    const purr_view_shape *s = purr_view_write_next(w);
+    const GDExtensionVariantType wanted = s ? rect_of(s) : GDEXTENSION_VARIANT_TYPE_NIL;
+    const bool whole = tv == GDEXTENSION_VARIANT_TYPE_RECT2I;
+    float f[6];
+    int32_t n[4];
+    gd.to_type[tv](whole ? (void *)n : (void *)f, (GDExtensionVariantPtr)v);
+    if (wanted == GDEXTENSION_VARIANT_TYPE_RECT2 && whole) {
+        for (int i = 0; i < 4; i++) f[i] = (float)n[i];
+    } else if (wanted != tv) {
+        if (tv == GDEXTENSION_VARIANT_TYPE_RECT2) return purr_view_write_lanes(w, PURR_SHAPE_RECT, 0u, f);
+        return purr_view_write_refuse(w, whole ? "a Rect2i" : "an AABB");
+    }
+    const uint32_t dim = wanted == GDEXTENSION_VARIANT_TYPE_AABB ? 3u : 2u; // Its position, then its size
+    if (!purr_view_write_struct(w)) return false;
+    if (wanted == GDEXTENSION_VARIANT_TYPE_RECT2I) return purr_view_write_lanes(w, PURR_SHAPE_INT, 2u, n) && purr_view_write_lanes(w, PURR_SHAPE_INT, 2u, n + 2);
+    return purr_view_write_lanes(w, PURR_SHAPE_FLOAT, dim, f) && purr_view_write_lanes(w, PURR_SHAPE_FLOAT, dim, f + dim);
 }
 
 // An entity, a map or a struct, whichever is wanted
@@ -4173,7 +4218,7 @@ static bool give_dictionary(purr_view_writer *w, GDExtensionConstVariantPtr v)
             ok = purr_view_write_refuse(w, "a Dictionary whose keys can't be read");
         }
         gd.variant_destroy(&asked);
-    } else if (s && s->kind == PURR_SHAPE_STRUCT) {
+    } else if (s && s->kind == PURR_SHAPE_STRUCT && rect_of(s) == GDEXTENSION_VARIANT_TYPE_NIL) {
         ok = purr_view_write_struct(w);
         for (uint32_t i = w->b->schema->types[s->ref].field_count; ok && i > 0u; i--) {
             const char *name = purr_view_write_next_field(w)->name;
@@ -4249,7 +4294,9 @@ static bool give(purr_view_writer *w, GDExtensionConstVariantPtr v)
     LANES(VECTOR4I, INT, 4u, n)
     LANES(QUATERNION, QUATERNION, 0u, f)
     LANES(COLOR, COLOR, 0u, f)
-    LANES(RECT2, RECT, 0u, f)
+    case GDEXTENSION_VARIANT_TYPE_RECT2:
+    case GDEXTENSION_VARIANT_TYPE_RECT2I:
+    case GDEXTENSION_VARIANT_TYPE_AABB: return give_rect(w, v, tv);
     LANES(PROJECTION, MATRIX, 4u, f)
     case GDEXTENSION_VARIANT_TYPE_BASIS: { // Kept by rows, and the match's by columns
         gd.to_type[tv](f, (GDExtensionVariantPtr)v);
