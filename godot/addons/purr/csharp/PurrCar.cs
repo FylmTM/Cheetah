@@ -34,7 +34,7 @@ namespace PurrNet.Cheetah
 
         /// <summary>-1 to 1. Below 0 the car brakes while it still goes forward, and then goes backwards.</summary>
         public float Throttle;
-        /// <summary>-1 to 1. Above 0 is to the right.</summary>
+        /// <summary>-1 to 1. Above 0 is to the left, as <c>VehicleBody3D</c>'s <c>Steering</c> is.</summary>
         public float Steer;
         /// <summary>0 to 1.</summary>
         public float Brake;

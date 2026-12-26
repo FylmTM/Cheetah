@@ -15,7 +15,7 @@ event(EarlySpawned) Truck_Setup(with Main)
 system Truck_Drive(mut Truck truck, mut PurrNet.Cheetah.PurrCar car, Devices devices)
 {
     car.Throttle = (Godot.Actions.ui_up.Strength(devices) - Godot.Actions.ui_down.Strength(devices));
-    car.Steer = (Godot.Actions.ui_right.Strength(devices) - Godot.Actions.ui_left.Strength(devices));
+    car.Steer = (Godot.Actions.ui_left.Strength(devices) - Godot.Actions.ui_right.Strength(devices));
     car.Brake = Godot.Actions.ui_accept.Held(devices) ? 1.0 : 0.0;
     car.Handbrake = Godot.Actions.ui_cancel.Held(devices);
     truck.Fastest = Math.Max(truck.Fastest, car.Speed);

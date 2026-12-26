@@ -360,7 +360,8 @@ static func _check_pedals(lower: RefCounted, n: Dictionary, file: String) -> voi
 
 
 ## What a PurrCar does, in GDScript's games and in C#'s: packages/vehicles' DriveCar with its fields, `%s` each in the
-## order of PEDAL_FIELDS by the language's names
+## order of PEDAL_FIELDS by the language's names. Its steer is to the left above 0, as VehicleBody3D's steering is, and
+## DriveCar's to the right
 const DRIVEN := """
 // Each PurrCar's pedals and settings, as what its car's wheels are told
 [Stage(Box3D.PhysicsStages.Step, 16)]
@@ -375,7 +376,7 @@ system Godot_DriveCars(Time time, mut World world, query (Box3D.Wheel wheel, Veh
         float speed = Vehicles.DriveCar(world, row.entity,
             Vehicles.CarSettings { topSpeed = row.car.%s, reverseSpeed = row.car.%s, acceleration = row.car.%s, braking = row.car.%s,
                 steerAngle = row.car.%s, steerAngleAtTopSpeed = row.car.%s, steerSpeed = row.car.%s, antiRoll = row.car.%s, downforce = row.car.%s },
-            Vehicles.CarPedals { throttle = row.car.%s, steer = row.car.%s, brake = row.car.%s, handbrake = row.car.%s },
+            Vehicles.CarPedals { throttle = row.car.%s, steer = -row.car.%s, brake = row.car.%s, handbrake = row.car.%s },
             sums[row.entity], time.dt);
         if (speed != row.car.%s) world.Edit<PurrCar>(row.entity, driven) { driven.%s = speed; }
     }

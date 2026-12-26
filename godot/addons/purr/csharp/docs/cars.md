@@ -86,7 +86,7 @@ public partial class Racer : SimulatedVehicleBody3D
     void Drive(PurrCar car)
     {
         car.Throttle = Input.GetAxis("move_back", "move_forward");
-        car.Steer = Input.GetAxis("move_left", "move_right");
+        car.Steer = Input.GetAxis("move_right", "move_left");
         car.Handbrake = Input.IsActionPressed("ui_accept");
     }
 }
@@ -95,7 +95,7 @@ public partial class Racer : SimulatedVehicleBody3D
 | Pedal | |
 |---|---|
 | Throttle | -1 to 1. Below 0 it brakes while the car still goes forward, and then goes backwards |
-| Steer | -1 to 1. **Above 0 is to the right**, unlike `VehicleBody3D`'s own steering |
+| Steer | -1 to 1. Above 0 is to the left, as `VehicleBody3D`'s own steering is |
 | Brake | 0 to 1 |
 | Handbrake | Locks the wheels that don't steer, so the tail slides out |
 
