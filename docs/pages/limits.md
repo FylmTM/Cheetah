@@ -13,12 +13,15 @@ refused before Play, at its line, with what to write. This page is for what you 
 |---|---|---|
 | Windows, x64 | Windows | Windows 10 |
 | Linux, x64 | Windows, Linux or macOS | Ubuntu 20.04, Debian 11 (or newer, where your engine's own player asks for it) |
-| macOS, Apple silicon | macOS | macOS 12 |
+| macOS, Apple silicon and Intel | macOS on Apple silicon | macOS 12 |
 | Android, ARM64 and x64 | Windows, Linux or macOS | Android 10 |
 | iOS | Windows, Linux or macOS, then Xcode on a Mac | iOS 15 |
 | Web | Windows, Linux or macOS | Chrome, Edge, Firefox and Safari with WebAssembly threads and SIMD |
 
-- There are no builds for Intel Macs, for Windows or Linux on ARM, or for consoles.
+- A macOS game is one app for Apple silicon and Intel. Intel Macs are supported through the end of 2027, and later only
+  if a release says so. If the game uses native libraries of your own, make each one universal. With an Apple
+  silicon-only library, the game runs only on Apple silicon, and the build warns you.
+- There are no builds for Windows or Linux on ARM, or for consoles.
 - A dedicated server runs on Windows, Linux or macOS.
 - The editor side runs on Windows 10, Ubuntu 20.04 or macOS 14 on Apple silicon, and newer.
 :::
@@ -67,10 +70,6 @@ refused before Play, at its line, with what to write. This page is for what you 
 - A concave or height map shape is for a `StaticBody3D`, not for a body that moves.
 :::
 
-:::godot
-- A [worker](workers.md) takes no struct, as GDScript has none: pass its values one by one.
-:::
-
 :::web
 ## On the web
 
@@ -85,8 +84,9 @@ refused before Play, at its line, with what to write. This page is for what you 
 
 - **Each level is a match of its own.** A player joins by code from the level the match plays, or from a menu level. Joining
   from another gameplay level isn't there: open a menu first.
-- **No 2D physics.** Hold 3D bodies in a plane, with **Project Settings > Physics > Default Degrees of Freedom** or a Purr
-  Body's **Plane**. Paper2D sprites' collision works with it.
+- **No Box2D.** Hold 3D bodies in a plane, with **Project Settings > Physics > Default Degrees of Freedom** or a Purr
+  Body's **Plane**, and a character with its movement's **Constrain to Plane**. The collision of Paper2D's sprites and tile
+  maps works with it.
 - **Purr Character Movement walks, jumps and falls.** It doesn't swim or fly, and `ACharacter` itself isn't simulated: put
   its Mesh and Animation Blueprint on a simulated Actor.
 - A World Partition level is in the match whole. The match doesn't stream it by distance.

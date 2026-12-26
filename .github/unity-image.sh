@@ -118,9 +118,13 @@ test_install() {
     mkdir -p "/opt/editors/$editor"
     ln -sfn /opt/unity/Editor "/opt/editors/$editor/Editor"
     activate
+    # A release before the package was for this Unity can't be gone back to
+    local steps=new,open oldest
+    oldest=$(git -C build/package-repository show "$from:package.json" | sed -nE 's/.*"unity": "([0-9]+)\..*/\1/p')
+    if [ "${editor%%.*}" -lt "${oldest:-0}" ]; then steps=new; fi
     node unity/tests/install.mjs --editor "/opt/editors/$editor/Editor/Unity" --work "$PWD/build/unity-work" \
         --repository "git+file://$PWD/build/package-repository" --archives "$PWD/build/archives" \
-        --from "$from" --to "$to" --only new,open
+        --from "$from" --to "$to" --only "$steps"
 }
 
 case "${1:-}" in

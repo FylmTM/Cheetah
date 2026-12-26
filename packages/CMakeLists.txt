@@ -1223,6 +1223,18 @@ foreach(dimension 2 3)
     add_test(NAME purr_box${dimension}d_unity COMMAND purr_box${dimension}d_unity)
     set_tests_properties(purr_box${dimension}d_unity PROPERTIES TIMEOUT 120)
 endforeach()
+# ...and in a game with bodies under bodies, each of which goes its own way (box3d/test/unity_nested.purr and box2d's)
+foreach(dimension 2 3)
+    purr_add_game(purr_box${dimension}d_unity_nested
+        SOURCES box${dimension}d/bridge.c box${dimension}d/test/unity_nested.purr
+        NAME unity_nested PACKAGES Box${dimension}D box${dimension}d/box${dimension}d.purr
+            "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box${dimension}D.purr"
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" test/unity_nested_test.c)
+    target_include_directories(purr_box${dimension}d_unity_nested PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_compile_definitions(purr_box${dimension}d_unity_nested PRIVATE UNITY_GLUE_${dimension}D=1)
+    target_link_libraries(purr_box${dimension}d_unity_nested PRIVATE purr_box${dimension}d)
+    add_test(NAME purr_box${dimension}d_unity_nested COMMAND purr_box${dimension}d_unity_nested)
+endforeach()
 # ...and in a game whose code moves objects with physics on them by their Transforms (box3d/test/unity_moved.purr and
 # box2d's), with what unity.json adds to one besides: its "movedSource" and "partsMovedSource"
 foreach(dimension 2 3)

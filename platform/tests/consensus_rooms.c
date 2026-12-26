@@ -277,6 +277,40 @@ static bool over(const char *name, const char *value, const bool began, const pu
         waited = 0.0;
         return there != NULL;
     }
+    if (strcmp(name, "keeps") == 0) { // Time travel on, as an editor's window has it
+        purr_embed_travel_keep(embed, 10.0f);
+        return true;
+    }
+    if (strcmp(name, "travels") == 0) { // `value` ticks of the match kept one after another, and as many more behind a pause
+        static bool live, paused;
+        static uint32_t first, held_at;
+        const uint32_t many = (uint32_t)atoi(value);
+        purr_embed_travel t;
+        purr_embed_travel_of(embed, &t);
+        if (began) live = paused = false, held_at = 0;
+        if (!live) {
+            live = t.state == PURR_TRAVEL_LIVE;
+            first = t.first;
+            return false;
+        }
+        if (live && !paused && held_at) return t.state == PURR_TRAVEL_LIVE && t.last > held_at + many / 2u; // It went on meanwhile
+        const uint32_t can = PURR_TRAVEL_CAN_PAUSE | PURR_TRAVEL_CAN_CONTINUE | PURR_TRAVEL_CAN_SAVE;
+        if (t.state != (paused ? PURR_TRAVEL_PAUSED : PURR_TRAVEL_LIVE) || t.first != first || t.followed != 1u
+            || (t.can & can) != PURR_TRAVEL_CAN_PAUSE || (paused && t.shown != held_at)) {
+            printf("FAIL: time travel is in state %u at tick %u of %u to %u, followed %d, can %x: %s\n", (unsigned)t.state,
+                   (unsigned)t.shown, (unsigned)t.first, (unsigned)t.last, t.followed, (unsigned)t.can, t.why);
+            exit(2);
+        }
+        if (!paused) {
+            if (t.last < first + many) return false;
+            paused = purr_embed_pause(embed, true);
+            held_at = t.last;
+            waited = 0.0;
+        } else if (waited > (double)many / 50.0) {
+            paused = !purr_embed_pause(embed, false);
+        }
+        return false;
+    }
     if (strcmp(name, "stay") == 0) {
         waited = 0.0;
         return false;

@@ -180,6 +180,7 @@ var _animator_classes := {}       # cls: true (classes that declare a PurrAnimat
 var animator_uses := []           # the names scripts use of an animator, as purr checks them (PurrBuildAnimator.write)
 var animator_players := []        # {controller, classes}: the classes of each node that plays one
 var baked_animators := {}         # controller's row: what PurrBuildAnimator.describe said of it
+var data: PurrLowerData           # the game's own data classes, `class Slot:`
 var _tokens := {}                 # each script's tokens by its text (PurrGDParser.read), while lower() runs
 
 
@@ -199,6 +200,8 @@ func lower(scripts: Array, scene: Array, actions: Dictionary, title: String) -> 
 		if p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE:
 			given[p.name] = _kept(get(p.name))
 	var ok := _lower(scripts, scene, actions, title)
+	if data != null:
+		data.lower = null   # (each holds the other, and Godot would keep both)
 	# An `int` slot (field, static, local, parameter, return, signal, or container key/value/element) that's given a
 	# player holds one: the game is lowered again with it a PlayerID (or container of PlayerID), which views read as the
 	# same int (index + 1, 0 for none). Owner decision.
@@ -221,6 +224,8 @@ func lower(scripts: Array, scene: Array, actions: Dictionary, title: String) -> 
 		_tokens = tokens
 		_player_types = next
 		ok = _lower(scripts, scene, actions, title)
+		if data != null:
+			data.lower = null
 	_tokens = {}
 	return ok
 
@@ -417,6 +422,8 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 			errors.append(e)
 		if c.errors.is_empty():
 			_escape_locals(c, s.text)
+			for d in c.classes:
+				_escape_locals(d, s.text)
 			parsed.append(c)
 	# Stop before declaring/lowering if any script failed to parse, so one parse error doesn't drop a class from
 	# `_classes` and cascade into misleading unknown-class errors in other scripts.
@@ -429,6 +436,10 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	for c in parsed:
 		if c.get("extends_path", "") != "" and by_file.has(c.extends_path):
 			c.extends = by_file[c.extends_path].name
+	data = PurrLowerData.new()
+	var stateless := parsed.filter(func(c): return c.extends in ["SimulatedInput", "SimulatedSystem"])
+	if not data.prepare(self, parsed.filter(func(c): return not c in stateless), stateless):
+		return false
 	var ordered := []
 	var system_scripts := []
 	var waiting := parsed.duplicate()
@@ -453,6 +464,7 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 				ordered.append(c)
 				waiting.erase(c)
 				declared = true
+	data.settle()
 	for c in ordered:
 		_file = c.file
 		_cur_class = c.name
@@ -508,6 +520,7 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	_emit("component GodotSource { int node; } // Which node of the main scene an entity stands for", "", 0)
 	_emit("component GodotScene { int scene; } // Which scene an entity code instantiated stands for", "", 0)
 	_emit_enums(ordered, system_scripts + _inputs.values().map(func(own): return {"name": own.name, "file": own.file, "enums": own.enums_list}))
+	data.emit()
 	_signal_events()
 	_plan_copies(ordered)
 	_inherit_bindings(ordered)
@@ -755,6 +768,8 @@ func _declare(c: Dictionary) -> void:
 	var statics := {}
 	var local_statics := {}
 	for sf in c.get("statics", []):
+		if sf.get("in_match", false):
+			continue   # a constant, among them since an earlier build
 		if sf.name.begins_with("_"):
 			local_statics[sf.name] = sf
 		else:
@@ -795,8 +810,21 @@ func _declare(c: Dictionary) -> void:
 				f.type = t
 			elif t.begins_with("Enum:"):
 				f.type = t.substr(5)
-			elif f in c.consts and t.begins_with("Array["):   # `const STEPS := [1, 2]`
+			elif f in c.consts and (t.begins_with("Array[") or t.begins_with("Dictionary[")):   # `const STEPS := [1, 2]`
 				f.type = t.replace("Enum:", "")
+	# A constant dictionary or list of text, which no constant of Purr's holds: a static the match keeps, which nothing sets
+	for k in c.consts:
+		if k.value != null and _kept_in_match(k, c.name):
+			k.in_match = true
+			statics[k.name] = k
+			if not k in c.statics:
+				c.statics.append(k)
+
+
+func _kept_in_match(k: Dictionary, cls: String) -> bool:
+	if k.value.k == "dictionary":
+		return k.type.begins_with("Dictionary[") and not k.value.pairs.is_empty() and _purr_type(k.type, cls) != ""
+	return k.value.k == "array" and k.type == "Array[String]" and not k.value.items.is_empty()
 
 
 # The last class of `chain` has its own `name` (written, or copied): each ancestor's that has one runs without it
@@ -1278,7 +1306,7 @@ func _find_written(classes: Array) -> void:
 					continue
 				var key := _written_key(c.name, f.name)
 				for pi in f.params.size():
-					if not by_reference(f.params[pi].type) or _written.get(key, {}).has(pi):
+					if not (by_reference(f.params[pi].type) or data.by_reference(c.name, f.name, pi, f.params[pi].type)) or _written.get(key, {}).has(pi):
 						continue
 					var at := _written_at(f.body, f.params[pi].name)
 					if at < 0:
@@ -1299,7 +1327,7 @@ func _find_written(classes: Array) -> void:
 func _written_at(node, name: String) -> int:
 	var at := -1
 	if node is Dictionary:
-		if node.get("k", "") == "assign" and node.target.k in ["attr", "index"] and _place_root(node.target) == name:
+		if node.get("k", "") == "assign" and node.target.k != "name" and _place_root(node.target) == name:
 			at = node.line
 		elif node.get("k", "") == "call":
 			if node.callee.k == "attr" and node.callee.name in MUTATING_METHODS and _place_root(node.callee.obj) == name:
@@ -1324,10 +1352,16 @@ func _set_at(stmts: Array, name: String) -> int:
 	return -1
 
 
+# What a place starts at, a name or a call
+static func _place_base(e: Dictionary) -> Dictionary:
+	while e.k in ["attr", "index", "data_get", "data_some"]:
+		e = e.e if e.k == "data_some" else e.obj
+	return e
+
+
 # The name a place starts at: `bag` of `bag.items[0]`, "" for what isn't one
 static func _place_root(e: Dictionary) -> String:
-	while e.k in ["attr", "index"]:
-		e = e.obj
+	e = _place_base(e)
 	return e.id if e.k == "name" else ""
 
 
@@ -2308,10 +2342,11 @@ func _field_decl_line(c: Dictionary, f: Dictionary, is_static: bool) -> String:
 		if (f.value.k == "array" and f.value.items.is_empty()) \
 				or (PACKED_ARRAYS.has(f.type) and _empty_packed_array(f.value) == f.type):
 			pass   # Purr List<T> defaults to empty
-		elif f.value.k == "dictionary":
-			if not f.value.pairs.is_empty():
-				_error(f.line, f.col, "PGD0005", "Start `%s` empty (`= {}`) and fill it in `early_spawned` or `spawned`." % f.name)
-				return ""
+		elif f.value.k == "dictionary" and f.value.pairs.is_empty():
+			pass
+		elif f.value.k == "dictionary" and ("PlayerID" in t or "Entity" in t):
+			_error(f.line, f.col, "PGD0005", "Start `%s` empty (`= {}`) and fill it in `early_spawned` or `spawned`: the match has no players or nodes before then." % f.name)
+			return ""
 		else:
 			var v := _expr_const(f.value, f.type, c.name)
 			if v != "":
@@ -2344,7 +2379,7 @@ func _class(c: Dictionary) -> void:
 	var static_body := PackedStringArray()
 	var static_from := []
 	for sf in c.get("statics", []):
-		if sf.name.begins_with("_"):
+		if sf.name.begins_with("_") and not sf.get("in_match", false):
 			continue
 		# A tree's and a machine's own state go in the class's component: where the node is in that tree, and which state
 		# it last entered and since when
@@ -2478,6 +2513,8 @@ func const_list_of(t: String, cls: String) -> String:
 # elsewhere as `<Class>.NAME`
 func _consts(c: Dictionary) -> void:
 	for k in c.consts:
+		if k.get("in_match", false):
+			continue
 		var t: String = k.type   # inferred in _declare where it wasn't written
 		var held := const_list_of(t, c.name)
 		if held != "" and k.value != null and k.value.k == "array" and not k.value.items.is_empty():
@@ -2487,7 +2524,9 @@ func _consts(c: Dictionary) -> void:
 			continue
 		if not TYPES.has(t):
 			if t == "Array" or t.begins_with("Array[") or (k.value != null and k.value.k == "array"):
-				_error(k.line, k.col, "PGD0031", "A constant array holds numbers, bools, vectors, colors or an enum's members, all of one type: `const %s: Array[int] = [1, 2, 3]`. Keep anything else in a typed field, or a display-only array in a plain script." % k.name)
+				_error(k.line, k.col, "PGD0031", "A constant array holds numbers, bools, vectors, colors or an enum's members, all of one type: `const %s: Array[int] = [1, 2, 3]`. A simulated node's or component's can hold text. Keep anything else in a typed field, or a display-only array in a plain script." % k.name)
+			elif k.value != null and k.value.k == "dictionary":
+				_error(k.line, k.col, "PGD0031", "A constant dictionary goes in a simulated node's or component's script, with keys of one type and values of one: `const %s: Dictionary[int, int] = {1: 50}`." % k.name)
 			else:
 				_error(k.line, k.col, "PGD0031", "Give `%s` a supported constant type (%s)." % [k.name, ", ".join(TYPES.keys())])
 			continue
@@ -2653,9 +2692,7 @@ static func _assigned(stmts: Array, declared = null) -> Dictionary:
 	for s in stmts:
 		match s.k:
 			"assign":
-				var t: Dictionary = s.target
-				while t.k == "attr" or t.k == "index":
-					t = t.obj
+				var t := _place_base(s.target)
 				if t.k == "name":
 					out[t.id] = true
 				if s.value != null:
@@ -2673,10 +2710,10 @@ static func _assigned(stmts: Array, declared = null) -> Dictionary:
 					out.merge(_assigned(b[1], declared))
 				if s.else_body != null:
 					out.merge(_assigned(s.else_body, declared))
-			"while", "for":
-				if declared != null and s.k == "for":
+			"while", "for", "for_place":
+				if declared != null and s.k != "while":
 					declared[s.name] = true
-				_assigned_expr(s.cond if s.k == "while" else s.iter, out)
+				_assigned_expr(s.cond if s.k == "while" else (s.iter if s.k == "for" else s.list), out)
 				out.merge(_assigned(s.body, declared))
 			"return":
 				if s.value != null:
@@ -2689,9 +2726,7 @@ static func _assigned(stmts: Array, declared = null) -> Dictionary:
 
 static func _assigned_expr(e: Dictionary, out: Dictionary) -> void:
 	if e.k == "call" and e.callee.k == "attr" and e.callee.name in MUTATING_METHODS:
-		var t: Dictionary = e.callee.obj
-		while t.k == "attr" or t.k == "index":
-			t = t.obj
+		var t := _place_base(e.callee.obj)
 		if t.k == "name":
 			out[t.id] = true
 	if e.k == "call" and e.callee.k == "attr" and e.callee.name == "find_path" and e.args.size() >= 3:
@@ -5771,18 +5806,21 @@ func worker_call(f: Dictionary, cls: String) -> String:
 
 
 ## Whether a worker takes or returns a GDScript type: a value (a number, a bool, a String, a vector, a Quaternion, a
-## Color, an enum), a packed array, or an Array or a Dictionary of values. A node, a scene or a mesh is the match's,
-## and a worker has only what it is passed.
+## Color, an enum), a packed array, a data class whose fields are such values, or an Array or a Dictionary of values. A
+## node, a scene or a mesh is the match's, and a worker has only what it is passed.
 func is_worker_type(t: String, ctx_cls := "") -> bool:
 	if TYPES.has(t) or PACKED_ARRAYS.has(t):
 		return true
+	if data.types.has(t.trim_suffix("?")):
+		var of: Dictionary = data.types[t.trim_suffix("?")]
+		return of.fields.values().all(func(f: Dictionary) -> bool: return is_worker_type(f.type if f.type != "" else "int", of.owner))
 	if t == "" or shared_types.has(t):
 		return false
 	var g := parse_generic(t)
 	if g.size() == 2 and g[0] == "Array":
-		return TYPES.has(g[1])
+		return TYPES.has(g[1]) or data.types.has(g[1]) and is_worker_type(g[1], ctx_cls)
 	if g.size() == 3 and g[0] == "Dictionary":
-		return g[1] in ["int", "String", "Vector2i", "Vector3i"] and TYPES.has(g[2])
+		return g[1] in ["int", "String", "Vector2i", "Vector3i"] and (TYPES.has(g[2]) or data.types.has(g[2]) and is_worker_type(g[2], ctx_cls))
 	return g.is_empty() and resolve_enum(t, ctx_cls) != ""
 
 
@@ -5908,30 +5946,38 @@ func _worker(owner: String, ctx: RefCounted, f: Dictionary, file: String) -> voi
 		_native_entry(owner, ctx, f, file)
 		return
 	var start := "`Simulated.%s(%s, ...)` starts `%s` as a worker" % [starter, f.name, f.name]
-	var takes := "a number, a bool, a String, a vector, a Quaternion, a Color, an enum, a packed array, an `Array[T]` or a `Dictionary[K, V]` of such values"
+	var takes := "a number, a bool, a String, a vector, a Quaternion, a Color, an enum, a packed array, a `class` of the script with such fields, an `Array[T]` or a `Dictionary[K, V]` of such values"
 	if f.ret == "" or f.ret == "void":
 		_error(f.line, 1, "PGD0109", "%s, so it has to return what it made. Give it a return type, for example `func %s(...) -> PackedFloat32Array:`." % [start, f.name])
 		return
 	if not is_worker_type(f.ret, owner):
-		_error(f.line, 1, "PGD0109", "%s, and a worker can't return `%s`. Return %s." % [start, f.ret, takes])
+		_error(f.line, 1, "PGD0109", "%s, and a worker can't return `%s`. Return %s." % [start, data.written(f.ret), takes])
 		return
 	if f.params.size() > WORKER_VALUES:
 		_error(f.line, 1, "PGD0109", "%s, and a worker takes %d values at most (`%s` has %d parameters). Pass some of them together, in an Array or a Dictionary." % [start, WORKER_VALUES, f.name, f.params.size()])
 		return
 	var params := PackedStringArray()
+	var pre := []
 	for p in f.params:
 		if p.get("default", false):
 			_error(p.get("line", f.line), p.get("col", 1), "PGD0109", "%s, and a worker is passed every value: `%s` can't have a default. Remove `= ...`, and pass it in `Simulated.%s(%s, ...)`." % [start, p.name, starter, f.name])
 			return
 		if not is_worker_type(p.type, owner):
-			var written: String = p.name if p.type == "" else "%s: %s" % [p.name, p.type]
+			var written: String = p.name if p.type == "" else "%s: %s" % [p.name, data.written(p.type)]
 			_error(p.get("line", f.line), p.get("col", 1), "PGD0109", "%s, and a worker can't take `%s`. Give it %s: what a node or the match holds is passed as its values." % [start, written, takes])
 			return
-		params.append("%s %s" % [_purr_type(p.type, owner), p.name])
+		# What it changes of what it's passed is its own: a worker has copies
+		if _assigned(f.body).has(p.name) or handed_written(f.body).has(p.name):
+			pre.append("mut %s %s = %s__given;" % [_purr_type(p.type, owner), p.name, p.name])
+			params.append("%s %s__given" % [_purr_type(p.type, owner), p.name])
+		else:
+			params.append("%s %s" % [_purr_type(p.type, owner), p.name])
+	if data.holds(f.ret):
+		data.returns["%s_%s" % [owner, f.name]] = f.ret
 	ctx.worker = true
 	ctx.worker_call = starter
 	ctx.run(f.body)
-	_emit_body(ctx, f, file, "\n[Embed]\nlocal worker %s %s_%s(%s)" % [_purr_type(f.ret, owner), owner, f.name, ", ".join(params)], [])
+	_emit_body(ctx, f, file, "\n[Embed]\nlocal worker %s %s_%s(%s)" % [_purr_type(f.ret, owner), owner, f.name, ", ".join(params)], pre)
 
 
 # ---------------------------------------------------------------------------

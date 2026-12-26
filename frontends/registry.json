@@ -341,7 +341,7 @@
         "workers": {
           "status": "partial",
           "tests": ["purr_godot_lower", "purr_godot_demo"],
-          "reason": "A worker takes no struct, since GDScript has none, and `_process` keeps its own flag while it waits."
+          "reason": "`_process` keeps its own flag while it waits."
         },
         "entities-queries-refs": {
           "status": "done",
@@ -1063,7 +1063,7 @@
         "scene-authoring": { "status": "done", "tests": ["purr_unreal_editor", "purr_unreal_package"], "reason": "A level's simulated Actors start the match on Play. Spawned classes and Blueprints use their Details, and data assets, Data Tables and curves are read-only data. A package can contain several levels, each built as a separate match." },
         "scene-loads": {"status": "done", "tests": ["purr_unreal_lower", "purr_unreal_editor"], "reason": "UGameplayStatics::OpenLevel in simulated C++ switches the match's level, every machine's Unreal follows it and the match goes on. Match::Keep keeps an Actor across the change, LoadStreamLevel and UnloadStreamLevel stream one beside it, code reads which the match is in, and Blueprint has the nodes of each. A level a menu opens starts its own match, in the room the menu asked for or joined."},
         "physics-3d": { "status": "done", "tests": ["purr_unreal_lower", "purr_unreal_editor", "purr_box3d_drives"], "reason": "Bodies, simple collision with its channels, which code changes as the match runs, scenery, Landscapes with their holes, Physics Constraints with their motors, those of a level, of a class that code spawns and those code holds, drives and breaks, touches, and line, sphere, box and capsule traces by channel or kind of object and overlaps, of the match as a player saw it too. A constraint's soft limits are held as hard ones." },
-        "physics-2d": { "status": "todo", "reason": "Box2D isn't there. A 2D game is Unreal's own: its 3D bodies held in a plane, by Project Settings > Physics > Default Degrees of Freedom or a Purr Body's Plane, on Paper2D sprites' collision." },
+        "physics-2d": { "status": "todo", "reason": "Box2D isn't there. A 2D game is Unreal's own: its 3D bodies held in a plane, by Project Settings > Physics > Default Degrees of Freedom or a Purr Body's Plane, and a character by its movement's Constrain to Plane, on the collision of Paper2D's sprites and tile maps." },
         "character-controller": { "status": "done", "tests": ["purr_box3d_units", "purr_unreal_lower", "purr_unreal_editor"] },
         "wheel-colliders": { "status": "done", "tests": ["purr_unreal_lower", "purr_box3d_wheels", "purr_unreal_editor"], "reason": "UPurrWheelComponent, in C++ and Blueprint. Its cars are played by value without the editor, and the same C++ and a Blueprint's car drive in Unreal 5.8." },
         "animator": { "status": "done", "tests": ["purr_unreal_lower", "purr_animator", "purr_unreal_editor"], "reason": "UPurrAnimatorComponent plays its Actor's Animation Blueprint in the match, read by the editor and held to Unreal's own poses, in C++ and Blueprint." },
@@ -1091,7 +1091,7 @@
         "C06_refusals_sourcemap": { "status": "done", "tests": ["purr_unreal_lower", "purr_unreal_editor"], "reason": "Each PUE error and purrc's own is said at the C++ line, or at the Blueprint's node." },
         "C07_arena_multiplayer": { "status": "done", "tests": ["purr_unreal_demo"] },
         "C08_physics_3d": { "status": "done", "tests": ["purr_unreal_lower", "purr_unreal_editor", "purr_box3d_units"] },
-        "C09_physics_2d": { "status": "todo", "reason": "Not started yet." },
+        "C09_physics_2d": { "status": "todo", "reason": "Box2D isn't there. The planes fixture and PurrPlanesTest.cpp play 3D bodies and characters held in a plane." },
         "C10_fetch_faults": { "status": "done", "tests": ["purr_unreal_editor", "purr_get"], "reason": "PurrFetchTest.cpp runs every case of tools/fetch_conformance.mjs on 127.0.0.1 against the plugin's fetch." },
         "C11_frame_perf": { "status": "done", "tests": ["purr_unreal_crowd"], "reason": "10,000 Actors standing and walking, timed without Unreal; unreal/tests/crowd.mjs times the same game in the editor." }
       }

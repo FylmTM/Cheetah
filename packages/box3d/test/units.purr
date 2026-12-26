@@ -34,7 +34,10 @@ event(EarlySpawned) Setup(with Main, mut Physics physics)
           Box { size = float3(1200, 100, 20) });
     Spawn(Body { type = BodyType.Static, position = float3(0, -500, 100) }, Box { size = float3(400, 100, 200) });
     Spawn(Body { position = float3(300, -700, 50), mass = 10000 }, Box { size = float3(100, 100, 100) });
-    for (int lane = 1; lane <= 7; lane++)
+    // 8: held to its lane (Move's `across`), a wall that stands askew, which another would slide along
+    Spawn(Body { type = BodyType.Static, position = float3(300, -900, 150), rotation = quaternion.AxisAngle(float3(0, 0, 1), Math.Radians(50)) },
+          Box { size = float3(20, 150, 300) });
+    for (int lane = 1; lane <= 8; lane++)
     {
         float y = lane < 5 ? 100.0 + 200 * lane : -300.0 - 200 * (lane - 5);
         Spawn(Body { type = BodyType.Kinematic, position = float3(0, y, lane == 6 ? 290.0 : 90.0) },
@@ -47,7 +50,8 @@ event(EarlySpawned) Setup(with Main, mut Physics physics)
 system Stride(Body body, Capsule capsule, mut CharacterController controller, mut Target target, mut Strider strider, Physics physics, Time time)
 {
     strider.fall = (strider.touched & 4) != 0 ? 0.0 : strider.fall - 980 * time.dt;
-    float3 to = physics.Move(controller, capsule, body.position, float3(300 * time.dt, 0, Math.Min(strider.fall * time.dt, -1)), time.dt, default, true);
+    float3 to = physics.Move(controller, capsule, body.position, float3(300 * time.dt, 0, Math.Min(strider.fall * time.dt, -1)), time.dt, default, true,
+                             strider.lane == 8 ? float3(0, 2, 5) : float3(0, 0, 0));
     strider.touched = controller.collisionFlags;
     strider.met |= strider.touched;
     target.position = to;

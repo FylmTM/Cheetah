@@ -1,0 +1,43 @@
+// Bodies under bodies, in a Unity project's game (packages/test/unity_nested_test.c): three deep, each going and turning
+// its own way. A GameObject is shown by its Transform, which is a place under the one above it, so each has to be worked
+// out from where the step left the one above. In one nest the innermost is made first, so it's stored first too, and in
+// the other the outermost is.
+
+using Box2D;
+
+scene Main { }
+
+component Nest
+{
+    int inward; // The nest whose innermost is stored first is 0, 1 and 2 from the outermost in, and the other 10, 11 and 12
+}
+
+event(EarlySpawned) Build(with Main)
+{
+    var in2 = Inner(2, float3(1, 2, 0));
+    var in1 = Middle(1, float3(2, 0, 0));
+    var in0 = Outer(0, float3(-5, 5, 0));
+    in1.SetParent(in0, false);
+    in2.SetParent(in1, false);
+
+    var out0 = Outer(10, float3(5, 5, 0));
+    var out1 = Middle(11, float3(2, 0, 0));
+    var out2 = Inner(12, float3(1, 2, 0));
+    out1.SetParent(out0, false);
+    out2.SetParent(out1, false);
+}
+
+Entity Outer(int inward, float3 at)
+{
+    return Spawn(Transform { localPosition = at, localRotation = quaternion.Euler(float3(0, 0, 0.5)), localScale = float3(2) }, Body { velocity = float2(3, 1), spin = 2 }, Nest { inward = inward });
+}
+
+Entity Middle(int inward, float3 at)
+{
+    return Spawn(Transform { localPosition = at }, Body { velocity = float2(-2, 3), spin = -3 }, Nest { inward = inward });
+}
+
+Entity Inner(int inward, float3 at)
+{
+    return Spawn(Transform { localPosition = at, localRotation = quaternion.Euler(float3(0, 0, 0.5)) }, Body { velocity = float2(0, 4), spin = 1 }, Nest { inward = inward });
+}

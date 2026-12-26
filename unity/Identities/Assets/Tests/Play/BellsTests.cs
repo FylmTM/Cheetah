@@ -113,7 +113,9 @@ namespace Identities.Tests
             Assert.AreEqual(4, panel.Query(className: "console-keys").ToList().Count);
             // Unity 6.7 warns of every theme that styles its controls, so the console's rules are a sheet on its root
             StringAssert.DoesNotContain("CheetahConsole.uss", System.IO.File.ReadAllText("Packages/dev.purrnet.cheetah/Runtime/CheetahConsole.tss"));
+#if UNITY_6000_0_OR_NEWER // (2022.3 has no placeholder)
             Assert.AreEqual("Enter a command", field.textEdition.placeholder);
+#endif
             Assert.AreEqual(new Color32(130, 235, 205, 255), (Color32)panel.Q(className: "console-prompt").resolvedStyle.borderLeftColor);
 
             root.style.width = 360;
@@ -166,6 +168,11 @@ namespace Identities.Tests
             hud.enabled = true;
             field.value = "CheatR 123";
             yield return null;
+#if !UNITY_6000_0_OR_NEWER // 2022.3 keeps a caret within the text it last drew, and a batch run draws none
+            var shown = UnityEngine.UIElements.UQueryExtensions.Q<UnityEngine.UIElements.TextElement>(field);
+            var handle = typeof(UnityEngine.UIElements.TextElement).GetProperty("uitkTextHandle", Hidden).GetValue(shown);
+            handle.GetType().GetMethod("Update", System.Type.EmptyTypes).Invoke(handle, null);
+#endif
             field.SelectRange(6, 6);
             Assert.AreEqual(6, field.cursorIndex, "the caret is after the prefix");
             Assert.AreEqual(6, field.selectIndex, "there is no selection");

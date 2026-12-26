@@ -827,6 +827,12 @@ if(NOT PURR_TOOLS_ONLY)
     # GDScript as it is written every day, each answer Godot's own (godot/tests/lower/everyday.gd and .answers)
     purr_e2e_test(godot_everyday SOURCES "${PROJECT_SOURCE_DIR}/godot/tests/lower/everyday.purr" e2e/godot_everyday.purr
         PACKAGES Godot ${godot_package})
+    # A script's own data classes, `class Slot:`, each answer Godot's own (godot/tests/lower/data.gd and .answers)
+    purr_e2e_test(godot_data SOURCES "${PROJECT_SOURCE_DIR}/godot/tests/lower/data.purr" e2e/godot_data.purr
+        PACKAGES Godot ${godot_package})
+    # Constant dictionaries and text, each answer Godot's own (godot/tests/lower/tables.gd and .answers)
+    purr_e2e_test(godot_tables SOURCES "${PROJECT_SOURCE_DIR}/godot/tests/lower/tables.purr" e2e/godot_tables.purr
+        PACKAGES Godot ${godot_package})
     purr_e2e_test(godot_everyday_lists SOURCES "${PROJECT_SOURCE_DIR}/godot/tests/lower/everyday_lists.purr"
         e2e/godot_everyday_lists.purr)
     # A Godot C# game's MoveAndSlide in 3D: carried by a platform with a speed and by one that code places and turns
@@ -2542,7 +2548,7 @@ target_compile_definitions(purrc_e2e_json PRIVATE JSON_HASH=9747776051619718582u
 purr_e2e_test(json_vectors) # ...vectors, quaternions and colors as arrays, sets as arrays, and maps by a number or an enum
 target_compile_definitions(purrc_e2e_json_vectors PRIVATE JSON_VECTORS_CHECKS=46 JSON_VECTORS_HASH=3213805059950208566ull)
 purr_e2e_test(optional_fields) # T? fields: in structs, components, singletons, scenes, events, commands and the input
-target_compile_definitions(purrc_e2e_optional_fields PRIVATE OPTIONAL_FIELDS_HASH=3188615634171522954ull)
+target_compile_definitions(purrc_e2e_optional_fields PRIVATE OPTIONAL_FIELDS_HASH=6731833000654755689ull)
 purr_e2e_test(grids SOURCES e2e/grids.purr e2e/grids_c.c) # Grids
 purr_e2e_test(grid_values) # Grids code owns: locals, mut parameters, returns and Copy
 purr_e2e_test(grid_bytes) # cells.ToBytes() and Grid3<T>.FromBytes(bytes): round trips, repairs, refusals, the bytes pinned

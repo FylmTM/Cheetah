@@ -48,7 +48,33 @@ namespace PurrNet.Cheetah.Editor
             // As the scripts load, so a batch run (a build server's, a test run) compiles again before its work
             Check();
             CompilationPipeline.compilationFinished += _ => EditorApplication.delayCall += Check;
+#if !UNITY_6000_0_OR_NEWER
+            CompilationPipeline.assemblyCompilationFinished += AgainWithItsLanguage;
+#endif
         }
+
+#if !UNITY_6000_0_OR_NEWER
+        // An assembly's first compile with a generic attribute writes the csc.rsp that has the next one take it. Unity 6
+        // compiles again by itself, seeing that file, and 2022.3 leaves the scripts with the errors: asked here, once for
+        // each such file as it is, so one that names another language for good reasons is asked for no more
+        static void AgainWithItsLanguage(string dll, CompilerMessage[] said)
+        {
+            if (!said.Any(m => m.type == CompilerMessageType.Error && m.message.Contains("CS8652"))) return;
+            var name = Path.GetFileNameWithoutExtension(dll);
+            var asmdef = CompilationPipeline.GetAssemblyDefinitionFilePathFromAssemblyName(name);
+            var rsp = Path.Combine(PurrSettings.ProjectFolder, string.IsNullOrEmpty(asmdef) ? "Assets" : Path.GetDirectoryName(asmdef), "csc.rsp");
+            if (!File.Exists(rsp) || !File.ReadAllText(rsp).Contains("-langversion:preview")) return;
+            var key = "PurrNet.Cheetah.LanguageAskedFor." + name;
+            var written = File.GetLastWriteTimeUtc(rsp).Ticks.ToString();
+            if (SessionState.GetString(key, "") == written) return;
+            SessionState.SetString(key, written);
+            EditorApplication.delayCall += () =>
+            {
+                AssetDatabase.Refresh();
+                CompilationPipeline.RequestScriptCompilation();
+            };
+        }
+#endif
 
         internal static void Invalidate()
         {

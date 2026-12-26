@@ -47,7 +47,7 @@ PURR_TEST(box3d_is_told_how_long_a_meter_is)
         PURR_CHECK(purr_abs_f(went - 40000.0f) < 400.0f);
         PURR_CHECK(purr_abs_f(crate.position.z - 50.0f) < 1.0f && asleep > 60);
         // Where each walker is after three seconds at 300 a second: its middle stands 90 over what's under its feet
-        static const float ends[7][2] = {{900, 90}, {254, 90}, {900, 90}, {164, 90}, {900, 338}, {900, 90}, {214, 90}};
+        static const float ends[8][2] = {{900, 90}, {254, 90}, {900, 90}, {164, 90}, {900, 338}, {900, 90}, {214, 90}, {228, 90}};
         for (uint32_t i = 0; i < a.entities.next_unused; i++) {
             const purr_entity e = purr_entity_in_slot(&a.entities, i);
             if (!purr_has_Strider(&a, e)) continue;
@@ -56,6 +56,7 @@ PURR_TEST(box3d_is_told_how_long_a_meter_is)
             const int met = purr_get_Strider(&a, e).met;
             printf("    lane %d: %g, %g, having met %d\n", lane, (double)at.x, (double)at.z, met);
             PURR_CHECK(((met & 8) != 0) == (lane == 7)); // Only what stopped it that physics moves
+            PURR_CHECK(lane != 8 || at.y == -900); // Held to its lane
             PURR_CHECK(purr_abs_f(at.x - ends[lane - 1][0]) < 12 && purr_abs_f(at.z - ends[lane - 1][1]) < 2);
         }
         if (run) PURR_CHECK(purr_world_hash(&a) == hash);

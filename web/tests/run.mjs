@@ -153,7 +153,7 @@ if (option('--part')) {
     const [part, parts] = option('--part').split('/').map(Number);
     if (!(part >= 1 && part <= parts)) throw new Error('--part is <i>/<n>, i from 1 to n');
     // The longest step alone is more than a machine's share: a piece of it for each
-    const whole = steps.splice(steps.findIndex(step => step.commandArgs.some(word => String(word).endsWith('lower.mjs'))), 1)[0];
+    const whole = steps.splice(steps.findIndex(step => step.commandArgs.some(word => basename(String(word)) === 'lower.mjs')), 1)[0];
     for (let i = 1; i <= parts; i++) steps.push({ ...whole, what: `${whole.what}, ${i}/${parts}`, commandArgs: [...whole.commandArgs, '--shard', `${i}/${parts}`] });
     // Seconds on GitHub's Linux machines, of those that take more than some 10; every step is some machine's, timed or not
     const seconds = { 'lower.mjs': 750 / parts, 'shared_play.mjs': 135, 'app_renderers.mjs': 91, 'auth.mjs': 77, 'wheels.mjs': 63, 'dedicated_server.mjs': 59, 'app.mjs': 57,

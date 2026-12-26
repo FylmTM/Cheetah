@@ -71,6 +71,8 @@ component UPurrCharacterMovement
     float BrakingDecelerationFalling = 0;
     bool bOrientRotationToMovement = false;
     float RotationRate = 360;
+    bool bConstrainToPlane = false;
+    float3 PlaneConstraintNormal = float3(0, 1, 0);
     bool bEnablePhysicsInteraction = true;
     float InitialPushForceFactor = 500;
     float PushForceFactor = 750000;
@@ -210,6 +212,8 @@ system UPurrCharacterMovement_Move(mut UPurrCharacterMovement self, mut Transfor
         self.bJumps = false;
         return;
     }
+    float3 Across = UPurrCharacterMovement_AcrossPlane();
+    self.Told = UnrealPlaneProject(self.Told, Across);
     float Length = Math.Length(self.Told);
     float3 Way = (Length > 1) ? self.Told / Length : self.Told;
     float3 Acceleration = Way * self.MaxAcceleration;
@@ -264,6 +268,7 @@ system UPurrCharacterMovement_Move(mut UPurrCharacterMovement self, mut Transfor
         self.Velocity += self.FloorVelocity;
         self.FloorVelocity = float3(0, 0, 0);
     }
+    self.Velocity = UnrealPlaneProject(self.Velocity, Across);
     self.Told = float3(0, 0, 0);
     self.bJumps = false;
     float3 From = purrPlace.position;
@@ -271,12 +276,12 @@ system UPurrCharacterMovement_Move(mut UPurrCharacterMovement self, mut Transfor
     if (self.bOnGround)
     {
         float3 Next = UPurrCharacterMovement_NextVelocity(Flat, Acceleration, MaxSpeed, self.GroundFriction, self.BrakingDecelerationWalking);
-        FCapsuleMove purrMoved1 = UnrealMoveCapsule(purrPhysics, purrWorld, purrMe, purrPlace, float3(Next.x * Delta, Next.y * Delta, -self.MaxStepHeight), self.MaxStepHeight, self.WalkableFloorAngle, purrTime.delta);
+        FCapsuleMove purrMoved1 = UnrealMoveCapsule(purrPhysics, purrWorld, purrMe, purrPlace, float3(Next.x * Delta, Next.y * Delta, -self.MaxStepHeight), self.MaxStepHeight, self.WalkableFloorAngle, purrTime.delta, Across);
         mut FCapsuleMove Met = purrMoved1;
         if (!Met.bFloor)
         {
             purrPlace.position = From;
-            FCapsuleMove purrMoved2 = UnrealMoveCapsule(purrPhysics, purrWorld, purrMe, purrPlace, float3(Next.x * Delta, Next.y * Delta, 0), 0, self.WalkableFloorAngle, purrTime.delta);
+            FCapsuleMove purrMoved2 = UnrealMoveCapsule(purrPhysics, purrWorld, purrMe, purrPlace, float3(Next.x * Delta, Next.y * Delta, 0), 0, self.WalkableFloorAngle, purrTime.delta, Across);
             Met = purrMoved2;
             self.bOnGround = false;
         }
@@ -289,14 +294,14 @@ system UPurrCharacterMovement_Move(mut UPurrCharacterMovement self, mut Transfor
         }
         if (self.bOnGround)
         {
-            float3 Rides = UnrealFloorMotion(purrPhysics, purrWorld, purrMe, purrPlace, purrTime.stepping ? purrTime.dt : 0, self.bEnablePhysicsInteraction ? self.Mass * self.StandingDownwardForceScale : 0.0);
+            float3 Rides = UnrealPlaneProject(UnrealFloorMotion(purrPhysics, purrWorld, purrMe, purrPlace, purrTime.stepping ? purrTime.dt : 0, self.bEnablePhysicsInteraction ? self.Mass * self.StandingDownwardForceScale : 0.0), Across);
             if (purrTime.stepping)
             {
                 self.FloorVelocity = Rides / purrTime.dt;
             }
             if (!(Rides == default))
             {
-                UnrealMoveCapsule(purrPhysics, purrWorld, purrMe, purrPlace, float3(Rides.x, Rides.y, Math.Max(Rides.z, 0.0)), 0, self.WalkableFloorAngle, purrTime.delta);
+                UnrealMoveCapsule(purrPhysics, purrWorld, purrMe, purrPlace, float3(Rides.x, Rides.y, Math.Max(Rides.z, 0.0)), 0, self.WalkableFloorAngle, purrTime.delta, Across);
                 if (Rides.z < 0)
                 {
                     purrPlace.position = purrPlace.position + (float3(0, 0, Rides.z));
@@ -308,7 +313,7 @@ system UPurrCharacterMovement_Move(mut UPurrCharacterMovement self, mut Transfor
     {
         float3 Next = UPurrCharacterMovement_NextVelocity(Flat, Acceleration * self.AirControl, MaxSpeed, self.FallingLateralFriction, self.BrakingDecelerationFalling);
         float Fall = Math.Max(self.Velocity.z + purrPhysics.gravity.z * self.GravityScale * Delta, -4000.0);
-        FCapsuleMove purrMoved3 = UnrealMoveCapsule(purrPhysics, purrWorld, purrMe, purrPlace, float3(Next.x * Delta, Next.y * Delta, (self.Velocity.z + Fall) * 0.5 * Delta), 0, self.WalkableFloorAngle, purrTime.delta);
+        FCapsuleMove purrMoved3 = UnrealMoveCapsule(purrPhysics, purrWorld, purrMe, purrPlace, float3(Next.x * Delta, Next.y * Delta, (self.Velocity.z + Fall) * 0.5 * Delta), 0, self.WalkableFloorAngle, purrTime.delta, Across);
         FCapsuleMove Met = purrMoved3;
         float3 Went = (purrPlace.position - From) / Delta;
         UPurrCharacterMovement_Push(Met.bSimulatingPhysics, Next);
@@ -322,7 +327,7 @@ system UPurrCharacterMovement_Move(mut UPurrCharacterMovement self, mut Transfor
             self.bOnGround = true;
             self.JumpCurrentCount = 0;
             self.JumpHoldTime = -1;
-            self.FloorVelocity = UnrealFloorMotion(purrPhysics, purrWorld, purrMe, purrPlace, purrTime.stepping ? purrTime.dt : 0) / purrTime.dt;
+            self.FloorVelocity = UnrealPlaneProject(UnrealFloorMotion(purrPhysics, purrWorld, purrMe, purrPlace, purrTime.stepping ? purrTime.dt : 0), Across) / purrTime.dt;
             self.Velocity = float3(self.Velocity.x - self.FloorVelocity.x, self.Velocity.y - self.FloorVelocity.y, 0);
             purrMe.Send(FLanded { Speed = -Fall });
         }
@@ -381,6 +386,11 @@ void UPurrCharacterMovement_Push(bool bBody, float3 Speed) given (mut UPurrChara
     }
     UnrealPushBeside(purrPhysics, purrWorld, purrMe, purrPlace, Math.Normalize(Speed), self.bPushing, self.InitialPushForceFactor, self.PushForceFactor, self.bPushForceScaledToMass, self.bPushForceUsingZOffset, self.PushForcePointZOffsetFactor, purrTime.delta);
     self.bPushing = true;
+}
+
+float3 UPurrCharacterMovement_AcrossPlane() given (UPurrCharacterMovement self)
+{
+    return self.bConstrainToPlane ? Math.Normalize(float3(self.PlaneConstraintNormal.x, self.PlaneConstraintNormal.y, 0)) : float3(0, 0, 0);
 }
 
 event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
@@ -486,8 +496,9 @@ void UnrealPushBeside(Box3D.Physics physics, World world, Entity e, Transform at
     met.entity.Send(UnrealShoved { push = met.normal * -push, at = point });
 }
 
-// Its capsule along `motion`, standing up whatever way its Actor is turned, and the Actor with it. One with none only goes there
-FCapsuleMove UnrealMoveCapsule(Box3D.Physics physics, World world, Entity e, mut Transform at, float3 motion, float step, float angle, float dt)
+// Its capsule along `motion`, standing up whatever way its Actor is turned, and the Actor with it. One with none only goes there.
+// `across`: the normal of the upright plane it's held to, or none
+FCapsuleMove UnrealMoveCapsule(Box3D.Physics physics, World world, Entity e, mut Transform at, float3 motion, float step, float angle, float dt, float3 across = float3(0, 0, 0))
 {
     if (!world.TryGet<Box3D.Capsule>(e, out var capsule))
     {
@@ -498,7 +509,7 @@ FCapsuleMove UnrealMoveCapsule(Box3D.Physics physics, World world, Entity e, mut
     if (world.TryGet<Box3D.CollisionFilter>(e, out var its)) filter = Box3D.QueryFilter { category = its.category, mask = its.mask };
     mut var mover = Box3D.CharacterController { slopeLimit = angle, stepOffset = step, skinWidth = 2 };
     if (world.TryGet<Box3D.Body>(e, out var body)) mover.body = body.id;
-    at.localPosition = physics.Move(mover, capsule, at.localPosition, motion, dt, filter, true);
+    at.localPosition = physics.Move(mover, capsule, at.localPosition, motion, dt, filter, true, across);
     return FCapsuleMove { bSide = (mover.collisionFlags & 1) != 0, bCeiling = (mover.collisionFlags & 2) != 0, bFloor = (mover.collisionFlags & 4) != 0, bSimulatingPhysics = (mover.collisionFlags & 8) != 0 };
 }
 
@@ -569,3 +580,5 @@ float3 UnrealDegrees(quaternion turn) // FQuat::Rotator: its pitch, yaw and roll
     return float3(Math.Degrees(Math.Asin(2.0 * up)), Math.Degrees(Math.Atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))),
         Math.Degrees(Math.Atan2(-2.0 * (q.w * q.x + q.y * q.z), 1.0 - 2.0 * (q.x * q.x + q.y * q.y))));
 }
+float3 UnrealProjectOnToNormal(float3 v, float3 normal) { return normal * Math.Dot(v, normal); }
+float3 UnrealPlaneProject(float3 v, float3 normal) { return v - UnrealProjectOnToNormal(v, normal); }
