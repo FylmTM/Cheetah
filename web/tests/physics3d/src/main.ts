@@ -6,7 +6,7 @@ import { BoxGeometry, Mesh, MeshBasicMaterial, Scene, SphereGeometry } from "thr
 import { Simulation } from "@purrnet/three";
 import { game } from "./game/game.js";
 import {
-    Crate, Door, Dumbbell, Floater, Ghost, Lander, Marble, Mover, PendulumBob, PhysicsWorld, Probe, SensorZone, Sinker, Trapdoor, seen,
+    Crate, Door, Dumbbell, Floater, Ghost, Lander, Ledge, Marble, Mover, PendulumBob, PhysicsWorld, Probe, SensorZone, Sinker, Trapdoor, seen,
 } from "./world.js";
 
 const post = (path: string, body: string) => fetch(path, { method: "POST", body });
@@ -175,6 +175,10 @@ try {
         `y=${marbles}, left=${trapdoor.left.enabled}, right=${trapdoor.right.enabled}`);
     check("a body's layer set as the game runs is each of its colliders'",
         marbles[2]! < 5 && marbles[3]! < 5, `y=${marbles}`);
+    const ledge = sim.entities(Ledge)[0]!;
+    check("a collider made narrower drops what stood on its edge alone, one moved lets down what stood on it, and the page reads both",
+        Math.abs(marbles[4]! - 6.75) < 0.08 && marbles[5]! < 5 && Math.abs(marbles[6]! - 5.75) < 0.08 && ledge.top.size.x === 1 && ledge.step.offset.y === -1,
+        `y=${marbles}, top=${ledge.top.size.x}, step=${ledge.step.offset.y}`);
     const sinker = sim.entities(Sinker)[0]!.state;
     check("a body's mask set as the game runs is each of its wheels', but one that has its own",
         sinker.stood && sinker.lost && sinker.held, `stood=${sinker.stood}, lost=${sinker.lost}, held=${sinker.held}`);

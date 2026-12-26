@@ -43,6 +43,10 @@ namespace PurrNet.Cheetah.CSharp
 
         static bool IsGodotWheel(ITypeSymbol type) => type?.Name == "VehicleWheel3D" && IsGodot(type);
 
+        // The addon's own class that drives a car by its pedals (godot/addons/purr/csharp/PurrCar.cs), lowered as the
+        // game's are; the scene's build writes the systems that read it (PurrLowerVehicle.driven)
+        bool IsPurrCar(INamedTypeSymbol type) => IsGodotHost && type.Name == "PurrCar" && NamespaceEquals(type.ContainingNamespace, "PurrNet.Cheetah");
+
         // A node class that is a car's, or Godot's own VehicleBody3D
         static bool IsGodotCar(ITypeSymbol type)
         {

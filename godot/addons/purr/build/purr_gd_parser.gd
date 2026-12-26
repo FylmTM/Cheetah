@@ -939,7 +939,7 @@ func _var_decl(class_level := false) -> Dictionary:
 	else:
 		if _accept(":"):
 			v.type = _type()
-		if class_level and (v.type in WHEEL_TYPES or v.type in SHAPE_TYPES) and _is(_peek(), "=") and _nodes_of(v, 1):
+		if class_level and (v.type in WHEEL_TYPES or v.type in SHAPE_TYPES or PurrLowerShape.SHAPES.has(v.type)) and _is(_peek(), "=") and _nodes_of(v, 1):
 			return v
 		# A class-level PurrAnimator field (`@onready var anim: PurrAnimator = $PurrAnimator`) binds this entity's
 		# Animator.Animated component; skip its scene-tree node initializer so `$PurrAnimator` isn't parsed as match code.
@@ -1009,7 +1009,7 @@ func _property(v: Dictionary) -> bool:
 	return true
 
 
-const WHEEL_TYPES := ["VehicleWheel3D", "Array[VehicleWheel3D]"]
+const WHEEL_TYPES := ["VehicleWheel3D", "Array[VehicleWheel3D]", "PurrCar", "Array[PurrCar]"]
 const SHAPE_NODES := ["CollisionShape3D", "CollisionShape2D", "CollisionPolygon2D"]
 const SHAPE_TYPES := ["CollisionShape3D", "CollisionShape2D", "CollisionPolygon2D", "Array[CollisionShape3D]",
 	"Array[CollisionShape2D]", "Array[CollisionPolygon2D]"]
@@ -1019,7 +1019,7 @@ const SHAPE_FIELD := "godot_shape_"
 
 # A field that holds a car's wheel or a collision shape, or several, by where their nodes are: `@onready var front_left:
 # VehicleWheel3D = $FrontLeft`, `[$FrontLeft, $FrontRight]`, `%FrontLeft`, `get_node("FrontLeft")`, each with
-# `as VehicleWheel3D` or not. The paths go in the field's `wheels` or `shapes`, for the build to find in each scene
+# `as VehicleWheel3D` or not; a PurrCar likewise. The paths go in the field's `wheels`, `cars` or `shapes`, for the build to find in each scene
 # (PurrLowerVehicle.link, PurrLowerShape.link), and the line is read whole; false, with nothing read, for any other
 # value. The value starts `ahead` tokens on
 func _nodes_of(v: Dictionary, ahead: int) -> bool:
@@ -1036,8 +1036,13 @@ func _nodes_of(v: Dictionary, ahead: int) -> bool:
 			_i = from
 			return false
 		paths.append(path)
+		if _is(_peek(), ".") and _peek(1).text == "shape":   # the Shape it has, `$Door.shape`
+			_i += 2
+			if not (PurrLowerShape.SHAPES.has(type) or _is(_peek(), "as")):
+				_i = from
+				return false
 		if _accept("as"):
-			if type == "" and (_peek().text == "VehicleWheel3D" or _peek().text in SHAPE_NODES):
+			if type == "" and (_peek().text in ["VehicleWheel3D", PurrLowerVehicle.PEDALS] or _peek().text in SHAPE_NODES or PurrLowerShape.SHAPES.has(_peek().text)):
 				type = _peek().text
 			_i += 1
 		if not many or not _accept(","):
@@ -1047,7 +1052,7 @@ func _nodes_of(v: Dictionary, ahead: int) -> bool:
 		return false
 	if v.type == "":
 		v.type = "Array[%s]" % type if many else type
-	v["wheels" if type == "VehicleWheel3D" else "shapes"] = paths
+	v["wheels" if type == "VehicleWheel3D" else "cars" if type == PurrLowerVehicle.PEDALS else "shapes"] = paths
 	_end_line()
 	return true
 
@@ -1060,7 +1065,11 @@ func _shape_here(at: int) -> Dictionary:
 	_i = at
 	var t: Dictionary = _peek()
 	var path := _node_path()
-	var used: bool = _is(_peek(), ".") and _peek(1).k == "ident" and _peek(1).text in ["disabled", "set_deferred"]
+	var member: String = _peek(1).text if _is(_peek(), ".") and _peek(1).k == "ident" else ""
+	# Any node has a `position`: that of one named for a shape, or that the script has another use of as one, is a shape's
+	var used: bool = member in ["disabled", "set_deferred", "shape"] or (member == "position" and (_shapes.has(path)
+		or path.get_file().contains("Shape") or path.get_file().contains("Collision")
+		or RegEx.create_from_string("[$%]\"?" + path.trim_prefix("%").replace(".", "\\.") + "\"?\\s*\\.\\s*(shape|disabled)\\b").search(_source) != null))
 	if path == "" or _nodeless or not (used or (_is(_peek(), "as") and _peek(1).text in SHAPE_NODES)):
 		_i = back
 		return {}

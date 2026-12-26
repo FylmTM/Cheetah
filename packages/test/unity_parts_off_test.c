@@ -24,7 +24,11 @@ void b2t_forget(void);
 #endif
 #define NAMED_TEST(name) PURR_TEST(name)
 
+#if UNITY_GLUE_3D
 enum { TICKS = 100, HITS = 9 };
+#else
+enum { TICKS = 100, HITS = 10 }; // A capsule scaled to nothing meets nothing in 2D only
+#endif
 
 static purr_world world;
 

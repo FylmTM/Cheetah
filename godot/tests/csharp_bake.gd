@@ -37,6 +37,7 @@ func _initialize() -> void:
 	_slots()
 	_exported_parents()
 	_cars()
+	_pedals()
 	_frozen_root()
 	_plain_roots()
 	_plain_places()
@@ -1044,6 +1045,47 @@ func _cars() -> void:
 		and parts.contains("var part_0 = Spawn(Box3D.Part { of = this }, " + front.replace(", category = -1, mask = 0x5", "")) and parts.contains("GodotPart { root = this, node = 1 }")
 		and not parts.contains("SetParent") and not parts.contains("var position") and not parts.contains("var rotation") and parts.contains("held_0.Steers == default) held_0.Steers = part_0;")
 		and parts.contains("held_0.Rear = [part_1];"), parts)
+	root.free()
+
+
+# The addon's PurrCar in a C# game: its systems by C#'s names, and where one drives nothing
+func _pedals() -> void:
+	var pedals := _script("res://PurrCar.cs", "extends Node\nvar TopSpeed := 40.0\nvar Hits := 0\n")
+	var by_path := {"res://purrcar.cs": {"name": PurrLowerVehicle.PEDALS_CSHARP, "fields": [{"name": "TopSpeed", "kind": "state", "shape": -1}]}}
+	var root := Node3D.new()
+	var car := VehicleBody3D.new()
+	car.name = "Car"
+	_shape_3d(car, BoxShape3D.new())
+	root.add_child(car)
+	_stun(car, "PurrCar", pedals, 0)
+	car.get_node("PurrCar").set("TopSpeed", 20.0)
+	var bake := PurrBuildCSharp.new()
+	var nodes := []
+	bake._read_scene(root, by_path, {}, [], nodes, [], [], {})
+	var code := bake._emit_scene_purr("namespace PurrNet.Cheetah\n{\n    component PurrCar\n    {\n    }\n}\n", nodes, [], [], [], [], "3d")
+	_check("a PurrCar's settings are its car's, and its systems come with the class", bake.diagnostics.is_empty()
+		and code.contains("PurrNet.Cheetah.PurrCar { TopSpeed = 20.0") and code.contains("query (PurrNet.Cheetah.PurrCar car, with Vehicles.Vehicle) cars")
+		and code.contains("topSpeed = row.car.TopSpeed") and code.contains("world.Edit<PurrNet.Cheetah.PurrCar>(row.entity, driven) { driven.Speed = speed; }"), code + str(bake.diagnostics))
+	_check("a game with none has none of them", not bake._emit_scene_purr("", nodes, [], [], [], [], "3d").contains("Godot_DriveCars"), "")
+	_stun(car, "Other", pedals, 0)
+	var post := Node3D.new()
+	post.name = "Post"
+	root.add_child(post)
+	_stun(post, "PurrCar", pedals, 0)
+	var plain := VehicleBody3D.new()
+	plain.name = "Plain"
+	_shape_3d(plain, BoxShape3D.new())
+	root.add_child(plain)
+	var gdscript := Node.new()
+	gdscript.name = "PurrCar"
+	gdscript.set_script(load(PurrLowerVehicle.PEDALS_SCRIPT))
+	plain.add_child(gdscript)
+	bake = PurrBuildCSharp.new()
+	bake._read_scene(root, by_path, {}, [], [], [], [], {})
+	var said := bake.diagnostics.map(func(d: Dictionary) -> String: return "%s %s" % [d.code, d.message])
+	_check("two on one car, one under no car, and GDScript's: each said, with what to do", said.size() == 3
+		and said[0].begins_with("PGD0128 Car/PurrCar and Car/Other are on the same car") and said[1].begins_with("PGD0128 Post/PurrCar drives the VehicleBody3D it is right under, and Post isn't one.")
+		and said[2].begins_with("PGD0128 Plain/PurrCar is a GDScript PurrCar, which C# can't drive. Attach res://addons/purr/csharp/PurrCar.cs"), "\n".join(said))
 	root.free()
 
 

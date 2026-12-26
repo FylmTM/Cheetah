@@ -1,0 +1,26 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// valet.gd in C#: drives a plain VehicleBody3D by the PurrCar under it, and makes a truck of truck.tscn as the match runs
+public partial class RigValet : SimulatedIdentity
+{
+    [Export] public PackedScene Truck;
+    [Export] public PurrCar Parked;
+    public int Ticks;
+    public float Seen;   // the plain car's speed, as this node reads it
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+        if (Ticks == 1)
+        {
+            var made = Truck.Instantiate<RigTruck>();
+            made.Position = new Vector3(60, 1, 0);
+            AddSibling(made);
+        }
+        Parked.Throttle = 0.5f;
+        Parked.Handbrake = Ticks > 400;
+        Seen = Mathf.Max(Seen, Parked.Speed);
+    }
+}

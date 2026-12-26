@@ -43,6 +43,7 @@ void CheckConstraints(class UPurrMatch* Match, class UWorld* World);
 
 /** Set Collision Enabled of one component, by C++ and by a graph, and what this machine shows of it. */
 void CheckColliders(class UPurrMatch* Match, class UWorld* World);
+void CheckSizes(class UPurrMatch* Match, class UWorld* World);
 
 void CheckColumns(class UPurrMatch* Match, class UWorld* World);
 

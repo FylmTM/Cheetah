@@ -17,6 +17,7 @@ func _initialize() -> void:
 	_inspector()
 	_masks()
 	_component()
+	_pedals()
 	_instantiated()
 	print("%d of %d car scenes as they should be" % [cases - failed, cases])
 	quit(1 if failed > 0 else 0)
@@ -180,6 +181,45 @@ func _component() -> void:
 	car.get_node("FrontLeft").add_child(worn)
 	_case("a SimulatedComponent under a wheel is on the wheel's entity", _lower(_root([car]), [{"path": "res://tests/case_wear.gd", "text": part}]),
 		["CaseWear"])
+
+
+# A PurrCar, the addon's own SimulatedComponent: under a car, whose systems come with it, or where it drives nothing
+func _pedals() -> void:
+	var text := _code("@onready var car: PurrCar = $PurrCar", "\tcar.throttle = 1.0\n")
+	var car := _car(text)
+	car.add_child(_purr_car("PurrCar"))
+	_case("a PurrCar's settings are its car's, whose code gives it the pedals", _lower(_root([car]), [{"path": car_path, "text": text}]),
+		["PurrCar { top_speed = 20.0,", "mut PurrCar purrCar", "purrCar.throttle = 1.0;", "system Godot_DriveCars("], [], ["world.Edit<PurrCar>(row.car"])
+	car = _car()
+	car.add_child(_purr_car("PurrCar"))
+	_case("a PurrCar no script names is there too", _lower(_root([car])), ["PurrCar { top_speed = 20.0,", "system Godot_DriveCars("])
+	_case("no PurrCar, none of its systems", _lower(_root([_car()])), ["Vehicles.Vehicle"], [], ["PurrCar"])
+	car = _car()
+	car.add_child(_purr_car("PurrCar"))
+	car.add_child(_purr_car("Other"))
+	_case("two on one car", _lower(_root([car])), [], ["PGD0128 Car/PurrCar and Car/Other are on the same car, which has one PurrCar. Delete one of them."])
+	var crate := RigidBody3D.new()
+	crate.name = "Crate"
+	var box := CollisionShape3D.new()
+	box.shape = BoxShape3D.new()
+	crate.add_child(box)
+	crate.add_child(_purr_car("PurrCar"))
+	_case("one under a body that is no car", _lower(_root([crate])), [],
+		["PGD0128 Crate/PurrCar drives the VehicleBody3D it is right under, and Crate isn't one. Move it under the car's VehicleBody3D."])
+	_case("one whose car has none there", _lower(_root([_car(text)]), [{"path": car_path, "text": text}]), [],
+		["PGD0128 `car` is `$PurrCar`, but Car in res://arena.tscn has no PurrCar there. Name the PurrCar's node by where it is from this one, or add it."])
+	text = _code("@onready var car: PurrCar = $PurrCar\n@export var other: PurrCar", "\tcar = other\n")
+	car = _car(text)
+	car.add_child(_purr_car("PurrCar"))
+	_case("the field of a car's own can't become another's", _lower(_root([car]), [{"path": car_path, "text": text}]), [],
+		["PGD0128 `car` is the PurrCar right under this node, so it can't become another."])
+
+
+func _purr_car(named: String) -> PurrCar:
+	var pedals := PurrCar.new()
+	pedals.name = named
+	pedals.top_speed = 20.0
+	return pedals
 
 
 # A car's scene that code instantiates: its wheels come with it, and its fields hold them before `spawned`

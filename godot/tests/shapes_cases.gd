@@ -30,6 +30,12 @@ func _initialize() -> void:
 	_instantiated()
 	_layers()
 	_early()
+	_sizes()
+	_size_fields()
+	_sizes_refused()
+	_sizes_shared()
+	_sizes_flat()
+	_sizes_character()
 	print("%d of %d scenes of switched shapes as they should be" % [cases - failed, cases])
 	quit(1 if failed > 0 else 0)
 
@@ -160,9 +166,9 @@ func _missing() -> void:
 
 
 func _misused() -> void:
-	var s := _script("extends SimulatedRigidBody3D\n\n@onready var door: CollisionShape3D = $Door" + TICKS + "\tdoor.position = Vector3.ZERO\n\tdoor.disabled = 3\n\tdoor.set_deferred(\"shape\", null)\n\tvar s = door.shape\n")
+	var s := _script("extends SimulatedRigidBody3D\n\n@onready var door: CollisionShape3D = $Door" + TICKS + "\tdoor.rotation = Vector3.ZERO\n\tdoor.disabled = 3\n\tdoor.set_deferred(\"shape\", null)\n\tdoor.shape = null\n")
 	_case("what else a shape has isn't the match's", _lower(_root([_node(RigidBody3D.new(), "Crate", s, [_shape("Door", BoxShape3D.new())])]), [s]), [],
-		[":10 PGD0121 `position` of a collision shape", ":11 PGD0121 `disabled` is a bool. This is an int.", ":12 PGD0121 Simulated code sets only a shape's `disabled`", ":13 PGD0121 `shape` of a collision shape"])
+		[":10 PGD0121 `rotation` of a collision shape", ":11 PGD0121 `disabled` is a bool. This is an int.", ":12 PGD0121 Simulated code sets only a shape's `disabled`", ":13 PGD0121 Simulated code can't give a collision shape another `shape`"])
 
 
 func _in_a_view() -> void:
@@ -262,3 +268,58 @@ func _early() -> void:
 	var s := _script("extends SimulatedRigidBody3D\n\nfunc _ready() -> void:\n\tSimulated.on(early_spawned, _made)\n\n\nfunc _made() -> void:\n\t$Door.disabled = true\n")
 	_case("`early_spawned` has no shapes yet", _lower(_root([_node(RigidBody3D.new(), "Crate", s, [_shape("Door", BoxShape3D.new())])]), [s]), [],
 		[":8 PGD0121 The collision shapes code reaches are made after `early_spawned`"])
+
+
+func _sizes() -> void:
+	var s := _script("extends SimulatedRigidBody3D\n\nvar tall := 0.0" + TICKS + "\t$CollisionShape3D.shape.size = Vector3(1, 0.5, 1)\n\t$CollisionShape3D.shape.size.y *= 0.5\n\t$CollisionShape3D.position.y -= 0.25\n" +
+		"\t$Foot.shape.radius += 1\n\ttall = $CollisionShape3D.shape.size.y + $Foot.shape.radius + $CollisionShape3D.position.length()\n" +
+		"\tvar can := $Can.shape as CylinderShape3D\n\tif can:\n\t\tcan.height = 2.0\n\tif $Foot.shape is SphereShape3D:\n\t\t($Foot.shape as SphereShape3D).radius = 0.25\n\t$Foot.shape.set_deferred(\"radius\", 0.5)\n\t$Foot.set_deferred(\"position\", Vector3.UP)\n")
+	var body := _node(RigidBody3D.new(), "Crate", s, [_shape("CollisionShape3D", BoxShape3D.new()), _shape("Foot", SphereShape3D.new()), _shape("Can", CylinderShape3D.new())])
+	body.get_node("CollisionShape3D").scale = Vector3(2, 1, 1)
+	_case("a shape's size and place set in every way GDScript has", _lower(_root([body]), [s]), [
+		"Godot.CollisionShape { position = float3(0.0, 0.0, 0.0), size = float3(1.0, 1.0, 1.0) }, Godot.ShapeSize { kind = 1, scale = float3(1.0, 1.0, 1.0), grown = float3(2.0, 1.0, 1.0) }",
+		"Godot.CollisionShape { position = float3(0.0, 0.0, 0.0), radius = 0.5, height = 2.0 }, Godot.ShapeSize { kind = 4,", "made = float2(0.5, 2.0)",
+		"godot_shape_0, float3(1", ".y *= 0.5; Godot.SetShapeSize(world, ", ".y -= 0.25; Godot.SetShapePosition(world, ", "+= 1; Godot.SetShapeRadius(world, ",
+		"Godot.ShapeAs(world, ", "Godot.SetShapeHeight(world, can, 2.0);"], [], ["Godot.SharedSize"])
+
+
+func _size_fields() -> void:
+	var s := _script("extends SimulatedAnimatableBody3D\n\n@onready var door: CollisionShape3D = $Door\n@onready var box: BoxShape3D = $Door.shape\n@onready var ball := $Lid.shape as SphereShape3D" + TICKS +
+		"\tvar slab: BoxShape3D = door.shape\n\tslab.size = box.size / 2.0\n\tball.radius = slab.size.x\n\tdoor.shape.size += Vector3.ONE\n")
+	var body := _node(AnimatableBody3D.new(), "Gate", s, [_shape("Door", BoxShape3D.new()), _shape("Lid", SphereShape3D.new())])
+	_case("fields and locals hold a node's Shape", _lower(_root([body]), [s]),
+		["{ door = body_0_shape_0, box = body_0_shape_0, ball = body_0_shape_1 }", "Entity slab = "])
+
+
+func _sizes_refused() -> void:
+	var s := _script("extends SimulatedRigidBody3D\n\n@onready var ball: SphereShape3D = $Door.shape\n@export var loose: BoxShape3D" + TICKS +
+		"\tball.size = Vector3.ONE\n\t$Door.shape.margin = 0.1\n\t$Door.shape.size = 1.0\n\t$Door.shape.size.w = 1.0\n")
+	_case("what a Shape doesn't have is said", _lower(_root([_node(RigidBody3D.new(), "Crate", s, [_shape("Door", BoxShape3D.new())])]), [s]), [],
+		[":4 PGD0121 `loose` holds no node's Shape.", ":11 PGD0121 A SphereShape3D has no `size`.", ":12 PGD0121 `margin` of a Shape3D isn't part of the match", ":13 PGD0121 `size` is a Vector3. This is a float.", ":14 PGD0121 `size` is a Vector3, which has no `w`."])
+
+
+func _sizes_shared() -> void:
+	var s := _script("extends SimulatedRigidBody3D" + TICKS + "\t$Left.shape.size.x = 2.0\n\t$Right.disabled = true\n")
+	var one := BoxShape3D.new()
+	_case("two nodes with the one Shape are resized together", _lower(_root([_node(RigidBody3D.new(), "Crate", s, [_shape("Left", one), _shape("Right", one)])]), [s]),
+		["Godot.SharedSize { resource = 0 }", "Godot.SharedSize { resource = 0, whose = body_0_shape_0 }"])
+
+
+func _sizes_flat() -> void:
+	var s := _script("extends SimulatedRigidBody2D" + TICKS + "\t$CollisionShape2D.shape.size = Vector2(40, 10)\n\t$CollisionShape2D.position.y += 5.0\n\t$Pill.shape.height = 60\n\t$Line.shape.b = Vector2(0, 30)\n\t$Hull.disabled = true\n\t$Hull.position = Vector2(1, 2)\n")
+	var hull := CollisionPolygon2D.new()
+	hull.name = "Hull"
+	hull.polygon = PackedVector2Array([Vector2(0, 0), Vector2(40, 0), Vector2(40, 10), Vector2(10, 10), Vector2(10, 40), Vector2(0, 40)])
+	var pill := CapsuleShape2D.new()
+	pill.radius = 10.0
+	pill.height = 20.0
+	var tilted := _shape2d("CollisionShape2D", RectangleShape2D.new())
+	tilted.rotation = 0.5
+	_case("2D's, a tilted rectangle, a capsule that starts round and a polygon moved among them", _lower(_root([_node(RigidBody2D.new(), "Boat", s, [tilted, _shape2d("Pill", pill), _shape2d("Line", SegmentShape2D.new()), hull])], true), [s]),
+		["Box2D.Capsule { a = float2(0.0, 0.0), b = float2(0.0, 0.0), radius = 10.0", "Godot.SetShapeEndB(world, ", "kind = 0, ", "Godot.SetShapeSize(world, "])
+
+
+func _sizes_character() -> void:
+	var s := _script("extends SimulatedCharacterBody3D" + TICKS + "\t$CollisionShape3D.shape.height = 1.0\n\t$CollisionShape3D.position.y = -0.5\n\tmove_and_slide()\n")
+	var body := _node(CharacterBody3D.new(), "Hero", s, [_shape("CollisionShape3D", CapsuleShape3D.new())])
+	_case("a character crouches", _lower(_root([body]), [s]), ["Godot.MovesBy { shapes = [body_0_shape_0] }", "Godot.SetShapeHeight(world, "])

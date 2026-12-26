@@ -2,6 +2,8 @@
 // with a box for each component the code names, what this machine shows of each, and a Blueprint's own by its graph
 
 #include "Components/BoxComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/SphereComponent.h"
 #include "Engine/SCS_Node.h"
 #include "Engine/SimpleConstructionScript.h"
 #include "Engine/World.h"
@@ -11,6 +13,7 @@
 #include "PurrMatch.h"
 #include "PurrTestCheck.h"
 #include "collision-enabled/Gate.h"
+#include "collision-sizes/Stretcher.h"
 
 namespace
 {
@@ -98,6 +101,100 @@ void CheckColliders(UPurrMatch* Match, UWorld* World)
 	Until(110);
 	Check(Bridge->Left->GetCollisionEnabled() == ECollisionEnabled::QueryAndPhysics && Bridge->Rights[0]->GetCollisionEnabled() == ECollisionEnabled::QueryAndPhysics
 		&& Its->GetCollisionEnabled() == ECollisionEnabled::QueryAndPhysics && Read<bool>(Drawn, TEXT("Shut")), TEXT("and each is on again where the match turned it on, by another Actor or by what it was"));
+	Match->Stop();
+	for (AActor* One : Made) One->Destroy();
+}
+
+namespace
+{
+	// A lid whose graph makes it narrow 30 ticks in, keeps how big it was, and moves its other box up by its height
+	UClass* Narrows()
+	{
+		FFlowDrawing Drawn(TEXT("BP_Narrows"), ASimulatedActor::StaticClass());
+		USimpleConstructionScript* Parts = Drawn.Blueprint->SimpleConstructionScript;
+		auto Box = [&](const TCHAR* Name, const FVector& At)
+		{
+			USCS_Node* Node = Parts->CreateNode(UBoxComponent::StaticClass(), Name);
+			UBoxComponent* Is = CastChecked<UBoxComponent>(Node->ComponentTemplate);
+			Is->SetBoxExtent(FVector(100, 100, 10));
+			Is->SetRelativeLocation(At);
+			Is->SetCollisionProfileName(TEXT("BlockAllDynamic"));
+			return Node;
+		};
+		USCS_Node* Rim = Box(TEXT("Rim"), FVector::ZeroVector);
+		Parts->AddNode(Rim);
+		Rim->AddChildNode(Box(TEXT("The Step"), FVector(300, 0, 0)));
+		USCS_Node* Body = Parts->CreateNode(UPurrBodyComponent::StaticClass(), TEXT("Body"));
+		CastChecked<UPurrBodyComponent>(Body->ComponentTemplate)->Type = EPurrBodyType::Kinematic;
+		Parts->AddNode(Body);
+		Drawn.Variable(TEXT("Ticks"), FDrawing::Type(S::PC_Int));
+		Drawn.Variable(TEXT("Was"), FDrawing::Type(S::PC_Struct, TBaseStructure<FVector>::Get()));
+		Drawn.Compile();
+		auto Its = [&Drawn](const TCHAR* Of, UClass* Class, const TCHAR* Function)
+		{
+			UEdGraphNode* Node = Drawn.Call(Class, Function);
+			Drawn.Wire(Drawn.Get(Of), Of, Node, TEXT("self"));
+			return Node;
+		};
+		Drawn.From(Drawn.Event(TEXT("SimulatedTick")));
+		Drawn.Grow(TEXT("Ticks"));
+		Drawn.When(TEXT("Ticks"), 30);
+		Drawn.Keep(TEXT("Was"), Its(TEXT("Rim"), UBoxComponent::StaticClass(), TEXT("GetUnscaledBoxExtent")));
+		Drawn.Say(Drawn.Do(Its(TEXT("Rim"), UBoxComponent::StaticClass(), TEXT("SetBoxExtent"))), TEXT("InBoxExtent"), TEXT("20,20,10"));
+		Drawn.Say(Drawn.Do(Its(TEXT("The Step"), USceneComponent::StaticClass(), TEXT("K2_SetRelativeLocation"))), TEXT("NewLocation"), TEXT("300,0,-200"));
+		return Drawn.Compile();
+	}
+}
+
+// A collision component sized and moved on its Actor by code (compiler/unreal/tests/collision-sizes), on an Actor as it was made,
+// on one the level turned and scaled, and by a Blueprint's graph: what the match meets, and what this machine's components show
+void CheckSizes(UPurrMatch* Match, UWorld* World)
+{
+	TArray<AActor*> Made;
+	AStretcher* Plain = World->SpawnActor<AStretcher>(FVector(0, 0, 3000), FRotator::ZeroRotator);
+	FActorSpawnParameters How;
+	How.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	AStretcher* Turned = World->SpawnActor<AStretcher>(AStretcher::StaticClass(), FTransform(FRotator(0, 90, 0), FVector(0, 5000, 3000), FVector(2)), How);
+	Turned->bGrows = false;
+	ADucker* Ducks = World->SpawnActor<ADucker>(FVector(5000, 0, 3000), FRotator::ZeroRotator);
+	Ducks->Other = Plain;
+	AHatchway* Hatch = World->SpawnActor<AHatchway>(FVector(5000, 5000, 3000), FRotator::ZeroRotator);
+	AActor* Drawn = World->SpawnActor<AActor>(Narrows(), FVector(0, -5000, 3000), FRotator::ZeroRotator);
+	auto Falls = [&](double X)
+	{
+		AFaller* One = World->SpawnActor<AFaller>(FVector(X, -5000, 3061), FRotator::ZeroRotator);
+		One->Named = FString::Printf(TEXT("sized %d"), Made.Num());
+		Made.Add(One);
+		return One;
+	};
+	const AFaller* Mid = Falls(0), * Edge = Falls(80), * Far = Falls(300);
+	Made.Append({ Plain, Turned, Ducks, Hatch, Drawn });
+	UBoxComponent* Rim = nullptr, * Step = nullptr;
+	TInlineComponentArray<UBoxComponent*> Boxes(Drawn);
+	for (UBoxComponent* One : Boxes) (One->GetName().Contains(TEXT("Rim")) ? Rim : Step) = One;
+	Check(Rim && Step && FPurrBuild::Build(World) && Match->Start(FString()), TEXT("a level whose code sizes its collision components and moves them builds"));
+	auto Until = [&](int32 Tick)
+	{
+		for (int32 Frame = 0; Frame < 400 && Plain->Ticks < Tick; Frame++) Match->Advance(1 / 60.0f);
+	};
+	auto Saw = [](const AStretcher* One, const FVector& What) { return One->Seen.Equals(What, 1); };
+	Until(4);
+	UE_LOG(LogTemp, Display, TEXT("PURR_TEST      at 4: %s, and %s"), *Plain->Seen.ToString(), *Turned->Seen.ToString());
+	Check(Saw(Plain, FVector(90, 110, 10)) && Saw(Turned, FVector(180, 20, 219)), TEXT("each shape is met where the level has it, on a turned and scaled Actor too"));
+	Until(9);
+	UE_LOG(LogTemp, Display, TEXT("PURR_TEST      at 9: %s, and %s"), *Plain->Seen.ToString(), *Turned->Seen.ToString());
+	Check(Saw(Plain, FVector(210, 180, -1000)) && Saw(Turned, FVector(420, 366, 359)), TEXT("and by the size and the place code gives it, with what's attached to it"));
+	Check(Plain->Deck->GetUnscaledBoxExtent().Equals(FVector(150, 200, 20)) && Plain->Ball->GetUnscaledSphereRadius() == 60 && Plain->Pill->GetUnscaledCapsuleRadius() == 30 && Plain->Pill->GetUnscaledCapsuleHalfHeight() == 30
+		&& Plain->Ball->GetRelativeLocation().Equals(FVector(0, 0, 150)) && Turned->Ball->GetRelativeLocation().Equals(FVector(0, 0, 150)), TEXT("as this machine's components show"));
+	Check(Hatch->Lid->GetUnscaledBoxExtent().Equals(FVector(50, 50, 40)) && Hatch->Lid->GetRelativeLocation().Equals(FVector(300, 0, 0)), TEXT("and those of one sized as it spawned"));
+	Check(Ducks->Capsule->GetUnscaledCapsuleHalfHeight() == 80, TEXT("a capsule shows how tall it is"));
+	Until(25);
+	UE_LOG(LogTemp, Display, TEXT("PURR_TEST      at 25: %s"), *Plain->Seen.ToString());
+	Check(Saw(Plain, FVector(320, 266, 319)) && Mid->GetActorLocation().Z > 3050 && Edge->GetActorLocation().Z > 3050 && Far->GetActorLocation().Z > 3050, TEXT("an Actor given another scale keeps to both"));
+	Until(60);
+	UE_LOG(LogTemp, Display, TEXT("PURR_TEST      at 60: mid %.0f, edge %.0f, far %.0f"), Mid->GetActorLocation().Z, Edge->GetActorLocation().Z, Far->GetActorLocation().Z);
+	Check(Mid->GetActorLocation().Z > 3050 && Edge->GetActorLocation().Z < 3000 && Far->GetActorLocation().Z < 3000, TEXT("a Blueprint's Set Box Extent lets fall what stood on the edge, and its Set Relative Location what stood on the step"));
+	Check(Read<FVector>(Drawn, TEXT("Was")).Equals(FVector(100, 100, 10)) && Rim->GetUnscaledBoxExtent().Equals(FVector(20, 20, 10)) && Step->GetRelativeLocation().Equals(FVector(300, 0, -200)), TEXT("and both show it"));
 	Match->Stop();
 	for (AActor* One : Made) One->Destroy();
 }

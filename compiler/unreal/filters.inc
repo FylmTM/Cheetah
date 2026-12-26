@@ -77,8 +77,8 @@ static void put_filter_lines(lowering *l, const char *const *lines, const size_t
 {
     for (size_t i = 0; i < count; i++) {
         const char *line = lines[i], *const o = strstr(line, "$O");
-        if ((*line == 'T' && !touches) || (*line == 'C' && !l->collider->used)) continue;
-        line += *line == 'T' || *line == 'C';
+        if ((*line == 'T' && !touches) || (*line == 'C' && !l->collider->used) || (*line == 'Z' && !l->sizes) || (*line == 'N' && l->sizes)) continue;
+        line += strchr("TCZN", *line) && *line;
         if (o) put(l, (loc){0}, "%.*s%lldL%s", (int)(o - line), line, l->objects, o + 2);
         else put(l, (loc){0}, "%s", line);
     }

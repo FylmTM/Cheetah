@@ -26,11 +26,7 @@ public class Materials2D : SimulatedIdentity
     [Simulate]
     void Body() => GetComponent<PurrRigidbody2D>().sharedMaterial = ice; // expect: PCS0533
 
-    // An offset moved by a compound assignment
-    [Simulate]
-    void Nudge() => GetComponent<Collider2D>().offset += Vector2.up; // expect: PCS0533
-
-    // ...and set inside a larger expression
+    // An offset set inside a larger expression
     [Simulate]
     void Inside() => hp = (GetComponent<Collider2D>().offset = Vector2.up).x > 0 ? 1 : 0; // expect: PCS0533
 }

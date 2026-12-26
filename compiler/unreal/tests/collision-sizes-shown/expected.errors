@@ -1,0 +1,4 @@
+Shown.h:21:11: error: PUE0006: SetBoxExtent changes the match's collision, and Tick is this machine's: it does nothing here
+   21 | 		Shield->SetBoxExtent(FVector(20));
+      | 		        ^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand

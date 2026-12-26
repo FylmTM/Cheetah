@@ -208,10 +208,8 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (!(Strip(a.Left) is MemberAccessExpressionSyntax m) || !(Collider2DShapeMember(m, model) is string member))
                 return null;
-            if (!a.IsKind(SyntaxKind.SimpleAssignmentExpression) || !IsStatementOfItsOwn(a))
-                return RefuseAt(a, "PCS0533", $"Set `{m}` in its own statement: `{m} = {(a.IsKind(SyntaxKind.SimpleAssignmentExpression) ? "" : $"{m} {a.OperatorToken.Text.TrimEnd('=')} ")}...;`");
-            bool moved = member == "offset";
-            return (moved ? Collider2DMoveHelper() : Collider2DSetMaterialHelper()) + "(" + TheWorld(m) + ", " + Expression(m.Expression) + ", " + Expression(a.Right) + ")";
+            return member == "offset" ? MemberSet(a, m, Collider2DOffsetHelper, Collider2DMoveHelper, "float2")
+                : MemberSet(a, m, Collider2DSharedMaterialHelper, Collider2DSetMaterialHelper, "UnityPhysicsMaterial2D");
         }
 
         // ---- What a method's facts take of it ----

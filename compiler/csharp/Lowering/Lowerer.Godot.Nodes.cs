@@ -168,6 +168,8 @@ namespace PurrNet.Cheetah.CSharp
                 return;
             }
             if (!IsGodot(owner)) return;
+            if (GodotLearnHeldShape(f, node))
+                return;
             if (owner.Name is "PhysicsRayQueryParameters3D" or "PhysicsRayQueryParameters2D"
                 or "PhysicsShapeQueryParameters3D" or "PhysicsShapeQueryParameters2D"
                 or "SphereShape3D" or "BoxShape3D" or "CapsuleShape3D"
@@ -666,6 +668,8 @@ namespace PurrNet.Cheetah.CSharp
                         return self ? "body.rewind" : TheWorld(m) + ".Get<" + (HasBody2D(model.GetTypeInfo(ReceiverOf(m)).Type) ? "Box2D.Body" : "Box3D.Body") + ">(" + EntityText(ReceiverOf(m)) + ").rewind";
                 }
             }
+            if (GodotShapeSizeRead(m) is string sized)
+                return sized;
             if (IsGodot(owner) && !symbol.IsStatic && code != null)
             {
                 if (SelfEntity(ReceiverOf(m), code))
@@ -1714,6 +1718,12 @@ namespace PurrNet.Cheetah.CSharp
                     var (p, r) = GodotTransformParts(init, is2d);
                     if (varSym != null)
                         godotTransformVars[varSym] = (p, r, is2d);
+                    return 1;
+                }
+
+                if (GodotShapeLocal(varDecl) is string held)
+                {
+                    Line(depth, held);
                     return 1;
                 }
 

@@ -1,0 +1,68 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Ball", "class": "Ball", "file": "Ball.cs", "line": 5, "transform": true,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "radius", "key": "radius", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "near", "key": "near", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "far", "key": "far", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": ["UnityColliderSized2D"],
+      "methods": [{ "purr": "Ball_Grow", "method": "Grow", "kind": "simulate", "line": 12 }],
+      "commands": [] },
+    { "name": "Crouch", "class": "Crouch", "file": "Crouch.cs", "line": 12, "transform": true,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "mass", "key": "mass", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "inertia", "key": "inertia", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "head", "key": "head", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "feet", "key": "feet", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "col", "key": "col", "kind": "unity", "serialized": false }
+      ],
+      "requires": ["Box2D.Body", "Box2D.Weight", "UnityCollider2DShape", "UnityColliderSized2D"],
+      "methods": [{ "purr": "Crouch_Duck", "method": "Duck", "kind": "simulate", "line": 22 }, { "purr": "Crouch_Look", "method": "Look", "kind": "simulate", "line": 42 }],
+      "commands": [] },
+    { "name": "Level", "class": "Level", "file": "Level.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "yard", "key": "yard", "kind": "prefab", "serialized": true, "spawned": { "file": "Level.cs", "line": 10 }, "shape": 3 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Level_OnEarlySpawned", "method": "OnEarlySpawned", "kind": "on", "line": 10 }],
+      "commands": [] },
+    { "name": "Meddler", "class": "Meddler", "file": "Meddler.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "first", "key": "first", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "second", "key": "second", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "size", "key": "size", "kind": "state", "serialized": true, "shape": 5 },
+        { "name": "wide", "key": "wide", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "thin", "key": "thin", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Meddler_Meddle", "method": "Meddle", "kind": "simulate", "line": 14 }],
+      "commands": [] },
+    { "name": "Pill", "class": "Pill", "file": "Pill.cs", "line": 6, "transform": true,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "along", "key": "along", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "up", "key": "up", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": ["UnityColliderSized2D"],
+      "methods": [{ "purr": "Pill_Stretch", "method": "Stretch", "kind": "simulate", "line": 12 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "number", "type": "float" },
+    { "form": "bool", "type": "bool" },
+    { "form": "prefab", "type": "Prefab" },
+    { "form": "entity", "type": "Entity", "of": "BoxCollider2D" },
+    { "form": "float2", "type": "float2", "cs": "UnityEngine.Vector2" }
+  ],
+  "enums": [],
+  "sizesEveryCollider2D": true,
+  "namesColliderParts": true,
+  "namesCollider2DKinds": true,
+  "classes": [
+    { "name": "Probe", "class": "Probe", "file": "Probe.cs", "line": 3, "methods": [], "commands": [] }
+  ] }

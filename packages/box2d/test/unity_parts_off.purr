@@ -24,9 +24,10 @@ singleton Seen
     Entity shelf;
     Entity rack;   // One whose child's collider code sizes, and then to nothing, while its object is off
     Entity slab;
+    Entity pod;    // ...and another, a capsule
     int touched;   // What the ball was told
     int parted;
-    List<bool> hits; // Whether a ray down met each: the crate's four, late's two, lone's, the shelf's, the slab's
+    List<bool> hits; // Whether a ray down met each: the crate's four, late's two, lone's, the shelf's, the slab's, the pod's
     List<float2> weights; // What the crate, late and lone weigh, and how far along each is centered
 }
 
@@ -61,6 +62,8 @@ event(EarlySpawned) Build(with Main, mut Seen seen)
     seen.rack = Spawn(At(100), held);
     seen.slab = Spawn(Transform, Part, Polygon { points = [float2(0, 0), float2(1, 0), float2(0, 1)] }, PolygonAt { points = [float2(0, 0), float2(1, 0), float2(0, 1)] });
     seen.slab.SetParent(seen.rack, false);
+    seen.pod = Spawn(At(5), Part, Capsule { a = float2(0, -0.5), b = float2(0, 0.5), radius = 0.5 }, CapsuleAt { a = float2(0, -1), b = float2(0, 1), radius = 0.5 });
+    seen.pod.SetParent(seen.rack, false);
 }
 
 component Ball { }
@@ -99,10 +102,14 @@ void Turn(Entity entity, bool on)
     if (tick == 60) Turn(seen.leg, false);
     if (tick == 15 || tick == 20) Turn(seen.shelf, tick == 20);
     if (tick == 10 || tick == 30) Enable(world, seen.shelf, tick == 30);
-    if (tick == 10 || tick == 20) Turn(seen.slab, tick == 20);
-    if (tick == 12) world.Edit<Transform>(seen.slab, its) { its.localScale = float3(2, 2, 1); }
-    if (tick == 15) world.Edit<Transform>(seen.slab, its) { its.localScale = float3(0, 0, 0); }
-    if (tick == 30) world.Edit<Transform>(seen.slab, its) { its.localScale = float3(1, 1, 1); }
+    Entity[2] sized = [seen.slab, seen.pod];
+    foreach (Entity one in sized)
+    {
+        if (tick == 10 || tick == 20) Turn(one, tick == 20);
+        if (tick == 12) world.Edit<Transform>(one, its) { its.localScale = float3(2, 2, 1); }
+        if (tick == 15) world.Edit<Transform>(one, its) { its.localScale = float3(0, 0, 0); }
+        if (tick == 30) world.Edit<Transform>(one, its) { its.localScale = float3(1, 1, 1); }
+    }
 }
 
 // A collider's own `enabled`, as the lowering writes it
@@ -119,7 +126,7 @@ void Weigh(mut Seen seen, World world, Physics physics, Entity entity)
 [After(PhysicsStages.Step)] system Look(mut Seen seen, World world, Physics physics)
 {
     seen.hits.Clear();
-    float[9] at = [0, 2, 3.2, 4, 20, 22, 42, 82, 100.3];
+    float[10] at = [0, 2, 3.2, 4, 20, 22, 42, 82, 100.3, 105];
     foreach (float x in at) seen.hits.Add(physics.Raycast(float2(x, 5), float2(x, -5), out _));
     seen.weights.Clear();
     Weigh(seen, world, physics, seen.crate);

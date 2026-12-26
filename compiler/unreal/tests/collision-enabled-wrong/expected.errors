@@ -44,7 +44,7 @@ Wrong.cpp:12:10: error: PUE0007: a collision component has no SetHiddenInGame in
 Wrong.cpp:13:10: error: PUE0007: a collision component has no ComponentTags in simulated code
    13 | 	Shield->ComponentTags.Add(TEXT("Open"));
       | 	        ^
-      = note: it has SetCollisionEnabled and GetCollisionEnabled. What the Actor meets and how it moves is its Purr Body's: Body->AddImpulse(...). What it shows is changed in Tick or in an ON(..., Local) method
+      = note: it has SetCollisionEnabled and GetCollisionEnabled, SetRelativeLocation, and its size: SetBoxExtent, SetSphereRadius, SetCapsuleSize. What the Actor meets and how it moves is its Purr Body's: Body->AddImpulse(...). What it shows is changed in Tick or in an ON(..., Local) method
 Wrong.cpp:15:8: error: PUE0007: a UPurrBodyComponent has no SetCollisionEnabled
    15 | 	Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
       | 	      ^
@@ -57,10 +57,6 @@ Wrong.cpp:21:15: error: PUE0005: a UPrimitiveComponent* isn't a AWrong*
    21 | 	AWrong* Me = Shield;
       | 	             ^
       = note: a component is no Actor: Shield->GetOwner() is the Actor it's on, and GetOwner<AWrong>() that as one, or nullptr
-Wrong.cpp:22:22: error: PUE0005: a collision component is only that in simulated code, whatever class it's of, so there's nothing to Cast
-   22 | 	UBoxComponent* It = Cast<UBoxComponent>(Shield);
-      | 	                    ^
-      = note: use it as it is. The Actor it's on is Shield->GetOwner(), and GetOwner<AShip>() that as one, or nullptr
 Wrong.cpp:23:30: error: PUE0005: a collision component is only that in simulated code, whatever class it's of, so there's nothing to Cast
    23 | 	UPrimitiveComponent* What = Cast<UPrimitiveComponent>(Other);
       | 	                            ^

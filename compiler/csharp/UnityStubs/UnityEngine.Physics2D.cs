@@ -699,10 +699,39 @@ namespace UnityEngine
         public bool useColliderMask { get => default; set { } }
     }
 
-    public partial class CircleCollider2D : Collider2D { }
-    public partial class CapsuleCollider2D : Collider2D { }
-    public partial class PolygonCollider2D : Collider2D { }
-    public partial class EdgeCollider2D : Collider2D { }
+    public partial class CircleCollider2D : Collider2D
+    {
+        public float radius { get => default; set { } }
+    }
+
+    public partial class CapsuleCollider2D : Collider2D
+    {
+        public CapsuleDirection2D direction { get => default; set { } }
+        public Vector2 size { get => default; set { } }
+    }
+
+    public partial class PolygonCollider2D : Collider2D
+    {
+        public bool autoTiling { get => default; set { } }
+        public int pathCount { get => default; set { } }
+        public Vector2[] points { get => default; set { } }
+        public Vector2[] GetPath(int index) => default;
+        public int GetTotalPointCount() => default;
+        public void SetPath(int index, Vector2[] points) { }
+        public void SetPath(int index, List<Vector2> points) { }
+    }
+
+    public partial class EdgeCollider2D : Collider2D
+    {
+        public int edgeCount { get => default; }
+        public float edgeRadius { get => default; set { } }
+        public int pointCount { get => default; }
+        public Vector2[] points { get => default; set { } }
+        public int GetPoints(List<Vector2> points) => default;
+        public bool SetPoints(List<Vector2> points) => default;
+        public void Reset() { }
+    }
+
     public partial class CompositeCollider2D : Collider2D { }
     public partial class CustomCollider2D : Collider2D { }
 

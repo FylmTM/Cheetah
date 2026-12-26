@@ -1323,7 +1323,7 @@ static func _body(node: Node) -> Dictionary:
 			continue
 		# Its scale and turn as its basis has them, which go together where it's mirrored (its Scale in the Inspector may not)
 		var s := {"offset": c.position, "rotation": c.basis.get_rotation_quaternion(), "scale": c.basis.get_scale(), "node": str(c.name),
-			"unique": c.unique_name_in_owner, "at": shapes.size() + shapes_off.size()}
+			"unique": c.unique_name_in_owner, "at": shapes.size() + shapes_off.size(), "sized": PurrLowerShape.sized(c, c.shape)}
 		if c.shape is BoxShape3D:
 			s.merge({"kind": "Box", "size": (c.shape as BoxShape3D).size})
 		elif c.shape is SphereShape3D:

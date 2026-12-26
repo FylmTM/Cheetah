@@ -812,6 +812,8 @@ namespace Yard2D.Editor
             ActivePartsSetup2D.Make();
             // The Decks2D scene, what code sets of platforms, materials and what a body weighs (DecksSetup2D.cs)
             DecksSetup2D.Make();
+            // The Sizes2D scene, whose code sets its colliders' own sizes (SizesSetup2D.cs)
+            SizesSetup2D.Make();
         }
     }
 }

@@ -56,6 +56,8 @@ namespace PurrNet.Cheetah.CSharp
         // else of it is a fact of the method's
         bool PhysicsFacts(Facts f, ExpressionSyntax node, ISymbol symbol)
         {
+            if (ColliderSizeFacts(f, node)) // A collider's own size (Unity.Physics.Sizes)
+                return true;
             if (TouchFacts(f, symbol) || TouchedFacts(f, symbol) || Physics2DFacts(f, node, symbol))
                 return true;
             // A Rigidbody's constraints, read or set: its BodySettings (Unity.Physics.Constraints)
@@ -406,6 +408,8 @@ namespace PurrNet.Cheetah.CSharp
                 return touch;
             if (LayerMaskMember(m, symbol) is string mask)
                 return mask;
+            if (ColliderSizeRead(m) is string size) // A collider's own size (Unity.Physics.Sizes)
+                return size;
             if (Physics2DMember(m, symbol) is string physics2D)
                 return physics2D;
             if (JointMember(m, symbol) is string joint)

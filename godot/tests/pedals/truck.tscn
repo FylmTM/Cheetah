@@ -1,0 +1,67 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://tests/pedals/truck.gd" id="truck"]
+[ext_resource type="Script" path="res://addons/purr/runtime/purr_car.gd" id="pedals"]
+
+[sub_resource type="BoxShape3D" id="chassis"]
+size = Vector3(1.6, 0.5, 3.6)
+
+[node name="Truck" type="VehicleBody3D"]
+mass = 1000.0
+script = ExtResource("truck")
+
+[node name="Shape" type="CollisionShape3D" parent="."]
+shape = SubResource("chassis")
+
+[node name="FrontLeft" type="VehicleWheel3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.8, -0.1, 1.3)
+use_as_steering = true
+wheel_radius = 0.4
+wheel_rest_length = 0.3
+wheel_roll_influence = 0.1
+suspension_travel = 0.3
+suspension_stiffness = 40.0
+suspension_max_force = 20000.0
+damping_compression = 2.0
+damping_relaxation = 3.0
+
+[node name="FrontRight" type="VehicleWheel3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.8, -0.1, 1.3)
+use_as_steering = true
+wheel_radius = 0.4
+wheel_rest_length = 0.3
+wheel_roll_influence = 0.1
+suspension_travel = 0.3
+suspension_stiffness = 40.0
+suspension_max_force = 20000.0
+damping_compression = 2.0
+damping_relaxation = 3.0
+
+[node name="RearLeft" type="VehicleWheel3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.8, -0.1, -1.3)
+use_as_traction = true
+wheel_radius = 0.4
+wheel_rest_length = 0.3
+wheel_roll_influence = 0.1
+suspension_travel = 0.3
+suspension_stiffness = 40.0
+suspension_max_force = 20000.0
+damping_compression = 2.0
+damping_relaxation = 3.0
+
+[node name="RearRight" type="VehicleWheel3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.8, -0.1, -1.3)
+use_as_traction = true
+wheel_radius = 0.4
+wheel_rest_length = 0.3
+wheel_roll_influence = 0.1
+suspension_travel = 0.3
+suspension_stiffness = 40.0
+suspension_max_force = 20000.0
+damping_compression = 2.0
+damping_relaxation = 3.0
+
+[node name="PurrCar" type="Node" parent="."]
+script = ExtResource("pedals")
+top_speed = 15.0
+reverse_speed = 4.0

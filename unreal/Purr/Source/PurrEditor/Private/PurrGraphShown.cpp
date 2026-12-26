@@ -5,6 +5,9 @@
 
 #include "PurrGraphShown.h"
 
+#include "Components/BoxComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/SphereComponent.h"
 #include "Components/TimelineComponent.h"
 #include "EdGraph/EdGraphPin.h"
 #include "EdGraphSchema_K2.h"
@@ -423,6 +426,11 @@ void FPurrShownGraphs::Look(const UEdGraphNode* Node)
 	if (Of == UPrimitiveComponent::StaticClass() && Name == TEXT("SetCollisionEnabled")) // Said only of one the match's graphs turn
 	{
 		Put(Node, Before + Is + TEXT("SetCollisionEnabled(ECollisionEnabled::NoCollision);"), FString::Printf(TEXT("%s is this machine's, and what the match meets of this component is the match's: it does nothing here. %s"), *At.Event, *Ends(TEXT("Do this"))));
+		return;
+	}
+	if ((Of == UBoxComponent::StaticClass() || Of == USphereComponent::StaticClass() || Of == UCapsuleComponent::StaticClass()) && Name.StartsWith(TEXT("Set")) && Name != TEXT("SetLineThickness"))
+	{
+		Put(Node, Before + Is + Name + TEXT("();"), FString::Printf(TEXT("%s is this machine's, and how big this component is for what meets it is the match's: it does nothing here. %s"), *At.Event, *Ends(TEXT("Do this"))));
 		return;
 	}
 	if (IsEngines(Of))
