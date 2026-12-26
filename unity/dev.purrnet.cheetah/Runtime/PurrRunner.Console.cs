@@ -188,7 +188,10 @@ namespace PurrNet.Cheetah.Unity
                 }
             }
 #endif
-            root.style.unityFontDefinition = FontDefinition.FromFont(consoleFont ? consoleFont : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"));
+            if (consoleFont) root.style.unityFontDefinition = FontDefinition.FromFont(consoleFont);
+#if UNITY_6000_0_OR_NEWER // (2022.3 draws no text in it where the machine has no Arial: there it's the theme's own font)
+            else root.style.unityFontDefinition = FontDefinition.FromFont(Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"));
+#endif
             consoleNotice = ConsoleLabel("", "console-notice");
             consoleNotice.pickingMode = PickingMode.Ignore;
             consoleNotice.style.display = DisplayStyle.None;
