@@ -497,6 +497,8 @@ namespace Yard.Editor
             SwitchesSetup.Make();
             // The Follows scene, whose code moves and sizes objects that have colliders (FollowsSetup.cs)
             FollowsSetup.Make();
+            // The Sizes scene, whose code sets its colliders' own sizes (SizesSetup.cs)
+            SizesSetup.Make();
             // The Bodies scene, whose bodies are the package's PurrRigidbody (BodiesSetup.cs)
             BodiesSetup.Make();
             // The Joints3D scene, a ball on each of the package's 3D joints beside its twin on Unity's (Joints3DSetup.cs)
