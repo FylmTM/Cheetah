@@ -1,0 +1,179 @@
+settings
+{
+    title = "Cars";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Bot
+{
+    Entity<Box3D.Car> target;
+    List<Entity<Box3D.Car>> convoy;
+    Entity other;
+    Box3D.CarDrive wanted = Box3D.CarDrive.All;
+    float speed;
+    float was;
+    float slowest;
+    int cars;
+}
+
+[Tick]
+system Bot_Drives(mut Bot bot, mut World world)
+{
+    if (!world.Has<Box3D.Car>(bot.target)) return;
+    var newSteer = UnityMathfClamp(bot.speed, 0, 0.5);
+    world.Edit<Box3D.Car>(bot.target, target)
+    {
+        target.throttle = 1;
+        target.steer = newSteer;
+        if (target.drive != bot.wanted) target.drive = bot.wanted;
+    }
+    bot.speed = world.Get<Box3D.Car>(bot.target).speed;
+}
+
+[Tick]
+system Bot_Follows(mut Bot bot, mut World world)
+{
+    foreach (var car in bot.convoy)
+    {
+        world.Edit<Box3D.Car>(car, purrCar)
+        {
+            purrCar.throttle = -0.5;
+        }
+    }
+    if (world.Exists(bot.other) && world.Has<Box3D.Car>(bot.other))
+    {
+        world.Edit<Box3D.Car>(bot.other, purrCar)
+        {
+            purrCar.handbrake = true;
+        }
+    }
+    bot.was = (world.Has<Box3D.Car>(bot.target) ? world.GetPrevious<Box3D.Car>(bot.target).speed : 0);
+}
+
+[Tick]
+system Bot_Counts(mut Bot bot, query (with Box3D.Car) everyPurrCar, World world)
+{
+    bot.cars = CountOfBox3DCar(everyPurrCar);
+    bot.slowest = 1000;
+    foreach (var car in AllOfBox3DCar(everyPurrCar)) bot.slowest = Math.Min(bot.slowest, world.Get<Box3D.Car>(car).speed);
+}
+
+component Lent
+{
+    Entity<Bot> to;
+    int at;
+}
+
+event(EarlySpawned) Lent_Hand(Lent lent, mut World world, with Box3D.Car)
+{
+    world.Edit<Bot>(Maybe(lent.to), to)
+    {
+        if (lent.at == 0) to.target = Entity<Box3D.Car>(this);
+        else if (lent.at == 1) to.convoy.Add(Entity<Box3D.Car>(this));
+        else to.other = this;
+    }
+}
+
+component Racer
+{
+    float gas;
+    float turn;
+    float fast;
+    float was;
+    bool pulled;
+    bool tuned;
+    local float needle;
+    local float quick;
+}
+
+event(Spawned) Racer_Find(with Racer)
+{
+}
+
+[Tick]
+system Racer_Drive(mut Racer racer, mut Box3D.Car car)
+{
+    car.throttle = racer.gas;
+    car.steer = racer.turn;
+    car.brake = racer.pulled ? 1 : 0;
+    car.handbrake = racer.pulled;
+    racer.fast = Math.Max(racer.fast, car.speed);
+}
+
+[Tick]
+system Racer_Tune(mut Racer racer, mut Box3D.Car car)
+{
+    if (!racer.tuned) return;
+    racer.tuned = false;
+    car.topSpeed += 10;
+    car.reverseSpeed = 5;
+    car.acceleration *= 2;
+    car.brakeForce = car.acceleration * 1.5;
+    car.steerAngle = 40;
+    car.steerAngleAtTopSpeed = 6;
+    car.steerSpeed = 200;
+    car.antiRoll = 1;
+    car.downforce = 0.5;
+    car.drive = car.drive == Box3D.CarDrive.Rear ? Box3D.CarDrive.All : Box3D.CarDrive.Front;
+}
+
+[Tick]
+system Racer_Kept(mut Racer racer, Box3D.Car mine, World world)
+{
+    racer.was = mine.throttle + world.GetPrevious<Box3D.Car>(this).speed;
+}
+
+// What `Racer.Quick` does for one entity: `Racer_Quick`, below, runs it for each that has a Racer, at once
+void Racer_Quick_Each() given (mut Racer racer, Box3D.Car car)
+{
+    racer.quick = car.speed;
+}
+
+view Racer_Quick(query (mut Racer racer, Box3D.Car car) everyRacer)
+{
+    parallel (var each in everyRacer)
+        Racer_Quick_Each() at each.entity;
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(0, -0.5, 0) }, Box3D.Box { size = float3(2000, 1, 2000) });
+    Rules_Fit(Spawn(Racer { gas = 1 }, Box3D.Body { position = float3(0, 0.8, 0), mass = 1500 }, Box3D.Box { size = float3(1.6, 0.4, 3.6) }, Box3D.Car { topSpeed = 30 }));
+    var bot = Spawn(Bot { convoy = [] });
+    for (int at = 0; at < 3; at++) Rules_Fit(Spawn(Lent { to = bot, at = at }, Box3D.Body { position = float3(20 + 20 * at, 0.8, 0), mass = 1500 }, Box3D.Box { size = float3(1.6, 0.4, 3.6) }, Box3D.Car { topSpeed = 30 }));
+}
+
+void Rules_Fit(Entity car)
+{
+    for (int at = 0; at < 4; at++) Spawn(Box3D.Part { of = car }, Box3D.Wheel { center = float3(at % 2 == 0 ? -0.8 : 0.8, 0, at < 2 ? 1.4 : -1.4), radius = 0.35 });
+}
+
+// Unity's FindObjectsOfType<PurrCar>(): every entity that has a car, in the order the simulation keeps its
+// entities: a list made where it is asked for
+List<Entity<Box3D.Car>> AllOfBox3DCar(query (with Box3D.Car) rows)
+{
+    mut List<Entity<Box3D.Car>> found = [];
+    foreach (var row in rows)
+        found.Add(row.entity);
+    return found;
+}
+
+// Unity's FindObjectsOfType<PurrCar>().Length: how many entities have a car
+int CountOfBox3DCar(query (with Box3D.Car) rows)
+{
+    mut var count = 0;
+    foreach (var row in rows)
+        count += 1;
+    return count;
+}
+
+// Unity's Mathf.Clamp: min first, so a min above max gives min.
+float UnityMathfClamp(float value, float min, float max)
+{
+    if (value < min) return min;
+    if (value > max) return max;
+    return value;
+}

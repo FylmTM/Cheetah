@@ -61,6 +61,51 @@ namespace WeaverTests
             Program.Part("plain C#'s PurrRigidbody2D and 2D joints, run", Ran2D);
             Program.Part("plain C#'s 3D joints, run", RanJoints3D);
             Program.Part("plain C#'s PurrWheelCollider, run", RanWheels);
+            Program.Part("plain C#'s PurrCar, run", RanCar);
+        }
+
+        // Plain C# reads a car the match has as the frame has it; what it writes of one is left undone and said once a
+        // member; and one no match has reads and sets what the Inspector shows, with nobody at its pedals
+        static void RanCar()
+        {
+            var woven = new WovenBodies().LoadFromAssemblyPath(Path.Combine(Program.Here, "woven", "Weaver.Bodies.dll"));
+            var type = woven.GetType("Gauged.Gauge", true);
+            object Field(object on, string name) => type.GetField(name).GetValue(on);
+            var car = new Sim.PurrCar();
+            using var host = new Host();
+            host.Cars[car] = new Sim.IdentityCar { Throttle = 0.5f, Steer = -1, Handbrake = true, Speed = 12, TopSpeed = 50, Drive = Sim.CarDrive.Front };
+            var shown = Activator.CreateInstance(type);
+            type.GetField("car").SetValue(shown, car);
+            void Run(string method) => type.GetMethod(method).Invoke(shown, null);
+            Sim.IdentityHost.Current = host;
+            try
+            {
+                Run("Car");
+                Program.Same((float)Field(shown, "throttle"), 0.5f, "PurrCar.throttle is the match's");
+                Program.Same((float)Field(shown, "steer"), -1f, "...and its steer");
+                Program.Same((bool)Field(shown, "handbrake"), true, "...and its handbrake");
+                Program.Same((float)Field(shown, "carSpeed"), 12f, "...and how fast it goes");
+                Program.Same((float)Field(shown, "topSpeed"), 50f, "...and what it's tuned to");
+                Program.Same((Sim.CarDrive)Field(shown, "drive"), Sim.CarDrive.Front, "...and which wheels drive it");
+                Run("Tune");
+                Run("Tune");
+                Program.Same(host.Said.Count(s => s.Contains("throttle")), 1, "a throttle plain C# gives the match's car is said, once" + string.Join("\n", host.Said));
+                Program.Same(host.Said.Count(s => s.Contains("topSpeed")), 1, "...and a top speed");
+
+                // No match has it: the Inspector's, as Unity adds one
+                host.Cars.Remove(car);
+                Run("Car");
+                Program.Same((float)Field(shown, "topSpeed"), 40f, "a car no match has reads its own top speed, which the write to the match's left");
+                Program.Same((float)Field(shown, "throttle") + (float)Field(shown, "carSpeed"), 0f, "...with nobody at its pedals");
+                Run("Tune");
+                Run("Car");
+                Program.Same((float)Field(shown, "topSpeed"), 60f, "...and one set of it is kept");
+                Program.Same((Sim.CarDrive)Field(shown, "drive"), Sim.CarDrive.All, "...and which wheels drive it");
+            }
+            finally
+            {
+                Sim.IdentityHost.Current = null;
+            }
         }
 
         // Plain C# reads a wheel the match has as the frame has it, in Unity's units; what it writes of one is left

@@ -215,6 +215,8 @@ namespace PurrNet.Cheetah.CSharp
                 return controller;
             if (WheelProperty(m, symbol) is string wheel) // The match's wheel, and its values (Unity.Physics.Wheels)
                 return wheel;
+            if (CarProperty(m, symbol) is string car) // (Unity.Physics.Cars)
+                return car;
             if (Rigidbody2DProperty(m, symbol) is string body2d)
                 return body2d;
             if (RigidbodyProperty(m, symbol) is string body)

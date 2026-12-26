@@ -509,6 +509,8 @@ namespace Yard.Editor
             Joints3DSetup.Make();
             // The Wheels scene, cars on the match's wheels beside their twins on Unity's (WheelsSetup.cs)
             WheelsSetup.Make();
+            // The Pedals scene, cars driven through their PurrCar (PedalsSetup.cs)
+            PedalsSetup.Make();
             // The Animator scene, whose fighter the match's animator plays (AnimatorSetup.cs)
             AnimatorSetup.Make();
             // The KeptMeshes scene, whose MeshColliders' meshes are kept in the scene and a prefab (KeptMeshesSetup.cs)

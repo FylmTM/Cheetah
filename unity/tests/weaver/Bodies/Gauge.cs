@@ -93,6 +93,29 @@ namespace Gauged
             wheel.center = Vector3.up;
         }
 
+        // ...and a car's
+        public PurrCar car;
+        public float throttle, steer, carSpeed, topSpeed;
+        public bool handbrake;
+        public CarDrive drive;
+
+        public void Car()
+        {
+            throttle = car.throttle;
+            steer = car.steer;
+            handbrake = car.handbrake;
+            carSpeed = car.speed;
+            topSpeed = car.topSpeed;
+            drive = car.drive;
+        }
+
+        public void Tune()
+        {
+            car.throttle = 1;
+            car.topSpeed = 60;
+            car.drive = CarDrive.All;
+        }
+
         public void Push()
         {
             watched.AddForce(Vector3.up);

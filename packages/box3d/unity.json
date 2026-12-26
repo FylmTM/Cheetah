@@ -114,6 +114,15 @@
       },
       "placed": "center"
     },
+    "Box3D.Car": {
+      "hidden": [
+        "steered",
+        "rightHanded"
+      ],
+      "readBack": [
+        "speed"
+      ]
+    },
     "Box3D.WheelOff": {
       "hidden": true
     },

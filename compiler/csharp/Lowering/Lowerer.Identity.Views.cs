@@ -443,7 +443,7 @@ namespace PurrNet.Cheetah.CSharp
                     : !(member.Name.Identifier.Text is "LinearVelocity" or "AngularVelocity" or "Velocity" or "Position"
                         or "GlobalPosition" or "Rotation" or "GlobalRotation" or "Quaternion" or "CollisionLayer" or "CollisionMask")))
                     continue;
-                Report(node, "PCS0553", $"`{Brief(node)}` changes the match's {(IsWheel(p.Type) ? "wheel" : IsPurrController(p.Type) ? "character" : "body")}, which a view can't do. Move it to a [Simulate] method (`[Simulate] void Tick({p.Type.Name} {p.Name})`), or send a [Command].");
+                Report(node, "PCS0553", $"`{Brief(node)}` changes the match's {KeptNoun(p.Type)}, which a view can't do. Move it to a [Simulate] method (`[Simulate] void Tick({p.Type.Name} {p.Name})`), or send a [Command].");
                 return false;
             }
             return true;

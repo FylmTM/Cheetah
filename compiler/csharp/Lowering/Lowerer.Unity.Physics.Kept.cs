@@ -29,10 +29,10 @@ namespace PurrNet.Cheetah.CSharp
         static bool IsKeptBody(ITypeSymbol type) => IsMovedBody(type) || IsKeptAlone(type);
 
         // ...those of them that an entity has or hasn't, as it has an identity's class
-        static bool IsKeptAlone(ITypeSymbol type) => IsWheel(type) || IsPurrAnimator(type) || IsCharacterController(type);
+        static bool IsKeptAlone(ITypeSymbol type) => IsWheel(type) || IsCar(type) || IsPurrAnimator(type) || IsCharacterController(type);
 
         // What a message calls one
-        static string KeptNoun(ITypeSymbol type) => IsWheel(type) ? "wheel" : IsPurrAnimator(type) ? "animator" : IsCharacterController(type) ? "character" : "body";
+        static string KeptNoun(ITypeSymbol type) => IsWheel(type) ? "wheel" : IsCar(type) ? "car" : IsPurrAnimator(type) ? "animator" : IsCharacterController(type) ? "character" : "body";
 
         // ...and the bodies among them, each asked for whether it moves (OtherBody): a wheel is there or it isn't, as an
         // identity is (Unity.Physics.Wheels)

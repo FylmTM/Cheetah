@@ -2996,6 +2996,7 @@ static bool physics_component(const map_component *c);
 static const map_component animator_component; // The package's PurrAnimator (unity_animators.inc)
 static const map_component mesh_collider_component = {.name = (char *)"PurrMeshCollider"};
 static const map_component chunk_viewer_component = {.name = (char *)"PurrChunkViewer"};
+static const map_component car_component = {.name = (char *)"PurrCar"};
 static void physics_modified(owned *o, const char *path, const char *value, const yaml_node *reference, const char *file);
 // A script saved disabled, with what says it is (unity_active.inc)
 static void script_read(node *n, const map_component *c, const yaml_node *body);
@@ -3126,7 +3127,7 @@ static void scan_guid_insert(scan_guid_table *t, const char *guid, const uint32_
 static void build_scan_guids(scan_guid_table *t, const char (*scripts)[33], const int script_count)
 {
     free(t->slots);
-    const int total = 4 + PURR_TWINS + script_count;
+    const int total = 5 + PURR_TWINS + script_count;
     int cap = 64;
     while (cap < total * 2) cap *= 2;
     t->slots = calloc((size_t)cap, sizeof *t->slots);
@@ -3136,6 +3137,7 @@ static void build_scan_guids(scan_guid_table *t, const char (*scripts)[33], cons
     scan_guid_insert(t, PURR_ANIMATOR_GUID, SCAN_ANIMATOR);
     scan_guid_insert(t, PURR_MESH_COLLIDER_GUID, SCAN_MESH_COLLIDER);
     scan_guid_insert(t, PURR_CHUNK_VIEWER_GUID, SCAN_CHUNK_VIEWER);
+    scan_guid_insert(t, PURR_CAR_GUID, SCAN_PHYSICS_3D);
     for (int i = 0; i < PURR_TWINS; i++) {
         scan_guid_insert(t, purr_twins[i].guid, physics_2d(purr_twins[i].as) ? SCAN_PHYSICS_2D : SCAN_PHYSICS_3D);
     }
@@ -3249,6 +3251,7 @@ static const char *physics2d_platform_unturned(const node *n);
 // ...and where its code reaches its object's PurrWheelCollider (Lowerer.Unity.Physics.Wheels.cs): the package's wheel,
 // which the bake makes of it (physics_wheel_write)
 #define PHYSICS_WHEEL_NEED "Box3D.Wheel"
+#define PHYSICS_CAR_NEED "Box3D.Car"
 // ...and its Rigidbody2D (MovePosition, MoveRotation, MovePositionAndRotation: Lowerer.Unity.Physics2D.Move.cs): the
 // object's Box2D.Target, which the 2D bake writes after its body's (physics2d_write)
 #define PHYSICS2D_TARGET_NEED "Box2D.Target"
@@ -3331,6 +3334,7 @@ static bool lacks(const node *n, const map_component *c, const int need)
         return !purr_extra_owned(n, &mesh_collider_component) && !has_component(n, "Box3D.MeshCollider");
     if (strcmp(c->requires[need], "Chunks.Viewer") == 0)
         return !purr_extra_owned(n, &chunk_viewer_component) && !has_component(n, "Chunks.Viewer");
+    if (strcmp(c->requires[need], PHYSICS_CAR_NEED) == 0) return !purr_extra_owned(n, &car_component);
     return strcmp(c->requires[need], "Transform") != 0 && !has_component(n, c->requires[need]);
 }
 
@@ -3377,6 +3381,7 @@ static bool kept_checked(void); // (unity_kept.inc)
 static bool model_expanded(project *p, const asset *file, const yaml_file *f, asset *source,
                            const yaml_node *instance); // (unity_models.inc)
 static void physics_read(struct expansion *x);
+static void physics_car_read(owned *o, const yaml_node *body, const char *file);
 static void animator_read(struct expansion *x); // The package's PurrAnimator (unity_animators.inc)
 static void purr_extras_read(struct expansion *x)
 {
@@ -3389,6 +3394,7 @@ static void purr_extras_read(struct expansion *x)
         const map_component *comp = NULL;
         if (strcmp(guid, PURR_MESH_COLLIDER_GUID) == 0) comp = &mesh_collider_component;
         else if (strcmp(guid, PURR_CHUNK_VIEWER_GUID) == 0) comp = &chunk_viewer_component;
+        else if (strcmp(guid, PURR_CAR_GUID) == 0) comp = &car_component;
         else continue;
         char unused[33];
         node *n = node_of(x, yaml_reference(yaml_get(d->body, "m_GameObject"), unused));
@@ -3401,6 +3407,7 @@ static void purr_extras_read(struct expansion *x)
             flatten(o, "dimension", yaml_get(d->body, "dimension"));
             flatten(o, "radius", yaml_get(d->body, "radius"));
         }
+        if (comp == &car_component) physics_car_read(o, d->body, x->file->guid);
         add_id_indexed(x, n, x->file->guid, d->file_id, 3, comp);
     }
 }
@@ -5210,6 +5217,12 @@ static void check_identities(emitter *e, const node *n)
             const bool body2d = strcmp(c->requires[need], PHYSICS2D_BODY_NEED) == 0;
             const bool controller = strcmp(c->requires[need], PHYSICS_CONTROLLER_NEED) == 0;
             const bool wheel = strcmp(c->requires[need], PHYSICS_WHEEL_NEED) == 0;
+            if (strcmp(c->requires[need], PHYSICS_CAR_NEED) == 0) {
+                say_error_at(e->file->local, 0, 0, "%s has %s, which needs a PurrCar on the same object. Add a PurrCar to it%s", object,
+                        c->name, prefab ? ", or open and save the prefab in Unity to add it" : "");
+                e->p->failed = true;
+                continue;
+            }
             // The controller's capsule and filter are written with it: a class that needs them needs it, said once
             if ((strcmp(c->requires[need], PHYSICS_CAPSULE_NEED) == 0 || strcmp(c->requires[need], PHYSICS_FILTER_NEED) == 0) && needs_controller(c)) continue;
             if (strcmp(c->requires[need], PHYSICS_BODY_NEED) == 0 || body2d || controller || wheel) {
