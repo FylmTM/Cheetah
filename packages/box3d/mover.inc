@@ -17,7 +17,9 @@
 // sensors, and what's destroyed and not yet removed are passed by. A dynamic body stops it and never pushes it, as
 // PhysX's keeps it out of static and kinematic ones alone: one in its skin (a box resting on its head) holds it from
 // going deeper, and its own body is what moves the box. Planes are taken in the order of their shapes'
-// handles, whatever order the tree gives them. One thread asks it at a time per character, and many at once.
+// handles, whatever order the tree gives them. Held to an upright plane (`across`, its normal), it goes along that plane
+// alone, and what it meets is laid into it, as Unreal's Constrain to Plane has a movement: a wall that stands askew stops
+// it, and one that faces straight across is passed along. One thread asks it at a time per character, and many at once.
 
 typedef struct moved {
     purr_float3 position;
@@ -47,6 +49,7 @@ typedef struct mover {
     b3QueryFilter filter;
     b3Capsule shape; // Around its place, grown by the skin
     bool z_up;       // Up is +z, and +y where not
+    b3Vec3 across;   // The normal of the upright plane it's held to, or zero
     float walkable;  // The cosine of the slope limit: ground whose normal is less up than this is too steep
     bool body;       // What stopped it on its sides, or turned it, is a dynamic body
     mover_plane planes[MOVER_PLANES];
@@ -69,6 +72,11 @@ static b3Vec3 upward(const mover *m, const float up)
 static b3Vec3 level(const mover *m, const b3Vec3 v)
 {
     return m->z_up ? (b3Vec3){v.x, v.y, 0} : (b3Vec3){v.x, 0, v.z};
+}
+
+static bool is_held(const mover *m)
+{
+    return m->across.x != 0 || m->across.y != 0 || m->across.z != 0;
 }
 
 // Each plane a shape gives, kept in the order of (shape, index); where there are more than room, the last in that
@@ -161,7 +169,14 @@ static bool mover_slide(mover *m, b3Vec3 *p, const b3Vec3 motion)
                     plane.offset = plane.offset / across;
                 }
             }
-            m->solving[i] = (b3CollisionPlane){plane, FLT_MAX, 0, true};
+            float most = FLT_MAX;
+            if (is_held(m)) {
+                const b3Vec3 in = b3MulSub(plane.normal, b3Dot(plane.normal, m->across), m->across);
+                const float along = b3Length(in);
+                if (along > 1.0e-3f) plane = (b3Plane){b3MulSV(1 / along, in), plane.offset / along};
+                else most = 0; // It faces across: nothing it could push the character is in the plane
+            }
+            m->solving[i] = (b3CollisionPlane){plane, most, 0, true};
         }
         const b3PlaneSolverResult solved = b3SolvePlanes(b3Sub(target, *p), m->solving, m->count);
         for (int32_t i = 0; i < m->count; i++) {
@@ -171,7 +186,8 @@ static bool mover_slide(mover *m, b3Vec3 *p, const b3Vec3 motion)
         }
         const float fraction = mover_cast(m, *p, solved.delta);
         if (fraction < 1 && b3Dot(solved.delta, motion) > 0) met = true;
-        const b3Vec3 delta = b3MulSV(fraction, solved.delta);
+        b3Vec3 delta = b3MulSV(fraction, solved.delta);
+        if (is_held(m)) delta = b3MulSub(delta, b3Dot(delta, m->across), m->across); // What rounding left of it
         *p = b3Add(*p, delta);
         if (b3LengthSquared(delta) < tolerance * tolerance) break;
     }
@@ -236,16 +252,27 @@ static float mover_size(const float x)
 // Physics.Move: where a character whose capsule is `s` gets to from `from` along `motion`, and what it touched
 // (MOVER_SIDES, MOVER_ABOVE, MOVER_BELOW and MOVER_BODY). A motion shorter than `least` doesn't move it, and a place or a motion that
 // isn't a number, or is beyond MOVER_FAR, leaves it where it is, touching nothing. With no world (`stamp` 0, a match
-// nothing has stepped), or with its capsule off, there's nothing to meet. `walkable` is the cosine of the slope limit, which Purr works out.
+// nothing has stepped), or with its capsule off, there's nothing to meet. `held` is the normal of the upright plane it
+// keeps to, its part up passed by, and none where that's nothing. `walkable` is the cosine of the slope limit, which Purr works out.
 moved b3t_move_character(const int64_t stamp, const capsule *s, const purr_float3 from, const purr_float3 motion,
                          const float walkable, const float step_offset, const float skin, const float least, const bool z_up,
+                         const purr_float3 held,
                          const int64_t *gone, const int32_t gone_count, const int64_t *gone_shapes,
                          const int32_t gone_shape_count, const int64_t ignore, const int64_t query_category,
                          const int64_t query_mask)
 {
     moved out = {from, 0};
     if (!mover_within(from) || !mover_within(motion) || !mover_within(s->offset)) return out;
-    const b3Vec3 along = vec(motion);
+    b3Vec3 along = vec(motion);
+    b3Vec3 across = {0, 0, 0};
+    if (mover_within(held)) {
+        const b3Vec3 flat = {held.x, z_up ? held.y : 0, z_up ? 0 : held.z};
+        const float size = b3Length(flat);
+        if (size > 0) {
+            across = b3MulSV(1 / size, flat);
+            along = b3MulSub(along, b3Dot(along, across), across);
+        }
+    }
     const float length = b3Length(along);
     if (length < (least > 0 ? least : 0) || length == 0) return out;
     const world *w = stamp != 0 ? at(stamp) : NULL;
@@ -264,6 +291,7 @@ moved b3t_move_character(const int64_t stamp, const capsule *s, const purr_float
                      .gone_shape_count = gone_shape_count},
                .filter = {.categoryBits = (uint64_t)query_category, .maskBits = (uint64_t)query_mask},
                .z_up = z_up,
+               .across = across,
                .walkable = walkable == walkable ? walkable : 1};
     m.shape = (b3Capsule){b3Sub(vec(s->offset), upward(&m, reach)), b3Add(vec(s->offset), upward(&m, reach)), radius + mover_size(skin) + B3_LINEAR_SLOP};
     const b3Vec3 start = vec(from);

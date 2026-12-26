@@ -1224,9 +1224,10 @@ namespace Match
 	/**
 	 * Takes this Actor along Motion as far as its capsule can go: it slides along walls, climbs steps up to MaxStepHeight
 	 * where it goes sideways, and takes ground steeper than WalkableFloorAngle for a wall. The capsule stands up however the
-	 * Actor is turned. A UPurrCharacterMovement walks by this; call it to write a movement of your own.
+	 * Actor is turned. With a PlaneNormal it keeps to the upright plane that faces that way, for a side scroller: (0, 1, 0)
+	 * for the XZ plane. A UPurrCharacterMovement walks by this; call it to write a movement of your own.
 	 */
-	inline FCapsuleMove MoveCapsule(const FVector& Motion, float MaxStepHeight = 45, float WalkableFloorAngle = 45)
+	inline FCapsuleMove MoveCapsule(const FVector& Motion, float MaxStepHeight = 45, float WalkableFloorAngle = 45, const FVector& PlaneNormal = FVector::ZeroVector)
 	{
 		return Purr::Outside<FCapsuleMove>(TEXT("Match::MoveCapsule"));
 	}
