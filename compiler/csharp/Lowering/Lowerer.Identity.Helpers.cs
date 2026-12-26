@@ -225,7 +225,7 @@ namespace PurrNet.Cheetah.CSharp
                 if (!(m.GetSymbolInfo(call).Symbol is IMethodSymbol called))
                     return null;
                 return called.DeclaringSyntaxReferences.Length > 0 || called.ReducedFrom != null ? EngineHelper(called)
-                    : NamedLater(call, m, m.GetEnclosingSymbol(call.SpanStart)?.ContainingType) is IMethodSymbol later ? EngineHelper(later) : null;
+                    : CalledName(call) is "Invoke" or "InvokeRepeating" or "StartCoroutine" && NamedLater(call, m, m.GetEnclosingSymbol(call.SpanStart)?.ContainingType) is IMethodSymbol later ? EngineHelper(later) : null;
             }
             if (!(e is SimpleNameSyntax || e is MemberAccessExpressionSyntax) || !(e.Parent is ArgumentSyntax))
                 return null;
@@ -274,6 +274,8 @@ namespace PurrNet.Cheetah.CSharp
             }
         }
 
+        static readonly HashSet<string> OwnerNames = new HashSet<string>(StringComparer.Ordinal) { "isOwner", "IsOwner" };
+
         static bool IsOwnerRead(SyntaxNode node, CachedModel m) =>
             node is SimpleNameSyntax { Identifier: { ValueText: "isOwner" or "IsOwner" } } name && m.GetSymbolInfo(name).Symbol is IPropertySymbol { IsStatic: false } read && IsIdentityBase(read.ContainingType);
 
@@ -281,6 +283,7 @@ namespace PurrNet.Cheetah.CSharp
         // raise is both sides', and what stays the lowering's is asked nothing. A read of `isOwner` is one too
         IEnumerable<SyntaxNode> EngineLines(MethodDeclarationSyntax syntax, CachedModel m, IMethodSymbol method)
         {
+            bool owners = syntax.SyntaxTree.Named(OwnerNames).In(syntax).Count > 0;
             if (syntax.ExpressionBody != null)
             {
                 foreach (var line in Lines(syntax.ExpressionBody.Expression))
@@ -292,14 +295,16 @@ namespace PurrNet.Cheetah.CSharp
             foreach (var line in Statement(syntax.Body))
                 yield return line;
 
-            IEnumerable<SyntaxNode> Lines(SyntaxNode node)
+            IEnumerable<SyntaxNode> Lines(SyntaxNode node, bool none = false) // (`none`: known to ask nothing of the engine)
             {
+                if (none && !owners)
+                    yield break;
                 if (IsViewCall(node, m, out _))
                     yield break;
                 // (nothing of a static method that uses the engine was ever the simulation's: PlainMethod)
-                if (AsksUnity(node, m) && !IsRaise(node, m) && (method.IsStatic && ownAsk > 0 || !KeptAsItIs(node, m)))
+                if (!none && AsksUnity(node, m) && !IsRaise(node, m) && (method.IsStatic && ownAsk > 0 || !KeptAsItIs(node, m)))
                     yield return node;
-                else if (node.DescendantNodesAndSelf().FirstOrDefault(n => IsOwnerRead(n, m)) is SyntaxNode owner)
+                else if (owners && node.DescendantNodesAndSelf().FirstOrDefault(n => IsOwnerRead(n, m)) is SyntaxNode owner)
                     yield return owner;
             }
 
@@ -321,7 +326,7 @@ namespace PurrNet.Cheetah.CSharp
                             yield break;
                         }
                         foreach (var head in heads)
-                            foreach (var line in Lines(head))
+                            foreach (var line in Lines(head, none: true))
                                 yield return line;
                         under = s is SwitchStatementSyntax @switch ? @switch.Sections.SelectMany(section => section.Statements) : inner;
                         break;

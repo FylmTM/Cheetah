@@ -2,7 +2,10 @@
 // simulated classes, with no analyzer and with the package's. What it adds is what a game with everything in
 // Assembly-CSharp waits for at each change.
 //
-//   node tools/bench_analyzer.mjs [--plain 1000] [--simulated 40] [--rounds 3] [--saves 8] [--analyzer <dll>] [--against <dll>] [--keep <folder>]
+//   node tools/bench_analyzer.mjs [--plain 1000] [--simulated 40] [--helpers 0] [--rounds 3] [--saves 8] [--analyzer <dll>] [--against <dll>] [--keep <folder>]
+//
+// --helpers gives each simulated class that many rounds of methods with no mark, which call each other: which side each
+// is on is worked out from what it does (Lowerer.Identity.Helpers.cs).
 //
 // Two times each: a first compile, by a compiler just started, and a save, by a compiler that has compiled the game
 // before, as the one Unity keeps has: a line of a plain file changes and the game is compiled again, --saves times.
@@ -19,14 +22,14 @@ import { fileURLToPath } from "node:url";
 
 const repo = dirname(dirname(fileURLToPath(import.meta.url)));
 const shipped = join(repo, "unity/dev.purrnet.cheetah/Runtime/Api/Analyzer/PurrNet.Cheetah.CSharp.Analyzer.dll");
-const opts = { plain: 1000, simulated: 40, rounds: 3, saves: 8, analyzer: shipped, against: null, keep: null };
+const opts = { plain: 1000, simulated: 40, helpers: 0, rounds: 3, saves: 8, analyzer: shipped, against: null, keep: null };
 for (let i = 2; i < process.argv.length; i += 2) {
     const name = process.argv[i].slice(2), value = process.argv[i + 1];
     if (!process.argv[i].startsWith("--") || !(name in opts) || value === undefined) {
-        console.error("usage: node tools/bench_analyzer.mjs [--plain N] [--simulated N] [--rounds N] [--saves N] [--analyzer <dll>] [--against <dll>] [--keep <folder>]");
+        console.error("usage: node tools/bench_analyzer.mjs [--plain N] [--simulated N] [--helpers N] [--rounds N] [--saves N] [--analyzer <dll>] [--against <dll>] [--keep <folder>]");
         process.exit(2);
     }
-    opts[name] = typeof opts[name] === "number" ? Math.max(1, Number(value)) : resolve(value);
+    opts[name] = typeof opts[name] === "number" ? Math.max(name === "helpers" ? 0 : 1, Number(value)) : resolve(value);
 }
 
 function run(exe, args, cwd = repo, env = process.env) {
@@ -38,6 +41,17 @@ function run(exe, args, cwd = repo, env = process.env) {
 }
 
 // ---- The game ----
+
+// Methods with no mark, four a round: maths, a change of the match, a read of it, and what a view shows, each calling the
+// round before
+const helpers = i => Array.from({ length: opts.helpers }, (_, k) => `
+        static float Curve${k}(float t, int seed) { float sum = ${k ? `Curve${k - 1}(t, seed + 1)` : "0f"}; for (int n = 0; n < 4; n++) sum += Mathf.Lerp(t, seed, n * 0.25f) * (n % 2 == 0 ? 1f : -1f); return sum; }
+        void Gain${k}(int amount) { var slot = Find(amount); if (slot != null) { slot.count += amount; slot.weight = Curve${k}(slot.weight, kills); } best = Mathf.Max(best, Worth${k}()); ${k ? `Gain${k - 1}(amount + 1);` : "health += amount;"} }
+        int Worth${k}() { int sum = health + ${k ? `Worth${k - 1}()` : "0"}; foreach (var slot in slots) if (slot.count > sum) sum += slot.id * best; return sum; }
+        void Draw${k}(float size) { var at = model.localPosition; at.x = Curve${k}(size, Worth${k}()); model.localPosition = at; model.localScale = Vector3.one * (size + at.y); ${k ? `Draw${k - 1}(size * 0.5f);` : ""} }`).join("\n")
+    + (opts.helpers ? `
+        [Simulate] void StepHelpers() { Gain${opts.helpers - 1}(kills); }
+        [View] void ShowHelpers() { Draw${opts.helpers - 1}(health); }` : "");
 
 // One of the simulated classes, with what the lowering reads twice or searches the assembly for: a data class changed
 // through a list, elements asked for that may not be there, a comparison, an event, a tag, a kept body, a command.
@@ -94,7 +108,7 @@ namespace Game.Units
         }
 
         [Command, WithOwnership] void Heal(int amount) { health += amount; }
-        [View] void Show() { model.localScale = Vector3.one * health; }
+        [View] void Show() { model.localScale = Vector3.one * health; }${helpers(i)}
     }
 }
 `;

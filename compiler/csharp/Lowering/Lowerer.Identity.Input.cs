@@ -38,7 +38,7 @@ namespace PurrNet.Cheetah.CSharp
         static bool InInputSystem(ITypeSymbol type)
         {
             var ns = type?.ContainingNamespace;
-            if (ns == null || ns.IsGlobalNamespace) return false;
+            if (ns == null || ns.Name.Length == 0) return false;
             // ...and a touch screen's fingers (`Touchscreen.current.touches`, a ReadOnlyArray of them)
             return NamespaceEquals(ns, "UnityEngine.InputSystem.Controls")
                 || NamespaceEquals(ns, "UnityEngine.InputSystem") && InputDevices.Contains(type.Name)
