@@ -1,0 +1,20 @@
+// What the editor writes of a level (PurrBuild.cpp, PurrBodies.cpp): a floor of Unreal's own, a car of a class as its
+// prefab, whose UPurrCarComponent is as its constructor left it, and what tunes it
+prefab Class_APedalCar
+{
+    ASimulatedActor; APedalCar { FrontLeft = PurrWheel0, FrontRight = PurrWheel1, RearLeft = PurrWheel2, RearRight = PurrWheel3 }; UPurrCarComponent { TopSpeed = 1500 };
+    Box3D.Body { type = Box3D.BodyType.Dynamic, mass = 1500 }; Box3D.Target;
+    Box3D.CollisionFilter { category = 2, mask = 4294967279 }; Box3D.Box { size = float3(400, 180, 20), density = 0.001 }; Transform;
+    entity PurrWheel0 { Box3D.Part { of = this.root }; Box3D.Wheel { center = float3(130, -80, -15), rotation = quaternion(0.5, 0.5, 0.5, 0.5), radius = 35, mass = 20, dampingRate = 2500, suspensionDistance = 30, forceAppPointDistance = 0, spring = 35000, damper = 4500, targetPosition = 0.5, substepSpeed = 500, category = 2, mask = 3 }; UPurrWheelComponent { Which = 1 }; }
+    entity PurrWheel1 { Box3D.Part { of = this.root }; Box3D.Wheel { center = float3(130, 80, -15), rotation = quaternion(0.5, 0.5, 0.5, 0.5), radius = 35, mass = 20, dampingRate = 2500, suspensionDistance = 30, forceAppPointDistance = 0, spring = 35000, damper = 4500, targetPosition = 0.5, substepSpeed = 500, category = 2, mask = 3 }; UPurrWheelComponent { Which = 2 }; }
+    entity PurrWheel2 { Box3D.Part { of = this.root }; Box3D.Wheel { center = float3(-130, -80, -15), rotation = quaternion(0.5, 0.5, 0.5, 0.5), radius = 35, mass = 20, dampingRate = 2500, suspensionDistance = 30, forceAppPointDistance = 0, spring = 35000, damper = 4500, targetPosition = 0.5, substepSpeed = 500, category = 2, mask = 3 }; UPurrWheelComponent { Which = 3 }; }
+    entity PurrWheel3 { Box3D.Part { of = this.root }; Box3D.Wheel { center = float3(-130, 80, -15), rotation = quaternion(0.5, 0.5, 0.5, 0.5), radius = 35, mass = 20, dampingRate = 2500, suspensionDistance = 30, forceAppPointDistance = 0, spring = 35000, damper = 4500, targetPosition = 0.5, substepSpeed = 500, category = 2, mask = 3 }; UPurrWheelComponent { Which = 4 }; }
+}
+
+event(EarlySpawned) Rig(with Main)
+{
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(0, 0, -50) }, Box3D.Box { size = float3(100000, 100000, 100), density = 0.001 },
+        Box3D.CollisionFilter { category = 1, mask = 0xFFFFFFEF });
+    Entity racer = Spawn(Class_APedalCar, Transform { localPosition = float3(0, 0, 82) });
+    Spawn(ASimulatedActor, ATuner { Racer = racer }, Transform);
+}
