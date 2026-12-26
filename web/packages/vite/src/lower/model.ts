@@ -55,6 +55,8 @@ export type PType =
     | { readonly k: "event"; readonly name: string; readonly of: SimClass | null; readonly physics?: 2 | 3 }
     /** Physics BodyType enum ("static" | "kinematic" | "dynamic"). */
     | { readonly k: "bodyType" }
+    /** Which wheels a Physics3D.Car's engine turns ("rear" | "front" | "all"). */
+    | { readonly k: "carDrive" }
     /** Physics RayHit struct (3D or 2D), or what a wheel stands on (`wheel`: Physics3D.WheelHit). Null where it has no entity. */
     | { readonly k: "rayHit"; readonly dim: 2 | 3; readonly wheel?: true }
     /** A built-in physics component parameter (e.g. `body: Physics3D.Body`, `box: Physics2D.BoxCollider`). */
@@ -75,6 +77,7 @@ export const PLAYER: PType = { k: "player" };
 export const VOID: PType = { k: "void" };
 export const TEXT: PType = { k: "text" };
 export const BODY_TYPE: PType = { k: "bodyType" };
+export const CAR_DRIVE: PType = { k: "carDrive" };
 export const GEO_MESH: PType = { k: "geoMesh" };
 export const GEO_BOUNDS: PType = { k: "geoBounds" };
 export const NAV_MESH: PType = { k: "navMesh" };
@@ -138,6 +141,7 @@ export function purrType(type: PType): string {
     case "input": return type.of.name;
     case "event": return type.name;
     case "bodyType": return "BodyType";
+    case "carDrive": return "Box3D.CarDrive";
     case "rayHit": return type.wheel ? "Box3D.WheelGround" : "RayHit";
     case "physicsComp": return type.purr;
     case "wheel": return "Entity<Box3D.Wheel>";
@@ -187,6 +191,7 @@ export function spoken(type: PType): string {
     case "input": return `a ${type.of.name}`;
     case "event": return type.of ? `a ${type.name}` : type.physics ? `a Physics${type.physics}D.${type.name}` : `an Events.${type.name}`;
     case "bodyType": return "a BodyType";
+    case "carDrive": return "a Physics3D.CarDrive";
     case "rayHit": return `a Physics${type.dim}D.${type.wheel ? "WheelHit" : "RayHit"}`;
     case "physicsComp": return `a Physics${type.dim}D.${type.name}`;
     case "wheel": return "a Physics3D.WheelCollider";
