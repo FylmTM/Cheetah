@@ -5,7 +5,8 @@
 A cube for each player, moved with the arrow keys, played by two people. It takes two scripts and about ten minutes.
 Every page is listed in [index.md](index.md).
 
-You need Unity 2022.3 or newer, and [git](https://git-scm.com/downloads), which Unity installs packages with.
+Cheetah supports Unity 2022.3 and newer. Unity 7 is in beta, so support for it is too. You also need
+[git](https://git-scm.com/downloads), which Unity installs packages with.
 
 ## 1. Install
 

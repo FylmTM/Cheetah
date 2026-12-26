@@ -38,7 +38,7 @@ namespace Yard
         public Transform byHand;
         public int steps;
         public float farthestSlip;
-        [Local] public Named heard;     // What the first Checked named, as this machine heard it
+        [Local, System.NonSerialized] public Named heard; // What the first Checked named, as this machine heard it
         [Local] public int heardAt;
         public int Steps => steps;
 

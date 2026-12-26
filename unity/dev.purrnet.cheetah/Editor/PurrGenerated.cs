@@ -126,7 +126,9 @@ namespace PurrNet.Cheetah.Editor
         // loaded the others, or copied there by another tool. Writing the folder again changes nothing for it.
         internal static string Unlisted()
         {
+#pragma warning disable CS0618 // Unity 6000.0 has no other
             var assembly = Array.Find(CompilationPipeline.GetAssemblies(AssembliesType.Editor), a => a.name == AssemblyName);
+#pragma warning restore CS0618
             var root = Path.Combine(PurrSettings.ProjectFolder, Folder);
             if (assembly == null || !Directory.Exists(root)) return null;
             var listed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
