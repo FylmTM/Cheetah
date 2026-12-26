@@ -442,6 +442,7 @@ namespace PurrNet.Cheetah.Unity
                     if (to.direction != was.direction) capsule.direction = (CapsuleDirection2D)to.direction;
                     break;
 #endif
+                default: break; // (Without either module the switch would be empty, which the compiler warns of)
             }
         }
     }
