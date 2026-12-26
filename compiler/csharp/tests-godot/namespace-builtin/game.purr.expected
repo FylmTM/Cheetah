@@ -1,0 +1,44 @@
+settings
+{
+    title = "NamespaceBuiltin";
+    tickRate = 60;
+}
+
+scene Main { }
+
+namespace Shards
+{
+    input Steer
+    {
+        float turn;
+    }
+
+    int Rules_Clip(int ammo)
+    {
+        return ammo > 30 ? 30 : ammo;
+    }
+}
+
+namespace Shards.Weapons
+{
+    component Gun
+    {
+        int Ammo = 40;
+    }
+
+    event(EarlySpawned) Gun_Init(with Main)
+    {
+        Spawn(Gun);
+    }
+
+    command(int ammo) Gun_Refill(mut Gun gun, with ownership)
+    {
+        gun.Ammo = Shards.Rules_Clip(ammo);
+    }
+
+    [Tick]
+    system Gun_Fire(mut Gun gun, Shards.Steer steer)
+    {
+        if (steer.turn > 0.0) gun.Ammo = Shards.Rules_Clip(gun.Ammo) - 1;
+    }
+}

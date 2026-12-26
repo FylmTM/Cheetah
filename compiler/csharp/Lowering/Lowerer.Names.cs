@@ -20,18 +20,21 @@ namespace PurrNet.Cheetah.CSharp
 {
     public sealed partial class Lowerer
     {
-        // A namespace is emitted once. Only its first segment competes with built-in names.
+        // A namespace is emitted once. A word of Purr's can only start one written `@word`, which its types' names,
+        // as the host asks for them, would not have; after a `.` it is a name like any other. What the language has
+        // built in (`Shards`) may start one: purrc tells the two apart.
         void CheckNamespace(INamespaceSymbol ns, string emitted, SyntaxToken fallback)
         {
             for (int end = emitted.Length; end > 0 && ns != null && !ns.IsGlobalNamespace; ns = ns.ContainingNamespace)
             {
                 string part = ns.Name;
                 int start = end - part.Length;
-                if (HasNonAscii(part) || start == 0 && (PurrWords.Builtin.Contains(part) || PurrWords.Words.Contains(part) || part.StartsWith("purr_", StringComparison.Ordinal)))
-                {
-                    var location = ns.Locations.FirstOrDefault(l => l.SourceTree == fallback.SyntaxTree) ?? fallback.GetLocation();
-                    Report(location, "PCS0038", $"`{part}` can't be used in a namespace in simulated code. Use ASCII letters, digits and underscores, like `GameLogic`.");
-                }
+                string refused = HasNonAscii(part) ? $"`{part}` can't be used in a namespace in simulated code. Use only A-Z, a-z, digits and underscores."
+                    : start == 0 && PurrWords.Words.Contains(part) ? $"`{part}` is a reserved word in simulated code, so a namespace can't start with it. Rename it to `Game{Capitalize(part)}`."
+                    : start == 0 && part.StartsWith("purr_", StringComparison.Ordinal) ? $"Names starting with `purr_` are reserved for generated code. Rename `{part}`."
+                    : null;
+                if (refused != null)
+                    Report(ns.Locations.FirstOrDefault(l => l.SourceTree == fallback.SyntaxTree) ?? fallback.GetLocation(), "PCS0038", refused);
                 end = start - 1;
             }
         }

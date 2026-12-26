@@ -1391,6 +1391,32 @@ bool builtin_describe(const str owner, const str name, sb *out)
     return false;
 }
 
+bool builtin_has(const str owner, const str name)
+{
+    // What the checker takes by its name (check_method), which has no signature here
+    static const struct {
+        const char *owner, *names[16];
+    } spoken[] = {
+        {"Task", {"Count", "CancelAll"}},
+        {"Scene", {"Load", "Switch", "Unload", "IsPrepared", "Finish", "JoinAgain", "Keep", "Of"}},
+        {"Json", {"Read", "Write"}},
+        {"Audience", {"All", "None", "Only", "From"}},
+        {"Visibility", {"CreateGroup", "Set", "DestroyGroup", "IsClientHidden"}},
+        {"Web", {"Request"}},
+        {"Storage", {"Save", "Load", "Delete", "List"}},
+        {"Application", {"Quit"}},
+        {"string", {"FromBytes"}},
+    };
+    for (size_t i = 0; i < sizeof spoken / sizeof spoken[0]; i++) {
+        if (!str_eq_c(owner, spoken[i].owner)) continue;
+        for (int k = 0; k < 16 && spoken[i].names[k]; k++) {
+            if (str_eq_c(name, spoken[i].names[k])) return true;
+        }
+    }
+    sb said = {0};
+    return builtin_describe(owner, name, &said);
+}
+
 void builtin_each_signature(void (*visit)(void *user, const builtin_signature_info *s), void *user)
 {
     build_signatures();

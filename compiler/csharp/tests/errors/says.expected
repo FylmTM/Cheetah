@@ -14,6 +14,9 @@ PCS0038 `Path` is a built-in name in simulated code. Rename a struct to `GamePat
 PCS0038 `component` is a reserved word in simulated code. Rename a struct to `GameComponent`.
 PCS0038 Names starting with `purr_` are reserved for generated code. Rename `purr_steps`.
 PCS0038 `épaisseur` can't name a constant in simulated code. Use only A-Z, a-z, digits and underscores.
+PCS0038 `system` is a reserved word in simulated code, so a namespace can't start with it. Rename it to `GameSystem`.
+PCS0038 Names starting with `purr_` are reserved for generated code. Rename `purr_yard`.
+PCS0038 `Dépôt` can't be used in a namespace in simulated code. Use only A-Z, a-z, digits and underscores.
 
 # UnityEngine's type where the API has one of its name (Mistakes.cs): which is which, and how to name the API's
 PCS0017 Replace `UnityEngine.Transform` with `PurrNet.Cheetah.Builtins.Transform`.

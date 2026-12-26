@@ -10,6 +10,10 @@
 // the engine's other such names, or a built-in type?
 bool builtin_owner(str name);
 
+// Whether the language has `owner.name`: Math.Sin, Shards.Owns, Scene.Load. A game's namespace may be named as an owner
+// is, and what it declares under any other name is its own.
+bool builtin_has(str owner, str name);
+
 // Whether `name` is a clock's, as code asks Frame for one, in any case:
 // Frame.time, Frame.elapsed, Frame.Now(). Frame has 'dt' alone, so the error
 // says what to write instead.

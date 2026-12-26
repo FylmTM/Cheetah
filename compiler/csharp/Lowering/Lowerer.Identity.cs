@@ -1481,7 +1481,7 @@ namespace PurrNet.Cheetah.CSharp
             for (var outer = type.ContainingType; outer != null; outer = outer.ContainingType)
                 name = outer.MetadataName + "+" + name;
             var ns = type.ContainingNamespace;
-            return ns == null || ns.IsGlobalNamespace ? name : ns.ToDisplayString() + "." + name;
+            return ns == null || ns.IsGlobalNamespace ? name : ns.ToDisplayString().Replace("@", "") + "." + name;
         }
 
         // Whether Unity serializes the field: public or [SerializeField], and not static, readonly or [NonSerialized].

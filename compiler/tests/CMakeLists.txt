@@ -2965,6 +2965,8 @@ purr_e2e_test(multi_file SOURCES e2e/multi_file/a_physics.purr e2e/multi_file/b_
     e2e/multi_file/c_combat.purr e2e/multi_file/d_items.purr)
 purr_e2e_test(namespace_blocks SOURCES e2e/namespace_blocks/a_game.purr e2e/namespace_blocks/b_more.purr
     e2e/namespace_blocks/c_tools.purr) # `namespace Name { ... }`: several in a file, one opened twice, blocks in blocks
+purr_e2e_test(namespace_builtin SOURCES e2e/namespace_builtin/a_game.purr
+    PACKAGES Ranges e2e/namespace_builtin/Ranges/ranges.purr) # `namespace Math`: the language's names, then its own
 # What a game declares itself comes before what a namespace it imports has by that name
 purr_e2e_test(using_own SOURCES e2e/using_own/a_lib.purr e2e/using_own/a_other.purr e2e/using_own/b_game.purr
     e2e/using_own/c_inner.purr)

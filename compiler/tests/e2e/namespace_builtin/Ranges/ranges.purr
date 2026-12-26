@@ -1,0 +1,7 @@
+namespace Ranges;
+
+// The language's Max, in a game with a `namespace Math`
+int Largest(int a, int b)
+{
+    return Math.Max(a, b);
+}
