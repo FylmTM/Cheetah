@@ -466,6 +466,10 @@ It pushes the bodies it walks into and presses down on the one it stands on, as 
 Standing Downward Force Scale). A crate of 40 kg goes ahead of it, one of 200 kg slows it down, and one too heavy for the
 force stays where it is. Untick **Enable Physics Interaction**, and it pushes nothing.
 
+For a side scroller, tick **Constrain to Plane**: it keeps to the plane it's placed in, whatever it's told, thrown by or
+stands on, and a wall that stands askew stops it. **Plane Constraint Normal** is the way the plane faces: (0, 1, 0) is the
+XZ plane, (1, 0, 0) the YZ plane. A movement of your own gives it to `MoveCapsule` last.
+
 Swimming, flying and root motion aren't there yet.
 
 ## Hitting what a player saw
