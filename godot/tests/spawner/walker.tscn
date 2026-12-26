@@ -1,0 +1,12 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://tests/spawner/walker.gd" id="walker"]
+
+[sub_resource type="CapsuleShape3D" id="body"]
+
+[node name="Walker" type="CharacterBody3D"]
+script = ExtResource("walker")
+mark = 3
+
+[node name="Shape" type="CollisionShape3D" parent="."]
+shape = SubResource("body")

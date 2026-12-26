@@ -40,11 +40,14 @@ static func describe(root: Node, node: Node2D, simulated: Dictionary) -> Diction
 		d["more"] = more
 		return d
 	var body := _body(root, node)
-	if cls == "" and body.get("type", "") in ["", "Area"]:
+	var spawner := PurrLowerSpawner.is_spawner(node)
+	if cls == "" and body.get("type", "") in ["", "Area"] and not spawner:
 		return {}
 	d["body"] = body
 	d["carried"] = PurrLowerCarried.above(root, node, simulated, body)
-	if cls != "" and body.is_empty():
+	if spawner:
+		d["spawner"] = PurrLowerSpawner.describe(node, world_of(root, node), func(n: Node2D) -> Transform2D: return world_of(root, n))
+	if (cls != "" or spawner) and body.is_empty():
 		d["parent"] = _build().simulated_above(root, node, simulated)
 	return d
 

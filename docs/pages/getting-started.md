@@ -517,6 +517,11 @@ To spawn players with no code, use **Add Component > PurrNet Cheetah > Player Sp
 prefab, spawn points, and what happens when a player leaves.
 :::
 
+:::godot godot-csharp
+To spawn players with no code, add a **PurrPlayerSpawner3D** node in place of this class. It has a player scene, spawn
+points, and what happens when a player leaves.
+:::
+
 :::unreal
 To spawn players with no code, drag **Purr Player Spawner** into the level from **Place Actors > PurrNet Cheetah** in
 place of this class, and set its **Player Class**. Players appear at the level's Player Starts, or at points of its own.

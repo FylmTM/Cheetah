@@ -483,6 +483,7 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	var everywhere := scene.duplicate()   # the nodes of every scene the match has: the main scene's, and its levels'
 	for k in range(1, levels.size()):
 		everywhere.append_array(levels[k].scene)
+	var spawners := _spawners(scene)   # before the scenes' own physics is looked at: what they spawn may have it
 	for n in everywhere:
 		if n.get("body", {}).size() > 0:
 			physics = true
@@ -580,6 +581,8 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 		_emit(PurrLowerVehicle.driven(), "", 0)
 	if wheels_shown:
 		_emit(PurrLowerVehicle.SHOWN.replace("\r", ""), "", 0)
+	if spawners.any:
+		_emit(PurrLowerSpawner.text(spawners.made), "", 0)
 	_heard_taps()
 	_godot_helpers()
 	_actions()
@@ -3759,7 +3762,7 @@ func _classes_on(n: Dictionary) -> Array:
 # Whether a node is scenery, which nothing moves but a node above it and no code of the match's is on: the runner has
 # nothing to show of it
 static func _still(n: Dictionary) -> bool:
-	return not n.has("wheel") and not n.has("moved") and n.get("class", "") == "" and n.get("components", []).is_empty() and n.body.get("type", "") == "Static"
+	return not n.has("wheel") and not n.has("moved") and not n.has("spawner") and n.get("class", "") == "" and n.get("components", []).is_empty() and n.body.get("type", "") == "Static"
 
 
 # The components of a node's SimulatedComponent children, which go on its entity, with the Inspector's values; each is
@@ -3952,7 +3955,7 @@ func _place_3d(n: Dictionary, position: String, rotation: String) -> Array:
 	var body: Dictionary = n.get("body", {})
 	if body.is_empty():
 		# No class of its own: a plain Node3D is an entity only where it carries components
-		if n.get("class", "") == "" and n.get("components", []).is_empty():
+		if n.get("class", "") == "" and n.get("components", []).is_empty() and not n.has("spawner"):
 			return []
 		return ["Transform { localPosition = %s, localRotation = %s, localScale = %s }" % [position, rotation, _float3(n.scale)]]
 	var settings := body_settings_3d(body)
@@ -4193,7 +4196,7 @@ static func body_settings_2d(body: Dictionary) -> Array:
 func _place_2d(n: Dictionary, position: String, angle: String) -> Array:
 	var body: Dictionary = n.get("body", {})
 	if body.is_empty():
-		if n.get("class", "") == "":
+		if n.get("class", "") == "" and not n.has("spawner"):
 			return []
 		var p2: Vector2 = n.get("position", Vector2.ZERO)
 		var sc2: Vector2 = n.get("scale", Vector2.ONE)
@@ -4659,6 +4662,40 @@ func scene_of(path: String) -> int:
 	if _classes.has(info.get("class", "")):
 		_field_values(info.class, info.get("fields", {}))
 	return i
+
+
+# The player spawners of the match's scenes (PurrLowerSpawner): each given its scene's number, and what is wrong with one
+# said. {any: whether there is one, made: the scenes they spawn, for PurrLowerSpawner.text}
+func _spawners(scene: Array) -> Dictionary:
+	var made := {}
+	var any := false
+	var was := _file
+	for k in maxi(levels.size(), 1):
+		_file = levels[k].path if k > 0 else _scene_file()
+		for n: Dictionary in levels[k].scene if k > 0 else scene:
+			if not n.has("spawner"):
+				continue
+			any = true
+			if n.spawner.path == "":
+				warnings.append({"file": _file, "line": 0, "col": 0, "code": PurrLowerSpawner.CODE, "message": PurrLowerSpawner.empty(n)})
+				continue
+			var number := scene_of(n.spawner.path)
+			var cls: String = _scene_info[number].get("class", "")
+			if not _classes.has(cls):
+				cls = ""
+			var problem := PurrLowerSpawner.problem(n, cls, cls != "" and put_flat(_classes[cls].base))
+			if problem != "":
+				_error(0, 0, PurrLowerSpawner.CODE, problem)
+				continue
+			n.spawner["scene"] = number
+			if not _spawned.has(cls):
+				_spawned[cls] = {"file": _file, "line": 0, "col": 0}
+			var flat_scene := put_flat(_classes[cls].base)
+			var at := "flatPosition, flatRotation" if flat_scene else "position, rotation"
+			made[number] = {"number": number, "flat": flat_scene,
+				"spawn": "return Godot.Scenes.Spawn%s(%d, %s, Godot.Scenes.%s(%d, out _, out _), true, owner);" % [cls, number, at, cls, number]}
+	_file = was
+	return {"any": any, "made": made.values()}
 
 
 # For each class code instantiates: its scenes' values, and the Spawn of each (Godot.Scenes)
