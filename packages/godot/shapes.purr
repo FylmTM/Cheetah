@@ -1,14 +1,21 @@
 // A body's collision shape turned off and on (CollisionShape3D.disabled), moved and resized, for both of Godot's languages
+// Code may ask for these before any scene of the game has a shape it reaches
+#if PACKAGE_NAMED_ShapeSize || PACKAGE_NAMED_SetShapeSize || PACKAGE_NAMED_SetShapeRadius || PACKAGE_NAMED_SetShapeHeight || PACKAGE_NAMED_SetShapePosition || PACKAGE_NAMED_SetShapeEndA || PACKAGE_NAMED_SetShapeEndB
+#define SHAPES_SIZED
+#endif
+#if PACKAGE_NAMED_ShapeAs || PACKAGE_NAMED_ShapePositionOf || PACKAGE_NAMED_SizeOf || PACKAGE_NAMED_RadiusOf || PACKAGE_NAMED_HeightOf || PACKAGE_NAMED_EndAOf || PACKAGE_NAMED_EndBOf
+#define SHAPES_SIZED
+#endif
 namespace Godot;
 
-#if PACKAGE_NAMED_CollisionShape
+#if SHAPES_SIZED || PACKAGE_NAMED_CollisionShape || PACKAGE_NAMED_DisableShape || PACKAGE_NAMED_DisabledOf
 
 // One that simulated code can reach, on a Part of its body: its node has this `disabled` too, and, in a game whose code moves
 // or resizes one, this `position`, and its Shape these sizes
 component CollisionShape
 {
     bool disabled;
-#if PACKAGE_NAMED_ShapeSize
+#if SHAPES_SIZED
 #if PACKAGE_BOX3D
     float3 position;
     float3 size;
@@ -66,7 +73,7 @@ void DisableShape(mut World world, Entity shape, bool off)
 #endif
 }
 
-#if PACKAGE_NAMED_ShapeSize
+#if SHAPES_SIZED
 // ---------------------------------------------------------------------------
 // A shape's own size (`$CollisionShape3D.shape.size`) and its place on its body (`$CollisionShape3D.position`), set by code.
 // What its node says is in its CollisionShape, and the collider is made from that and from this, which is what the scene
