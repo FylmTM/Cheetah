@@ -1,4 +1,4 @@
-// A class whose fields name other objects' bodies, wheels, animators and character controllers, each of which the match keeps as the entity that has it: plain
+// A class whose fields name other objects' bodies, wheels, cars, animators and character controllers, each of which the match keeps as the entity that has it: plain
 // C# that reads one is handed the component on the object showing that entity, and what it writes of a [Local] one, or
 // passes to a command, is sent as that entity. One only plain C# uses stays Unity's own.
 
@@ -29,6 +29,7 @@ namespace Views
         public PurrAnimator rider;
         public PurrCharacterController walker;
         public CharacterController climber;
+        public PurrCar chased;
         public PurrWheelCollider spare; // The facts say it's Unity's: no simulated code uses it
         public int seen;
 
@@ -47,6 +48,7 @@ namespace Views
             if (rider != null) seen++;
             if (walker != null) seen++;
             if (climber != null) seen++;
+            if (chased != null) seen++;
             if (spare != null) seen++;
             aimed = towed;
         }

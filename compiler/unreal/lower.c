@@ -450,6 +450,7 @@ static void use(lowering *l, decl *d)
     if (d->used) return;
     d->used = true;
     l->grew = true;
+    l->physics |= str_eq_c(d->name, "UPurrCarComponent"); // Which is over the package's Car (cars.inc)
     if (!d->library) return;
     if (d->parent) use(l, d->parent);
     run_marked(d);
@@ -2673,6 +2674,7 @@ static void put_change(lowering *l, loc at, value to, const char *before, const 
 #include "cameras.inc"
 #include "geometry.inc"
 #include "chunks.inc"
+#include "cars.inc"
 #include "animator.inc"
 #include "timers.inc"
 #include "lifespans.inc"
@@ -7011,6 +7013,7 @@ static void pass(lowering *l, const unreal_game *game)
     }
     put_any_methods(l);
     put_physics(l);
+    put_cars(l);
     put_chunks(l);
     put_animators(l);
     put_helpers(l);

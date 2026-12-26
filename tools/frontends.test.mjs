@@ -387,6 +387,14 @@ test("tools/release.mjs --targets and .github/validate-plan.mjs read from regist
     assert.deepEqual(JSON.parse(plan.frontends).include.map((m) => m.part + (m.shard ?? "")), ["conformance", "godot1", "godot2", "godot3", "unreal1", "unreal2", "unreal3"]);
     assert.deepEqual(JSON.parse(plan.unity).include.filter((m) => m.project === "Identities" && m.editor === plan.editor).map((m) => m.part), ["1/2", "2/2"]);
 
+    // game-ci has images of Unity's releases alone: a beta runs in a release's
+    const unity = JSON.parse(planRun.stdout.match(/^unity=(.*)$/m)[1]).include;
+    assert.ok(unity.some((u) => u.editor.startsWith("7000.")), "Unity 7 is one of the editors");
+    for (const u of unity) {
+        assert.match(u.image, /^\d+\.\d+\.\d+f\d+$/);
+        if (/f\d+$/.test(u.editor)) assert.equal(u.image, u.editor);
+    }
+
     const winOnly = spawnSync(process.execPath, [join(ROOT, ".github/validate-plan.mjs")], {
         cwd: ROOT,
         env: { ...process.env, SYSTEMS: "windows", SUITES: "unreal web-packages", SHARDS: "1", EDITORS: "" },

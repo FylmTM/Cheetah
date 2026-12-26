@@ -203,5 +203,49 @@ namespace Yard.EditorTests
             }
             yield return new ExitPlayMode();
         }
+
+        // A car tuned in the Inspector while it plays
+        [UnityTest]
+        public IEnumerator ACarInTheInspectorIsTheMatchs()
+        {
+            Assert.IsTrue(PurrBuild.Now(), "the game builds: " + string.Join("\n", PurrBuild.Messages.Select(m => m.text)));
+            EditorSceneManager.OpenScene("Assets/Scenes/Pedals.unity", OpenSceneMode.Single);
+            yield return new EnterPlayMode();
+            {
+                PurrCar car = null;
+                var started = EditorApplication.timeSinceStartup;
+                while (true)
+                {
+                    var on = GameObject.Find("Racer");
+                    car = on != null ? on.GetComponent<PurrCar>() : null;
+                    var r = PurrRunner.current;
+                    if (r != null && r.running && car != null && !r.EntityOf(on).IsNull && car.speed > 1) break;
+                    Assert.Less(EditorApplication.timeSinceStartup - started, 60, "the match drives the Racer");
+                    yield return null;
+                }
+                var runner = PurrRunner.current;
+                Assert.IsTrue(runner.Pause(), $"the match pauses: {runner.travel.why}");
+                yield return Frames(2);
+                PurrInspected.Fill(car.gameObject);
+                var saved = new SerializedObject(car);
+                Assert.AreEqual(30f, saved.FindProperty("m_TopSpeed").floatValue, "looked at, it has what it was made with");
+                Assert.AreEqual((int)CarDrive.All, saved.FindProperty("m_Drive").intValue);
+                Change(car, s =>
+                {
+                    s.FindProperty("m_Drive").intValue = (int)CarDrive.Front;
+                    s.FindProperty("m_TopSpeed").floatValue = 12;
+                    s.FindProperty("m_BrakeForce").floatValue = 5;
+                    s.FindProperty("m_Downforce").floatValue = 1;
+                });
+                yield return Frames(2);
+                Assert.AreEqual(CarDrive.Front, car.drive, "the match's drive");
+                Assert.AreEqual(12f, car.topSpeed);
+                Assert.AreEqual(5f, car.brakeForce);
+                Assert.AreEqual(1f, car.downforce);
+                Assert.AreEqual(10f, car.reverseSpeed, "what wasn't changed is as it was");
+                Assert.IsTrue(runner.Resume());
+            }
+            yield return new ExitPlayMode();
+        }
     }
 }

@@ -247,7 +247,7 @@ static int physics_kind_named(const map_component *c)
 static bool physics_component(const map_component *c)
 {
     return physics_kind_named(c) >= 0 || c == &animator_component || c == &mesh_collider_component
-           || c == &chunk_viewer_component; // (PurrAnimator, PurrMeshCollider, PurrChunkViewer are baked like physics)
+           || c == &chunk_viewer_component || c == &car_component; // (each baked like physics)
 }
 
 // A reference at `path` to an object kept in the file itself (`{fileID: N}`, no GUID: a mesh ProBuilder made, or one a
@@ -817,6 +817,40 @@ static const owned *physics_wheel(const node *n)
     return physics_owned(n, PHYSICS_WHEEL);
 }
 
+// ...and whether one of its or of an object under it is on the body of `body`'s object
+static bool physics_wheels_under(const node *n, const node *body)
+{
+    if (n != body && physics_owned(n, PHYSICS_RIGIDBODY)) return false;
+    if (physics_wheel(n)) return true;
+    for (int i = 0; i < n->child_count; i++) {
+        if (physics_wheels_under(n->children[i], body)) return true;
+    }
+    return false;
+}
+
+// A PurrCar's settings: the name each is saved under, the Box3D package's, and what both start as
+static const struct {
+    const char *key, *field;
+    double starts;
+} car_fields[] = {
+    {"m_TopSpeed", "topSpeed", 40},
+    {"m_ReverseSpeed", "reverseSpeed", 10},
+    {"m_Acceleration", "acceleration", 6},
+    {"m_BrakeForce", "brakeForce", 9},
+    {"m_SteerAngle", "steerAngle", 35},
+    {"m_SteerAngleAtTopSpeed", "steerAngleAtTopSpeed", 8},
+    {"m_SteerSpeed", "steerSpeed", 120},
+    {"m_AntiRoll", "antiRoll", 0.5},
+    {"m_Downforce", "downforce", 0.3},
+};
+
+static void physics_car_read(owned *o, const yaml_node *body, const char *file)
+{
+    set_flat(o, PHYSICS_FROM, file);
+    flatten(o, "m_Drive", yaml_get(body, "m_Drive"));
+    for (size_t i = 0; i < sizeof car_fields / sizeof car_fields[0]; i++) flatten(o, car_fields[i].key, yaml_get(body, car_fields[i].key));
+}
+
 // ...and whether it has a WheelCollider of Unity's own
 static bool physics_unitys_wheel(const node *n)
 {
@@ -1118,6 +1152,16 @@ static void physics_unsaid(const emitter *e, const node *n)
     if (wheel && physics_said_here(e, wheel) && !physics_body(n)) {
         physics_warn(e, n, "a PurrWheelCollider and no PurrRigidbody", "so it holds nothing up and never touches the ground. "
                            "Add a PurrRigidbody to the car: this object, or one above it");
+    }
+    const owned *car = purr_extra_owned(n, &car_component);
+    if (car && physics_said_here(e, car)) {
+        if (!rb) {
+            physics_warn(e, n, "a PurrCar and no PurrRigidbody on the same object", "so nothing drives it. Add a PurrRigidbody to "
+                               "this object, or move the PurrCar to the one that has it");
+        } else if (!physics_wheels_under(n, n)) {
+            physics_warn(e, n, "a PurrCar and no PurrWheelCollider under it", "so nothing drives it. Add an object under it for each "
+                               "wheel, with a PurrWheelCollider");
+        }
     }
     if (wheel && physics_said_here(e, wheel)) {
         const char *at = get_flat(wheel, "m_WheelMesh");
@@ -1631,6 +1675,24 @@ static void physics_wheel_write(emitter *e, const node *n, const owned *o, const
     wheel_resizes(e, n, body ? body : n, depth); // Where code may size its object (unity_moved.inc)
 }
 
+// A PurrCar as the Box3D package's Car, beside its PurrRigidbody's Body: what isn't what the package's starts as
+static void physics_car_write(emitter *e, const owned *o, const int depth)
+{
+    static const char *const drives[] = {"Rear", "Front", "All"}; // (as CarDrive has them, in C# and in the package)
+    text values = {0};
+    puts_(&values, "");
+    const int drive = (int)physics_number(o, "m_Drive", 0);
+    if (drive == 1 || drive == 2) putf(&values, "drive = Box3D.CarDrive.%s", drives[drive]);
+    for (size_t i = 0; i < sizeof car_fields / sizeof car_fields[0]; i++) {
+        const double v = physics_number(o, car_fields[i].key, car_fields[i].starts);
+        if (v != car_fields[i].starts) physics_put(&values, car_fields[i].field, v);
+    }
+    indent(&e->out, depth);
+    if (values.n) putf(&e->out, "Box3D.Car { %s };\n", values.s);
+    else puts_(&e->out, "Box3D.Car;\n");
+    free(values.s);
+}
+
 // An entity's physics as the Box3D package's components: its Rigidbody's Body, its CharacterController's
 // (physics_controller_write), or a static body of its colliders' own, or for one under a Rigidbody a part of that
 // body; then its colliders' shapes, the first of each kind its own and each after it a part of its own
@@ -1691,6 +1753,8 @@ static void physics_write(emitter *e, node *n, const int depth)
         putf(&e->out, "Box3D.Body { %s };\n", values.s);
         body_left_at(e, n, "Box3D", depth); // Under another's object, which code may move (unity_moved.inc)
         active_body(e, n, depth, "Box3D"); // Out of the physics where its object is off (unity_active.inc)
+        const owned *car = purr_extra_owned(n, &car_component);
+        if (car) physics_car_write(e, car, depth);
         // Its Constraints as the package's locks, an axis a bit (RigidbodyConstraints: FreezePositionX is 2 up to
         // FreezeRotationZ's 64). Box3D locks the world's axes, as Unity's position constraints are. A body whose class's
         // code reads or sets them (physics_sent), or in a game whose code does another object's (the facts'

@@ -1,40 +1,44 @@
-Lamp.cpp:7:2: error: PUE0006: Glow is this machine's, as it uses Shine (Lamp.h:18): simulated code can't call it
+Lamp.cpp:7:2: error: PUE0006: Glow is this machine's, as it uses Shine (Lamp.h:19): simulated code can't call it
     7 | 	Glow();
       | 	^
       = note: mark it VIEW_CALL() UFUNCTION(), and each machine runs it after the tick. To show how the match is every frame, call it from Tick. If Shine is the match's, put UPROPERTY() before it
-Lamp.cpp:8:2: error: PUE0006: Hide is this machine's, as it uses SetVisibility (Lamp.h:19): simulated code can't call it
+Lamp.cpp:8:2: error: PUE0006: Hide is this machine's, as it uses SetVisibility (Lamp.h:20): simulated code can't call it
     8 | 	Hide();
       | 	^
       = note: mark it VIEW_CALL() UFUNCTION(), and each machine runs it after the tick. To show how the match is every frame, call it from Tick
-Lamp.cpp:9:2: error: PUE0006: Play is this machine's, as it uses UGameplayStatics::PlaySoundAtLocation (Lamp.h:20): simulated code can't call it
-    9 | 	Play();
+Lamp.cpp:9:2: error: PUE0006: Dark is this machine's, as it uses Bulb (Lamp.h:21): simulated code can't call it
+    9 | 	Dark();
       | 	^
       = note: mark it VIEW_CALL() UFUNCTION(), and each machine runs it after the tick. To show how the match is every frame, call it from Tick
-Lamp.cpp:10:6: error: PUE0006: Bright is this machine's, as it uses Shine (Lamp.h:21): simulated code can't call it
-   10 | 	if (Bright() > 1) Oil = 0;
+Lamp.cpp:10:2: error: PUE0006: Play is this machine's, as it uses UGameplayStatics::PlaySoundAtLocation (Lamp.h:22): simulated code can't call it
+   10 | 	Play();
+      | 	^
+      = note: mark it VIEW_CALL() UFUNCTION(), and each machine runs it after the tick. To show how the match is every frame, call it from Tick
+Lamp.cpp:11:6: error: PUE0006: Bright is this machine's, as it uses Shine (Lamp.h:23): simulated code can't call it
+   11 | 	if (Bright() > 1) Oil = 0;
       | 	    ^
       = note: what one machine has isn't the same on every other: work it out from the match's fields. If Shine is the match's, put UPROPERTY() before it
-Lamp.cpp:11:2: error: PUE0006: Dim is this machine's, as it uses Shine (Lamp.h:22): simulated code can't call it
-   11 | 	Dim(this);
+Lamp.cpp:12:2: error: PUE0006: Dim is this machine's, as it uses Shine (Lamp.h:24): simulated code can't call it
+   12 | 	Dim(this);
       | 	^
       = note: call it in a method marked VIEW_CALL() UFUNCTION(), and call that here: each machine runs it after the tick. If Shine is the match's, put UPROPERTY() before it
-Lamp.cpp:12:8: error: PUE0006: Glow is this machine's, as it uses Shine (Lamp.h:18): simulated code can't call it
-   12 | 	Next->Glow();
+Lamp.cpp:13:8: error: PUE0006: Glow is this machine's, as it uses Shine (Lamp.h:19): simulated code can't call it
+   13 | 	Next->Glow();
       | 	      ^
       = note: mark it VIEW_CALL() UFUNCTION(), and each machine runs it after the tick. To show how the match is every frame, call it from Tick. If Shine is the match's, put UPROPERTY() before it
-Lamp.cpp:13:2: error: PUE0006: Sparkle is this machine's, as it uses Shine (Lamp.cpp:3): simulated code can't call it
-   13 | 	Sparkle(this);
+Lamp.cpp:14:2: error: PUE0006: Sparkle is this machine's, as it uses Shine (Lamp.cpp:3): simulated code can't call it
+   14 | 	Sparkle(this);
       | 	^
       = note: call it in a method marked VIEW_CALL() UFUNCTION(), and call that here: each machine runs it after the tick. If Shine is the match's, put UPROPERTY() before it
-Lamp.cpp:14:2: error: PUE0006: Show is this machine's, as it calls Glow, which uses Shine (Lamp.h:18): simulated code can't call it
-   14 | 	Show();
+Lamp.cpp:15:2: error: PUE0006: Show is this machine's, as it calls Glow, which uses Shine (Lamp.h:19): simulated code can't call it
+   15 | 	Show();
       | 	^
       = note: mark it VIEW_CALL() UFUNCTION(), and each machine runs it after the tick. To show how the match is every frame, call it from Tick. If Shine is the match's, put UPROPERTY() before it
-Lamp.h:27:22: error: PUE0006: Glow is this machine's, as it uses Shine (Lamp.h:18): simulated code can't call it
-   27 | 	void Use() { Oil--; Glow(); }
+Lamp.h:29:22: error: PUE0006: Glow is this machine's, as it uses Shine (Lamp.h:19): simulated code can't call it
+   29 | 	void Use() { Oil--; Glow(); }
       | 	                    ^
       = note: mark it VIEW_CALL() UFUNCTION(), and each machine runs it after the tick. To show how the match is every frame, call it from Tick. If Shine is the match's, put UPROPERTY() before it
-Lamp.h:32:3: error: PUE0006: Hit uses Shine, which is this machine's, and changes what is the match's: Oil (Lamp.h:31)
-   32 | 		Shine = 0;
+Lamp.h:34:3: error: PUE0006: Hit uses Shine, which is this machine's, and changes what is the match's: Oil (Lamp.h:33)
+   34 | 		Shine = 0;
       | 		^
       = note: write this line in a method of its own, marked VIEW_CALL() UFUNCTION(), and call that here. If Shine is the match's, put UPROPERTY() before it

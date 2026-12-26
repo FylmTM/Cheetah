@@ -484,6 +484,170 @@ public partial class Racer : SimulatedVehicleBody3D
 - A `VehicleBody3D` with no script can have one too. Another node drives it by an exported `PurrCar` field.
 :::
 
+:::unity
+## PurrCar
+
+`PurrCar` drives a car for you, by its top speed and how quickly it gets there. Your code gives it the pedals.
+
+1. Add a **Purr Car** beside the car's `PurrRigidbody`. It finds the car's wheels itself.
+2. Set its fields in the Inspector, and give it the pedals each tick:
+:::
+
+:::unreal
+## Purr Car
+
+`UPurrCarComponent` drives a car for you, by its top speed and how quickly it gets there. Your code gives it the pedals.
+
+1. **Add > Purr Car** to the car's Actor, beside its Purr Body. It finds the car's wheels itself.
+2. Set it up in its Details, and give it the pedals each tick. In a Blueprint, drag it into the graph and use its **Set
+   Throttle**, **Set Steer**, **Set Brake** and **Set Handbrake** from Event Simulated Tick. In C++:
+:::
+
+:::unity unreal
+```csharp unity
+public class Racer : SimulatedIdentity
+{
+    [Simulate]
+    void Drive(PurrCar car)
+    {
+        car.throttle = Input.GetAxisRaw("Vertical");
+        car.steer = Input.GetAxisRaw("Horizontal");
+        car.handbrake = Input.GetKey(KeyCode.Space);
+    }
+}
+```
+
+```cpp unreal file=Racer.h
+UCLASS()
+class ARacer : public ASimulatedActor
+{
+	GENERATED_BODY()
+public:
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UPurrCarComponent> Pedals;   // #include "PurrCar.h"
+
+	ARacer() { Pedals = CreateDefaultSubobject<UPurrCarComponent>(TEXT("Pedals")); }   // and its body and wheels, as above
+
+	SIMULATE(WithOwner) void Drive()
+	{
+		Pedals->Throttle = (Input::IsKeyDown(EKeys::W) ? 1 : 0) - (Input::IsKeyDown(EKeys::S) ? 1 : 0);
+		Pedals->Steer = (Input::IsKeyDown(EKeys::D) ? 1 : 0) - (Input::IsKeyDown(EKeys::A) ? 1 : 0);
+		Pedals->bHandbrake = Input::IsKeyDown(EKeys::SpaceBar);
+	}
+};
+```
+
+| Pedal | |
+|---|---|
+| Throttle | -1 to 1. Below 0 it brakes while the car still goes forward, and then goes backwards |
+| Steer | -1 to 1. Above 0 is to the right |
+| Brake | 0 to 1 |
+| Handbrake | Locks the rear wheels, so the tail slides out |
+:::
+
+:::unity
+| Setting | |
+|---|---|
+| Drive | which wheels the engine turns: Rear, Front or All |
+| Top Speed, Reverse Speed | in meters a second: 40 is 144 km/h |
+| Acceleration, Brake Force | in meters a second, each second. The tires still have to hold |
+| Steer Angle, Steer Angle At Top Speed | how far the front wheels turn standing, and at top speed, in degrees |
+| Steer Speed | how quickly they turn there, in degrees a second |
+| Anti Roll | how much the car resists leaning in a turn. 0 leaves it to the springs |
+| Downforce | what presses the car onto the road at top speed: 1 is its own weight again |
+
+- A pedal stays where it was until your code moves it.
+- `speed` is how fast the car goes forward, below 0 backwards. Read it anywhere, for a dashboard or a sound.
+- Leave the wheels' `motorTorque`, `brakeTorque` and `steerAngle` alone: `PurrCar` sets them every tick.
+:::
+
+:::unreal
+| Setting | |
+|---|---|
+| Drive | which wheels the engine turns: Rear, Front or All |
+| Top Speed, Reverse Speed | in centimeters a second: 4000 is 144 km/h |
+| Acceleration, Brake Force | in centimeters a second, each second. The tires still have to hold |
+| Steer Angle, Steer Angle At Top Speed | how far the front wheels turn standing, and at top speed, in degrees |
+| Steer Speed | how quickly they turn there, in degrees a second |
+| Anti Roll | how much the car resists leaning in a turn. 0 leaves it to the springs |
+| Downforce | what presses the car onto the road at top speed: 1 is its own weight again |
+
+- A pedal stays where it was until your code moves it.
+- `Speed` is how fast the car goes forward, below 0 backwards. Read it anywhere, for a dashboard or a sound.
+- Leave the wheels' drive torque, brake torque and steer angle alone: the Purr Car sets them every tick.
+:::
+
+:::web
+## Physics3D.Car
+
+`Physics3D.Car` drives a car for you, by its top speed and how quickly it gets there. Your code gives it the pedals.
+
+Put one beside the car's Body and its wheels, and ask for it in the tick:
+
+```ts web project=pedals file=racer.ts
+import { defineEntity, Events, Input, on, Physics3D, simulate, Simulated, Vec3, type Devices, type f32 } from "@purrnet/cheetah";
+
+export class Pedals extends Input {
+    gas: f32 = 0;
+    turn: f32 = 0;
+    drift = false;
+
+    sample(devices: Devices) {
+        const k = devices.keyboard;
+        this.gas = (k.w.pressed ? 1 : 0) - (k.s.pressed ? 1 : 0);
+        this.turn = (k.a.pressed ? 1 : 0) - (k.d.pressed ? 1 : 0);
+        this.drift = k.space.pressed;
+    }
+}
+
+export class Racer extends Simulated {
+    @simulate
+    drive(pedals: Pedals, car: Physics3D.Car) {
+        car.throttle = pedals.gas;
+        car.steer = pedals.turn;
+        car.handbrake = pedals.drift;
+    }
+
+    @on(Events.PlayerJoined) static join(e: Events.PlayerJoined) {
+        RaceCar.spawn({ position: new Vec3(0, 1, 0), owner: e.player });
+    }
+}
+
+const WHEEL = { radius: 0.35, suspensionDistance: 0.3 };
+
+export const RaceCar = defineEntity({
+    racer: Racer,
+    body: new Physics3D.Body({ mass: 1500 }),
+    box: new Physics3D.BoxCollider({ size: new Vec3(1.8, 0.5, 4) }),
+    car: new Physics3D.Car({ topSpeed: 50, drive: "all" }),
+    frontLeft: new Physics3D.WheelCollider({ ...WHEEL, center: new Vec3(0.8, -0.1, 1.3) }),
+    frontRight: new Physics3D.WheelCollider({ ...WHEEL, center: new Vec3(-0.8, -0.1, 1.3) }),
+    rearLeft: new Physics3D.WheelCollider({ ...WHEEL, center: new Vec3(0.8, -0.1, -1.3) }),
+    rearRight: new Physics3D.WheelCollider({ ...WHEEL, center: new Vec3(-0.8, -0.1, -1.3) }),
+});
+```
+
+| Pedal | |
+|---|---|
+| `throttle` | -1 to 1. Below 0 it brakes while the car still goes forward, and then goes backwards |
+| `steer` | -1 to 1. Above 0 is to the left, as a wheel's `steerAngle` is |
+| `brake` | 0 to 1 |
+| `handbrake` | locks the rear wheels, so the tail slides out |
+
+| Setting | |
+|---|---|
+| `drive` | which wheels the engine turns: `"rear"`, `"front"` or `"all"` |
+| `topSpeed`, `reverseSpeed` | in meters a second: 40 is 144 km/h |
+| `acceleration`, `brakeForce` | in meters a second, each second. The tires still have to hold |
+| `steerAngle`, `steerAngleAtTopSpeed` | how far the front wheels turn standing, and at top speed, in degrees |
+| `steerSpeed` | how quickly they turn there, in degrees a second |
+| `antiRoll` | how much the car resists leaning in a turn. 0 leaves it to the springs |
+| `downforce` | what presses the car onto the road at top speed: 1 is its own weight again |
+
+- A pedal stays where it was until your code moves it.
+- `speed` is how fast the car goes forward, below 0 backwards. Read it anywhere, for a dashboard or a sound.
+- Leave the wheels' `motorTorque`, `brakeTorque` and `steerAngle` alone: the car sets them every tick.
+:::
+
 ## What the wheel stands on
 
 :::unity
@@ -763,7 +927,8 @@ The page can't change a wheel: that would change it on one machine only. The err
 | `SetThrottleInput`, `SetRelativeLocation` of a wheel (PUE0007) | The message names what to write: `SetDriveTorque`, `SetRestLocation` |
 | `SIMULATE` or `ON` in a class of your own derived from the wheel (PUE0003) | Write it in the car's class |
 
-In the Output Log as the level is built: a wheel whose Actor has no Purr Body, and one attached under another wheel.
+In the Output Log as the level is built: a wheel whose Actor has no Purr Body, one attached under another wheel, and a Purr
+Car whose Actor has no Purr Wheel.
 
 ## Good to know
 

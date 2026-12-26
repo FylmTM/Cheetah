@@ -522,7 +522,16 @@ namespace WeaverTests
             return Wheels.TryGetValue(of, out wheel);
         }
 
+        // ...and its cars, by the PurrCar
+        public readonly Dictionary<object, Sim.IdentityCar> Cars = new Dictionary<object, Sim.IdentityCar>(ReferenceEqualityComparer.Instance);
+
+        internal override bool Car(UnityEngine.Component of, out Sim.IdentityCar car)
+        {
+            BodiesAsked++;
+            return Cars.TryGetValue(of, out car);
+        }
+
         internal override bool Shows(UnityEngine.Component of) =>
-            Bodies.ContainsKey(of) || Bodies2D.ContainsKey(of) || Joints2D.ContainsKey(of) || Joints3D.ContainsKey(of) || Wheels.ContainsKey(of);
+            Bodies.ContainsKey(of) || Bodies2D.ContainsKey(of) || Joints2D.ContainsKey(of) || Joints3D.ContainsKey(of) || Wheels.ContainsKey(of) || Cars.ContainsKey(of);
     }
 }

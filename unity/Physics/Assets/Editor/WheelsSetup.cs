@@ -72,7 +72,7 @@ namespace Yard.Editor
 
         // A car of Unity's: its body and hull on the root, its wheels under Wheels and their meshes under Meshes, those of
         // the right side turned about, as one model for both sides is. `solid`, its meshes each have a trigger
-        static GameObject Car(string name, Vector3 at, float size, bool solid)
+        internal static GameObject Car(string name, Vector3 at, float size, bool solid)
         {
             var car = new GameObject(name);
             car.transform.localPosition = at;

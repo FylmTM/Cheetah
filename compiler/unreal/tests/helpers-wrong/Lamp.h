@@ -27,9 +27,7 @@ public:
 	void Show() { Glow(); }
 	// The match's by its own, so its call of Glow is
 	void Use() { Oil--; Glow(); }
-	// Both by its own lines, which nothing calls
-	void Douse() { Oil = 0; Bulb->SetVisibility(false); }
-	// ...and one that is called
+	// Both by its own lines
 	void Hit()
 	{
 		Oil -= 2;

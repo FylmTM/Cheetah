@@ -44,4 +44,8 @@ public:
 		Glass->SetVisibility(false);
 	}
 	void Break() { Glow(); Drop(); }
+
+	// Both, by a component the match never holds
+	UPROPERTY() TObjectPtr<UPointLightComponent> Bulb;
+	void Douse() { Oil = 0; Bulb->SetVisibility(false); }
 };

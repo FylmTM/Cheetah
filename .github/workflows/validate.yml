@@ -9,8 +9,8 @@
 # (.github/ctest-shard.mjs). Windows also runs the suite built with MinGW (mingw-release, what
 # a game on Windows is built with), Linux the threads' tests under ThreadSanitizer (tsan), and Windows the Godot
 # addon's tests in a Godot with no window, on machines beside Unreal's. Unity's four projects run through unity/tests/run.mjs, each on a
-# machine of its own (Identities on two), in game-ci's Linux editor images, with a purr built in the same image and PurrNet's package
-# from its public repository; Unity is activated with the organization's secrets UNITY_LICENSE, UNITY_EMAIL and
+# machine of its own (Identities on two), in game-ci's Linux editor images (a beta downloaded from Unity in one
+# of them), with a purr built in the same image and PurrNet's package from its public repository; Unity is activated with the organization's secrets UNITY_LICENSE, UNITY_EMAIL and
 # UNITY_PASSWORD (game-ci's, which PurrNet's own workflows use) and its seat given back after. Every machine of
 # every system and suite runs at once. One that fails fails the run, and its logs are kept as an artifact.
 # Nothing is pushed or released.
@@ -43,7 +43,7 @@ on:
         default: native web mingw tsan godot unreal unity web-packages
         type: string
       editors:
-        description: Unity's editors, with spaces between (empty for the one the projects are of and 2022.3)
+        description: Unity's editors, with spaces between (empty for the one the projects are of, 2022.3 and Unity 7's beta)
         default: ''
         type: string
       purrnet:
@@ -368,7 +368,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
-      IMAGE: unityci/editor:ubuntu-${{ matrix.editor }}-base-3
+      IMAGE: unityci/editor:ubuntu-${{ matrix.image }}-base-3
     steps:
       - name: Room
         run: |
@@ -398,15 +398,22 @@ jobs:
           test -f build/PurrNet/Assets/PurrNet/package.json
       - name: The editor's image
         run: for attempt in 1 2 3; do docker pull -q "$IMAGE" && break; sleep 20; done
+      # An alpha or a beta, which game-ci has no image of, takes the place of the image's editor
+      - name: The editor
+        if: matrix.image != matrix.editor
+        run: bash .github/unity-editor.sh "${{ matrix.editor }}" "$RUNNER_TEMP/unity"
       - name: Test
         env:
+          MOUNTED: ${{ matrix.image != matrix.editor && format('{0}/unity/Editor:/opt/unity/Editor', runner.temp) || '' }}
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
         run: |
           node_dir=$(dirname "$(dirname "$(command -v node)")")
-          docker run --rm --entrypoint bash -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -v "$RUNNER_TEMP:$RUNNER_TEMP" \
-            -w "$GITHUB_WORKSPACE" -v "$node_dir:/opt/node:ro" -e RUNNER_TEMP -e PURR_HIDDEN -e PURR_EXTERNAL_DIRS \
+          # (Unity 7 keeps its project data in shared memory, over the 64 MB a container has)
+          docker run --rm --shm-size=2g --entrypoint bash -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -v "$RUNNER_TEMP:$RUNNER_TEMP" \
+            -w "$GITHUB_WORKSPACE" -v "$node_dir:/opt/node:ro" ${MOUNTED:+-v "$MOUNTED"} \
+            -e RUNNER_TEMP -e PURR_HIDDEN -e PURR_EXTERNAL_DIRS \
             -e UNITY_LICENSE -e UNITY_EMAIL -e UNITY_PASSWORD \
             -e PATH=/opt/node/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
             "$IMAGE" .github/unity-image.sh "${{ matrix.step }}" "${{ matrix.project }}" "${{ matrix.editor }}" "${{ matrix.part }}"

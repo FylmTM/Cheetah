@@ -40,6 +40,7 @@ const SHOWN = {
             HullCollider: { of: "HullCollider", lacks: ["baked", "moveScale", "moveRotation", "moveOffset"] },
             MeshCollider: { of: "MeshCollider", lacks: ["baked", "moveScale"] },
             WheelCollider: { of: "Wheel", apart: "its members are wheels.ts's: several aren't a field of the package's Wheel as it is" },
+            Car: { of: "Car", purr: "Box3D.Car", read: ["speed"], own: ["steered", "meter", "rightHanded"] },
             CharacterController: {
                 of: "CharacterController", with: { capsule: "Capsule" }, only: { capsule: ["radius", "height", "offset"] },
                 read: ["velocity", "collisionFlags"], own: ["scale", "fallSpeed", "apart", "kept"],
@@ -97,13 +98,16 @@ export function declared(text) {
 }
 
 const PTYPE = {
-    float: "FLOAT", int: "INT", long: "INT", bool: "BOOL", float2: "VEC2", float3: "VEC3", quaternion: "QUAT", BodyType: "BODY_TYPE",
+    float: "FLOAT", int: "INT", long: "INT", bool: "BOOL", float2: "VEC2", float3: "VEC3", quaternion: "QUAT", BodyType: "BODY_TYPE", CarDrive: "CAR_DRIVE",
     Entity: "ANY_ENTITY", "List<float2>": "VEC2_LIST", "List<float3>": "VEC3_LIST", "List<int>": "INT_LIST",
 };
 const TYPE = {
-    float: "f32", int: "i32", long: "i32", bool: "boolean", float2: "Vec2", float3: "Vec3", quaternion: "Quat", BodyType: "BodyType",
+    float: "f32", int: "i32", long: "i32", bool: "boolean", float2: "Vec2", float3: "Vec3", quaternion: "Quat", BodyType: "BodyType", CarDrive: "CarDrive",
     Entity: "Simulated | null", "List<float2>": "Vec2[]", "List<float3>": "Vec3[]", "List<int>": "i32[]",
 };
+
+// What an enum is where the package gives it no default
+const FIRST = { BodyType: "BodyType.Static", CarDrive: "CarDrive.Rear" };
 
 function value(f) {
     if (f.not) return "true";
@@ -116,7 +120,7 @@ function value(f) {
     }
     if (f.type === "quaternion") return "Quat.identity";
     if (f.type === "bool") return v ?? "false";
-    if (f.type === "BodyType") return `"${v.split(".")[1].toLowerCase()}"`;
+    if (f.type === "BodyType" || f.type === "CarDrive") return `"${(v ?? FIRST[f.type]).split(".")[1].toLowerCase()}"`;
     return v ?? "0";
 }
 
@@ -185,7 +189,7 @@ export function tables(web) {
     const lines = [
         "// Written by tools/web_physics.mjs from packages/box3d/box3d.purr and packages/box2d/box2d.purr: change it there.",
         "",
-        'import { BODY_TYPE, BOOL, FLOAT, INT, QUAT, VEC2, VEC3, type PType } from "./model.js";',
+        'import { BODY_TYPE, BOOL, CAR_DRIVE, FLOAT, INT, QUAT, VEC2, VEC3, type PType } from "./model.js";',
         'import type { JointSpec, PhysicsCompSpec, PhysicsDim, PhysicsEventField, PhysicsFieldSpec } from "./physics.js";',
         "",
         'const VEC3_LIST: PType = { k: "list", of: VEC3 };',
@@ -195,7 +199,7 @@ export function tables(web) {
         "",
     ];
     const types = fields => `{ ${fields.map(f => `${f.name}: ${PTYPE[f.type]}`).join(", ")} }`.replace("{  }", "{}");
-    const spec = f => `{ purr: "${f.purr}", type: ${PTYPE[f.type]}, target: "${f.target}"${f.type === "long" ? ", asLong: true" : ""}${f.not ? ", not: true" : ""} }`;
+    const spec = f => `{ purr: "${f.purr}", type: ${PTYPE[f.type]}, target: "${f.target}"${f.type === "long" ? ", asLong: true" : ""}${f.not ? ", not: true" : ""}${f.read ? ", read: true" : ""} }`;
     for (const dim of [3, 2]) {
         lines.push(`export const PHYSICS${dim}D_COMPONENTS: Readonly<Record<string, PhysicsCompSpec>> = {`);
         for (const [name, c] of Object.entries(web[dim].components)) {

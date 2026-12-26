@@ -66,6 +66,7 @@
 #include "PurrTestCheck.h"
 #include "PurrAnimator.h"
 #include "PurrBody.h"
+#include "PurrCar.h"
 #include "PurrChunkViewer.h"
 #include "PurrPlayerSpawner.h"
 #include "PurrWheel.h"
@@ -75,6 +76,7 @@
 #include "Styling/SlateIconFinder.h"
 #include "Styling/SlateStyleRegistry.h"
 #include "actions/Pilot.h"
+#include "cars/PedalCar.h"
 #include "cells/Cells.h"
 #include "channels/Ghost.h"
 #include "chunks/Islets.h"
@@ -1351,6 +1353,88 @@ static void CheckWheels(UPurrMatch* Match, UWorld* World)
 	AActor* Alone = World->SpawnActor<AActor>(Cart.Compile());
 	FPurrBuild::Build(World);
 	for (AActor* One : TArray<AActor*>({ Alone, Mechanic, Bigs[0], Bigs[1], Car, Floor }))
+	{
+		One->Destroy();
+	}
+}
+
+// Cars driven by their pedals (UPurrCarComponent): of C++ (compiler/unreal/tests/cars), and of a Blueprint whose graph says
+// what they do and reads how fast it goes
+static void CheckCars(UPurrMatch* Match, UWorld* World)
+{
+	AStaticMeshActor* Floor = World->SpawnActor<AStaticMeshActor>(FVector(0, 0, -50), FRotator::ZeroRotator);
+	Floor->SetMobility(EComponentMobility::Movable);
+	Floor->GetStaticMeshComponent()->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
+	Floor->SetActorScale3D(FVector(1000, 1000, 1));
+	FDrawing Kart(TEXT("BP_Kart"), ASimulatedActor::StaticClass());
+	USimpleConstructionScript* Parts = Kart.Blueprint->SimpleConstructionScript;
+	USCS_Node* Box = Parts->CreateNode(UBoxComponent::StaticClass(), TEXT("Box"));
+	CastChecked<UBoxComponent>(Box->ComponentTemplate)->SetBoxExtent(FVector(200, 90, 10));
+	CastChecked<UBoxComponent>(Box->ComponentTemplate)->SetCollisionProfileName(TEXT("BlockAllDynamic"));
+	Parts->AddNode(Box);
+	Parts->AddNode(Parts->CreateNode(UPurrBodyComponent::StaticClass(), TEXT("Body")));
+	USCS_Node* Pedals = Parts->CreateNode(UPurrCarComponent::StaticClass(), TEXT("Pedals"));
+	CastChecked<UPurrCarComponent>(Pedals->ComponentTemplate)->TopSpeed = 500;
+	CastChecked<UPurrCarComponent>(Pedals->ComponentTemplate)->Drive = EPurrCarDrive::All;
+	Parts->AddNode(Pedals);
+	for (int32 i = 0; i < 4; i++)
+	{
+		USCS_Node* Node = Parts->CreateNode(UPurrWheelComponent::StaticClass(), *FString::Printf(TEXT("Wheel%d"), i));
+		UPurrWheelComponent* Wheel = CastChecked<UPurrWheelComponent>(Node->ComponentTemplate);
+		Wheel->WheelRadius = 35;
+		Wheel->SetRelativeLocation(FVector(i < 2 ? 130 : -130, i % 2 ? 80 : -80, -30));
+		Box->AddChildNode(Node);
+	}
+	FBlueprintEditorUtils::AddMemberVariable(Kart.Blueprint, TEXT("Goes"), FDrawing::Type(S::PC_Real));
+	Kart.Compile();
+	UEdGraphNode* Last = Kart.Event(TEXT("SimulatedTick"));
+	for (const TPair<const TCHAR*, const TCHAR*>& Pedal : { TPair<const TCHAR*, const TCHAR*>(TEXT("Throttle"), TEXT("1")), TPair<const TCHAR*, const TCHAR*>(TEXT("Steer"), TEXT("-0.5")) })
+	{
+		UEdGraphNode* Sets = Kart.Set(Pedal.Key, UPurrCarComponent::StaticClass());
+		Kart.Wire(Kart.Get(TEXT("Pedals")), TEXT("Pedals"), Sets, TEXT("self"));
+		Kart.Say(Sets, Pedal.Key, Pedal.Value);
+		Kart.Then(Last, Sets);
+		Last = Sets;
+	}
+	UEdGraphNode* Speed = Kart.Add<UK2Node_VariableGet>([](UK2Node_VariableGet* Node) { Node->VariableReference.SetExternalMember(TEXT("Speed"), UPurrCarComponent::StaticClass()); });
+	Kart.Wire(Kart.Get(TEXT("Pedals")), TEXT("Pedals"), Speed, TEXT("self"));
+	UEdGraphNode* Goes = Kart.Set(TEXT("Goes"));
+	Kart.Wire(Speed, TEXT("Speed"), Goes, TEXT("Goes"));
+	Kart.Then(Last, Goes);
+	UClass* Class = Kart.Compile();
+
+	APedalCar* Racer = World->SpawnActor<APedalCar>(FVector(0, 0, 82), FRotator::ZeroRotator);
+	ATuner* Tuner = World->SpawnActor<ATuner>();
+	Tuner->Racer = Racer;
+	AActor* Drawn = World->SpawnActor<AActor>(Class, FVector(0, 5000, 82), FRotator::ZeroRotator);
+	Check(FPurrBuild::Build(World) && Match->Start(FString()), TEXT("a level with cars driven by their pedals builds"));
+	auto Until = [&](int32 Ticks)
+	{
+		for (int32 Frame = 0; Frame < 600 && Racer->Ticks < Ticks; Frame++)
+		{
+			Match->Advance(1 / 60.0f);
+		}
+	};
+	Until(30);
+	Check(Racer->Car->BrakeForce == 800 && Racer->Car->TopSpeed == 1500, TEXT("a car's settings are the match's, as code changed them"));
+	Until(90);
+	UE_LOG(LogTemp, Display, TEXT("PURR_TEST      C++'s goes at %f to %s, a Blueprint's at %f to %s"), Racer->Car->Speed, *Racer->GetActorLocation().ToString(), Read<double>(Drawn, TEXT("Goes")), *Drawn->GetActorLocation().ToString());
+	Check(Racer->Car->Speed > 500 && Racer->GetActorLocation().X > 200, TEXT("the throttle drives it, and this machine reads how fast"));
+	Until(120);
+	Check(Racer->FrontLeft->GetSteerAngle() > 5 && Racer->GetActorRotation().Yaw > 5 && Racer->GetActorLocation().Y > 20, TEXT("it steers to the right above 0"));
+	const double Went = Read<double>(Drawn, TEXT("Goes"));
+	Check(Went > 300 && Went < 501 && Drawn->GetActorRotation().Yaw < -5, TEXT("and a Blueprint's graph drives one as its Details have it, to the left"));
+	Until(290);
+	Check(Racer->Car->Speed == 0, TEXT("its brakes stop it"));
+	Match->Stop();
+
+	// Said in the Output Log, which unreal/tests/run.mjs reads
+	FDrawing Sled(TEXT("BP_Sled"), ASimulatedActor::StaticClass());
+	USimpleConstructionScript* On = Sled.Blueprint->SimpleConstructionScript;
+	On->AddNode(On->CreateNode(UPurrCarComponent::StaticClass(), TEXT("Wheelless")));
+	AActor* Alone = World->SpawnActor<AActor>(Sled.Compile());
+	FPurrBuild::Build(World);
+	for (AActor* One : TArray<AActor*>({ Alone, Drawn, Tuner, Racer, Floor }))
 	{
 		One->Destroy();
 	}
@@ -3912,7 +3996,8 @@ static void CheckIcons()
 	const TPair<const UClass*, const TCHAR*> All[] = {
 		{ ASimulatedActor::StaticClass(), TEXT("SimulatedActor") }, { Own.Compile(), TEXT("SimulatedActor") }, { USimulatedComponent::StaticClass(), TEXT("SimulatedComponent") },
 		{ UPurrAnimatorComponent::StaticClass(), TEXT("PurrAnimatorComponent") }, { UPurrBodyComponent::StaticClass(), TEXT("PurrBodyComponent") },
-		{ UPurrWheelComponent::StaticClass(), TEXT("PurrWheelComponent") }, { UPurrCharacterMovement::StaticClass(), TEXT("PurrCharacterMovement") },
+		{ UPurrWheelComponent::StaticClass(), TEXT("PurrWheelComponent") }, { UPurrCarComponent::StaticClass(), TEXT("PurrCarComponent") },
+		{ UPurrCharacterMovement::StaticClass(), TEXT("PurrCharacterMovement") },
 		{ UPurrChunkViewerComponent::StaticClass(), TEXT("PurrChunkViewerComponent") }, { APurrPlayerSpawner::StaticClass(), TEXT("PurrPlayerSpawner") }, { UMatchAuthenticator::StaticClass(), TEXT("MatchAuthenticator") },
 		{ UCheetahStatisticsComponent::StaticClass(), TEXT("CheetahStatisticsComponent") },
 	};
@@ -3958,6 +4043,7 @@ static void CheckAlso(UGameInstance* Game, UPurrMatch* Match, UWorld* World, con
 		{ TEXT("Rescale"), [&] { CheckRescale(Match, World); } },
 		{ TEXT("Resize"), [&] { CheckResize(Match, World); } },
 		{ TEXT("Wheels"), [&] { CheckWheels(Match, World); } },
+		{ TEXT("Cars"), [&] { CheckCars(Match, World); } },
 		{ TEXT("OpenLevel"), [&] { CheckOpenLevel(World); } },
 		{ TEXT("ServerAuth"), [&] { CheckServerAuth(Match, World); } },
 		{ TEXT("Streams"), [&] { CheckStreams(Match, World); } },

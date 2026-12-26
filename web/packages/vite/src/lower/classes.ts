@@ -11,7 +11,7 @@ import {
     type SimAnimatorController,
 } from "./animator.js";
 import {
-    ANIMATOR, ANIM_STATE_INFO, ANIM_TRANSITION_INFO, AUDIENCE, BEHAVIOR_STATUS, BODY_TYPE, BOOL, CHUNK, FLOAT, GEO_BOUNDS, GEO_MESH, INT, INT3, NAV_HIT, NAV_MESH, NAV_NEAREST, NAV_PATH, NAV_PATH_STATUS, PLAYER, PLAYER_CAMERA, QUAT, TEXT, VEC2, VEC3, VISIBILITY_GROUP, VOID,
+    ANIMATOR, ANIM_STATE_INFO, ANIM_TRANSITION_INFO, AUDIENCE, BEHAVIOR_STATUS, BODY_TYPE, BOOL, CAR_DRIVE, CHUNK, FLOAT, GEO_BOUNDS, GEO_MESH, INT, INT3, NAV_HIT, NAV_MESH, NAV_NEAREST, NAV_PATH, NAV_PATH_STATUS, PLAYER, PLAYER_CAMERA, QUAT, TEXT, VEC2, VEC3, VISIBILITY_GROUP, VOID,
     articled, CARRIED, docOf, problemAt, purrType, purrWord, sameType, schemaName, spoken,
     holdsText, holdsWheel, WHEEL,
     type MethodKind, type PType, type Problem, type SimTreeNode, type SimClass, type SimEntity, type SimEntitySlot, type SimStruct,
@@ -814,7 +814,7 @@ export class Classes {
         // An entity has one component of a kind: the first collider of each is on it, and the others are its parts
         const here = new Set(slots.some(s => s.kind === "physics" && s.tsName === "CharacterController") ? ["Capsule"] : []);
         slots.forEach((slot, i) => {
-            if (slot.kind !== "physics" || slot.tsName === "Body" || slot.tsName === "CharacterController") return;
+            if (slot.kind !== "physics" || slot.tsName === "Body" || slot.tsName === "CharacterController" || slot.tsName === "Car") return;
             const tiles = slot.tsName === "TilemapCollider";
             const named = tiles && this.namesPart(slot.key, obj); // ...a part of the entity, as all its boxes are then
             const kind = tiles ? "Box" : slot.purr; // Boxes, the first of them on the entity
@@ -830,8 +830,18 @@ export class Classes {
             }
         });
         const wheels = slots.filter(isWheel);
-        if (!wheels.length) return;
         const body = slots.find((s): s is PhysicsSlot => s.kind === "physics" && s.tsName === "Body");
+        const [car, second] = slots.filter(s => s.kind === "physics" && s.tsName === "Car");
+        if (second) this.problems.push(problemAt("PTS0008", second.node, `${name} has two Physics3D.Car: ${car!.key} and ${second.key}. Remove one.`));
+        if (car && !body) {
+            this.problems.push(problemAt("PTS0004", car.node, `A Physics3D.Car drives a Body, and ${name} has none. Add body: new Physics3D.Body({ mass: 1500 }) to ${name}.`));
+            return;
+        }
+        if (car && !wheels.length) {
+            this.problems.push(problemAt("PTS0004", car.node, `A Physics3D.Car drives its wheels, and ${name} has none. Add them, like ` +
+                "frontLeft: new Physics3D.WheelCollider({ center: new Vec3(0.8, -0.1, 1.3) })."));
+        }
+        if (!wheels.length) return;
         const controller = slots.find(s => s.kind === "physics" && s.tsName === "CharacterController");
         if (!body) {
             this.problems.push(problemAt("PTS0004", wheels[0]!.node, controller
@@ -1553,6 +1563,10 @@ export class Classes {
                     this.usePhysics(3, node);
                     return { k: "event", name: rest, of: null, physics: 3 };
                 }
+                if (rest === "CarDrive") {
+                    this.usePhysics(3, node);
+                    return CAR_DRIVE;
+                }
                 const spec = physicsComponentFromOwn(own);
                 if (spec) {
                     this.usePhysics(3, node);
@@ -1641,6 +1655,7 @@ export class Classes {
         if (own === "Quat") return QUAT;
         if (own === "PlayerID" || own === "Sender") return PLAYER; // (= noPlayer)
         if (own === "BodyType") return BODY_TYPE;
+        if (own === "Physics3D.CarDrive") return CAR_DRIVE;
         if (own === "Geometry.Mesh") return GEO_MESH;
         if (own === "Geometry.Bounds") return GEO_BOUNDS;
         if (own === "Navigation.NavMesh") return NAV_MESH;

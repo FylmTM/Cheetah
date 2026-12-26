@@ -46,3 +46,7 @@ Lamp.h:46:17: error: PUE0006: Break calls Glow, which is this machine's, and cha
    46 | 	void Break() { Glow(); Drop(); }
       | 	               ^
       = note: mark Glow VIEW_CALL() UFUNCTION(), and each machine runs it after the tick, or call it from Tick
+Lamp.h:50:26: error: PUE0006: Douse uses Bulb, which is this machine's, and changes what is the match's: Oil (Lamp.h:50)
+   50 | 	void Douse() { Oil = 0; Bulb->SetVisibility(false); }
+      | 	                        ^
+      = note: write this line in a method of its own, marked VIEW_CALL() UFUNCTION(), and call that here

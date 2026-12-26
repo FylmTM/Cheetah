@@ -1,0 +1,104 @@
+using Box3D;
+
+// Cars driven by their pedals (pedals_test.c): bodies of 1500 kg with four wheels on flat ground, whose pedals the test
+// says before each tick
+scene Main { }
+
+// A Car's settings, with its own defaults
+struct CarLike
+{
+    CarDrive drive;
+    float topSpeed = 40;
+    float reverseSpeed = 10;
+    float acceleration = 6;
+    float brakeForce = 9;
+    float steerAngle = 35;
+    float steerAngleAtTopSpeed = 8;
+    float steerSpeed = 120;
+    float antiRoll = 0.5;
+    float downforce = 0.3;
+}
+
+singleton Yard
+{
+    // The test's to say, before the first tick
+    int cars = 1;
+    CarLike like; // How each of them is
+    float slope; // Degrees the ground goes up by, ahead
+    bool backward; // Its wheels roll along the body's -z
+    bool rightHanded; // Its right is its -x
+    bool centimeters; // ...and all of it as Unreal has it: a hundred to a meter, ahead along x, its right y and up z
+    // ...and before any
+    float throttle;
+    float steer;
+    float brake;
+    bool handbrake;
+    bool built;
+    Entity car;
+    List<Entity> wheels; // Front left, front right, rear left, rear right, a car after another
+}
+
+void MakeCar(float3 at, quaternion turned, mut Yard yard)
+{
+    CarLike like = yard.like;
+    Entity car = Spawn(Body { position = at, rotation = turned, mass = 1500 }, Box { size = float3(1.6, 0.4, 3.6) },
+                       Car { drive = like.drive, topSpeed = like.topSpeed, reverseSpeed = like.reverseSpeed, acceleration = like.acceleration,
+                             brakeForce = like.brakeForce, steerAngle = like.steerAngle, steerAngleAtTopSpeed = like.steerAngleAtTopSpeed,
+                             steerSpeed = like.steerSpeed, antiRoll = like.antiRoll, downforce = like.downforce,
+                             rightHanded = yard.rightHanded });
+    if (yard.car == default) yard.car = car;
+    float way = yard.backward ? -1 : 1;
+    for (int i = 0; i < 4; i++)
+        yard.wheels.Add(Spawn(Part { of = car }, Wheel { center = float3((i % 2 == 0 ? -0.8 : 0.8) * way, -0.1, (i < 2 ? 1.3 : -1.3) * way), radius = 0.4,
+                                                         rotation = yard.backward ? quaternion(0, 1, 0, 0) : quaternion.identity }));
+}
+
+// The same car and ground in centimeters, z up: `turned` takes the others' ahead, right and up to Unreal's
+void BuildCentimeters(mut Yard yard, mut Physics physics)
+{
+    physics.gravity = float3(0, 0, -981);
+    physics.contactSpeed = 300;
+    physics.bounceSpeed = 100;
+    physics.hitSpeed = 100;
+    Spawn(Body { type = BodyType.Static, position = float3(0, 0, -50) }, Box { size = float3(400000, 400000, 100) });
+    CarLike like = yard.like;
+    quaternion turned = quaternion(0.5, 0.5, 0.5, 0.5);
+    yard.car = Spawn(Body { position = float3(0, 0, 65), mass = 1500 }, BodySettings { sleepSpeed = 5 }, Box { size = float3(360, 160, 40) },
+                     Car { drive = like.drive, topSpeed = like.topSpeed * 100, reverseSpeed = like.reverseSpeed * 100,
+                           acceleration = like.acceleration * 100, brakeForce = like.brakeForce * 100, steerAngle = like.steerAngle,
+                           steerAngleAtTopSpeed = like.steerAngleAtTopSpeed, steerSpeed = like.steerSpeed, antiRoll = like.antiRoll,
+                           downforce = like.downforce, meter = 100 });
+    Wheel usual = Wheel { };
+    for (int i = 0; i < 4; i++)
+        yard.wheels.Add(Spawn(Part { of = yard.car }, Wheel { center = float3(i < 2 ? 130 : -130, i % 2 == 0 ? -80 : 80, -10), rotation = turned,
+                                                             radius = 40, dampingRate = usual.dampingRate * 10000,
+                                                             suspensionDistance = usual.suspensionDistance * 100, substepSpeed = 500 }));
+}
+
+[Before(PhysicsStages.Step)]
+system Units(Yard yard) { UseLengthUnits(yard.centimeters ? 100 : 1); }
+
+[Before(PhysicsStages.Step)]
+system Build(mut Yard yard, mut Physics physics)
+{
+    if (yard.built) return;
+    yard.built = true;
+    if (yard.centimeters)
+    {
+        BuildCentimeters(yard, physics);
+        return;
+    }
+    physics.gravity = float3(0, -9.81, 0);
+    quaternion slope = quaternion.AxisAngle(float3(1, 0, 0), Math.Radians(-yard.slope));
+    Spawn(Body { type = BodyType.Static, position = Math.Rotate(slope, float3(0, -0.5, 0)), rotation = slope }, Box { size = float3(4000, 1, 4000) });
+    for (int i = 0; i < yard.cars; i++) MakeCar(Math.Rotate(slope, float3((i % 32) * 6, 0.65, (i / 32) * 8)), slope, yard);
+}
+
+[Before(PhysicsStages.Step)]
+system Pedals(Yard yard, mut Car car)
+{
+    if (car.throttle != yard.throttle) car.throttle = yard.throttle;
+    if (car.steer != yard.steer) car.steer = yard.steer;
+    if (car.brake != yard.brake) car.brake = yard.brake;
+    if (car.handbrake != yard.handbrake) car.handbrake = yard.handbrake;
+}

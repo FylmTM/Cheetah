@@ -1346,6 +1346,9 @@ namespace PurrNet.Cheetah.CSharp
             // ...and a wheel's (Unity.Physics.Wheels)
             if (WheelMemberFacts(f, node, symbol, receiver))
                 return;
+            // ...and a car's (Unity.Physics.Cars)
+            if (CarMemberFacts(f, node, symbol, receiver))
+                return;
             // ...and a PurrAnimator's, and a bone's place (Unity.Animator)
             if (AnimatorMemberFacts(f, node, symbol, receiver))
                 return;

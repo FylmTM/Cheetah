@@ -150,6 +150,8 @@ namespace PurrNet.Cheetah.CSharp
             // PlayerCamera class keeps its name
             if (IsPurr(named, "PlayerCamera"))
                 return "PurrPlayerCamera";
+            if (IsCarDrive(named)) // (Unity.Physics.Cars)
+                return CarDriveEnum;
             if (IsPurrApi(named))
                 return named.Name + Generic(named, at);
             if (named.TypeKind == TypeKind.Enum || named.TypeKind == TypeKind.Struct)
