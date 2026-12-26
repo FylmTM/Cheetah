@@ -1076,6 +1076,7 @@ namespace Identities.Tests
             yield return Members(3000, found => members = found);
             for (var i = 0; i < 5; i++) yield return null;
             Assert.AreEqual(0, runner.JobHolds, "standing: nothing is kept for a job");
+            runner.KeepSlowJobs = true; // (This machine's worker threads may be busy with other programs)
             runner.CheckKeptRows = true;
             var jobs = runner.JobFrames;
             crowd.Walk(true);
@@ -1084,9 +1085,7 @@ namespace Identities.Tests
             yield return Until(() => runner.CheckedKeptFrames >= 3 && runner.JobHolds > 0, 30, "three complete pose jobs matching the packet");
             runner.CheckKeptRows = false;
             TheMembersAreWhereTheMatchHasThem(3000, 2e-2f);
-            // The array is made again only after it was let go as no faster than the main thread, which a machine
-            // whose worker threads are busy with other programs can make it, in the frame since the last wait too
-            var builds = runner.JobBuilds - runner.JobSlow + (runner.JobHolds > 0 ? 0 : 1);
+            var builds = runner.JobBuilds;
             var holds = runner.JobHolds;
 
             // One comes and one goes while they walk; the one that came stands (as the prefab has it) until told to
@@ -1096,31 +1095,23 @@ namespace Identities.Tests
             crowd.Walk(true);
             jobs = runner.JobFrames;
             yield return Until(() => runner.JobFrames >= jobs + 5 && runner.JobHolds > holds, 60, "the one that came put in the job's array as it walks", () => JobState(runner, jobs, holds));
-            Assert.AreEqual(builds, runner.JobBuilds - runner.JobSlow, "the job's array was kept in step with the one that came, not made again");
+            Assert.AreEqual(builds, runner.JobBuilds, "the job's array was kept in step with the one that came, not made again");
             TheMembersAreWhereTheMatchHasThem(3001, 2e-2f);
             runner.CheckShiftedRows = true;
-            // One goes in a frame the array holds the crowd. Where it was let go as no faster just before that frame
-            // there is nothing to keep in step, and another one goes
-            var count = 3001;
-            for (var number = 1500; runner.CheckedShifts == 0; number++)
+            // One goes in a frame the array holds the crowd
+            const int count = 3000;
+            crowd.Drop(1500);
+            gone++;
+            yield return Until(() =>
             {
-                yield return Until(() => runner.JobHolds > 0, 60, "a job to write the crowd before one goes", () => JobState(runner, jobs, holds));
-                var slow = runner.JobSlow;
-                crowd.Drop(number);
-                gone++;
-                count--;
-                yield return Until(() =>
-                {
-                    members = SceneObjects.All<Member>();
-                    return members.Length == count && Array.TrueForAll(members, m => Shown(m.gameObject));
-                }, 60, $"{count} members shown, the member {number} gone");
-                Assert.IsTrue(runner.CheckedShifts > 0 || runner.JobSlow > slow, "shifted rows checked against their owners");
-                Assert.Less(number, 1510, "the job's array was let go each time one went: " + JobState(runner, jobs, holds));
-            }
+                members = SceneObjects.All<Member>();
+                return members.Length == count && Array.TrueForAll(members, m => Shown(m.gameObject));
+            }, 60, $"{count} members shown, the member 1500 gone");
+            Assert.Greater(runner.CheckedShifts, 0, "shifted rows checked against their owners: " + JobState(runner, jobs, holds));
             runner.CheckShiftedRows = false;
             jobs = runner.JobFrames;
             yield return Until(() => runner.JobFrames >= jobs + 5 && runner.JobHolds > 0, 60, "a job to write the crowd on, one gone");
-            Assert.AreEqual(builds, runner.JobBuilds - runner.JobSlow, "the job's array was kept in step with the one that went, not made again");
+            Assert.AreEqual(builds, runner.JobBuilds, "the job's array was kept in step with the one that went, not made again");
             Assert.LessOrEqual(runner.JobHolds, count, "the one that went is out of the job's array");
             TheMembersAreWhereTheMatchHasThem(count, 2e-2f);
 
