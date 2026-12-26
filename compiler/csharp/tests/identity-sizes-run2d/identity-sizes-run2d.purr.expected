@@ -1,0 +1,560 @@
+settings
+{
+    title = "2D colliders sized by their code, run";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Ball
+{
+    int ticks;
+    float radius;
+    bool near;
+    bool far;
+}
+
+[Tick]
+system Ball_Grow(Transform transform, mut Ball ownBall, mut World world)
+{
+    mut var ball = UnityCircleCollider2DOf(world, this);
+    ownBall.ticks += 1;
+    if (ownBall.ticks == 5) UnityCircleCollider2DSetRadiusTimes(world, ball, 2);
+    if (ownBall.ticks == 15) UnityCircleCollider2DSetRadiusTake(world, ball, 1);
+    ownBall.radius = UnityCircleCollider2DRadius(world, ball);
+    ownBall.near = Probe_Meets((transform.position + float3(0, 1, 0)).xy);
+    ownBall.far = Probe_Meets((transform.position + float3(0, 1, 0) * 2.5).xy);
+}
+
+scene Main { }
+
+component Crouch
+{
+    int ticks;
+    float mass;
+    float inertia;
+    bool head;
+    bool feet;
+}
+
+[Tick]
+system Crouch_Duck(mut Crouch crouch, Box2D.Body body, Box2D.Weight weight, Box2D.Physics physics2D, mut World world)
+{
+    crouch.ticks += 1;
+    if (crouch.ticks == 5)
+    {
+        UnityBoxCollider2DSetSize(world, UnityBoxCollider2DOf(world, this), float2(1, 1));
+        UnityCollider2DMove(world, UnityBoxCollider2DOf(world, this), float2(0, -0.5));
+    }
+    if (crouch.ticks == 10)
+    {
+        UnityBoxCollider2DSetSizeAdd(world, UnityBoxCollider2DOf(world, this), float2(0, 1));
+        UnityCollider2DMoveTake(world, UnityBoxCollider2DOf(world, this), UnityCollider2DOffset(world, UnityBoxCollider2DOf(world, this)));
+    }
+    if (crouch.ticks == 15) UnityBoxCollider2DSetSize(world, UnityBoxCollider2DOf(world, this), float2(0, 0));
+    crouch.mass = UnityMass2D(body, weight, physics2D);
+    crouch.inertia = UnityInertia2D(body, weight, physics2D);
+}
+
+[After(Crouch_Duck)]
+[Tick]
+system Crouch_Look(Transform transform, mut Crouch crouch)
+{
+    crouch.head = Probe_Meets((transform.position + float3(0, 0.75, 0)).xy);
+    crouch.feet = Probe_Meets((transform.position + float3(0, -0.75, 0)).xy);
+}
+
+component Level
+{
+    Prefab yard;
+}
+
+event(EarlySpawned) Level_OnEarlySpawned(Level level)
+{
+    Spawn(level.yard);
+}
+
+component Meddler
+{
+    Entity first;
+    Entity second;
+    int ticks;
+    float2 size;
+    bool wide;
+    bool thin;
+}
+
+[Tick]
+system Meddler_Meddle(mut Meddler meddler, mut World world)
+{
+    meddler.ticks += 1;
+    if (meddler.ticks == 5) UnityBoxCollider2DSetSize(world, meddler.first, float2(meddler.ticks * 3E+38, 9));
+    if (meddler.ticks == 10) UnityBoxCollider2DSetEdgeRadius(world, meddler.first, 1);
+    if (meddler.ticks == 10) UnityBoxCollider2DSetSize(world, meddler.second, float2(0.001, 1));
+    if (meddler.ticks == 15) UnityBoxCollider2DSetEdgeRadiusTake(world, meddler.first, 5);
+    if (meddler.ticks == 15) UnityBoxCollider2DSetSize(world, meddler.second, float2(1, 1));
+    if (meddler.ticks == 20) UnityBoxCollider2DSetSize(world, meddler.first, float2(1, 1) * 3E+38);
+    if (meddler.ticks == 25) UnityBoxCollider2DSetSize(world, meddler.first, float2(1, 1) * 3);
+    meddler.size = UnityBoxCollider2DSize(world, meddler.first);
+    meddler.wide = Probe_Meets((UnityPlace2D(world, meddler.first).c3.xyz + float3(1, 0, 0) * 1.25).xy);
+    meddler.thin = Probe_Meets((UnityPlace2D(world, meddler.second).c3.xyz + float3(0, 1, 0) * 5).xy);
+}
+
+component Pill
+{
+    int ticks;
+    bool along;
+    bool up;
+}
+
+[Tick]
+system Pill_Stretch(Transform transform, mut Pill pill, mut World world)
+{
+    mut var capsule = UnityCapsuleCollider2DOf(world, this);
+    pill.ticks += 1;
+    if (pill.ticks == 5) UnityCapsuleCollider2DSetSize(world, capsule, float2(1, 4));
+    if (pill.ticks == 10)
+    {
+        UnityCapsuleCollider2DSetDirection(world, capsule, 1);
+        UnityCapsuleCollider2DSetSize(world, capsule, float2(UnityCapsuleCollider2DSize(world, capsule).y, 1));
+    }
+    pill.along = Probe_Meets((transform.position + float3(1, 0, 0) * 1.5).xy);
+    pill.up = Probe_Meets((transform.position + float3(0, 1, 0) * 1.5).xy);
+}
+
+bool Probe_Meets(float2 at) given (Box2D.Physics physics2D)
+{
+    return UnityOverlapPoint2D(physics2D, at, -5) != default;
+}
+
+// Unity's BoxCollider2D.edgeRadius: as the Inspector set it, or code since
+float UnityBoxCollider2DEdgeRadius(World world, Entity collider)
+{
+    Expected(collider);
+    return world.TryGet<UnityBoxCollider2DShape>(collider, out var shape) ? shape.edgeRadius : default;
+}
+
+// Unity's GetComponent<BoxCollider2D>() of an object: its entity where its first collider is one, the first part of
+// it that is, or none
+Entity UnityBoxCollider2DOf(World world, Entity entity)
+{
+    if (world.TryGet<UnityCollider2DKind>(entity, out var own) && own.kind == 1) return entity;
+    Entity none = default;
+    for (mut var at = world.FirstChild(entity); at != none; at = world.NextSibling(at))
+    {
+        if (world.Has<UnityColliderPart>(at) && world.TryGet<UnityCollider2DKind>(at, out var part) && part.kind == 1) return at;
+    }
+    return none;
+}
+
+// ...set: the collider's shape is so from the next step. NaN or an infinity changes nothing, as in Unity
+void UnityBoxCollider2DSetEdgeRadius(mut World world, Entity collider, float edgeRadius)
+{
+    Expected(collider);
+    if (!(Math.Abs(edgeRadius) <= 3.4028235E+38))
+    {
+        return;
+    }
+    var to = Math.Min(Math.Max(edgeRadius, 0), 1000000);
+    if (!world.TryGet<UnityBoxCollider2DShape>(collider, out var shape) || shape.edgeRadius == to)
+    {
+        return;
+    }
+    world.Edit<UnityBoxCollider2DShape>(collider, kept)
+    {
+        kept.edgeRadius = to;
+    }
+}
+
+// ...by what it was: `-`
+void UnityBoxCollider2DSetEdgeRadiusTake(mut World world, Entity collider, float by)
+{
+    UnityBoxCollider2DSetEdgeRadius(world, collider, UnityBoxCollider2DEdgeRadius(world, collider) - by);
+}
+
+// ...set: the collider's shape is so from the next step. NaN or an infinity changes nothing, as in Unity
+void UnityBoxCollider2DSetSize(mut World world, Entity collider, float2 size)
+{
+    Expected(collider);
+    if (!(Math.Abs(size.x) <= 3.4028235E+38 && Math.Abs(size.y) <= 3.4028235E+38))
+    {
+        return;
+    }
+    var to = float2(Math.Max(size.x, 0.0001), Math.Max(size.y, 0.0001));
+    if (!world.TryGet<UnityBoxCollider2DShape>(collider, out var shape) || shape.size == to)
+    {
+        return;
+    }
+    world.Edit<UnityBoxCollider2DShape>(collider, kept)
+    {
+        kept.size = to;
+    }
+}
+
+// ...by what it was: `+`
+void UnityBoxCollider2DSetSizeAdd(mut World world, Entity collider, float2 by)
+{
+    UnityBoxCollider2DSetSize(world, collider, UnityBoxCollider2DSize(world, collider) + by);
+}
+
+// Unity's BoxCollider2D as code sizes it: its members in its object's space, before any scale. The build writes it from
+// the Inspector beside the collider's shape, which is made of it at each step
+component UnityBoxCollider2DShape
+{
+    float2 size = float2(1, 1);
+    float edgeRadius;
+}
+
+// Unity's BoxCollider2D.size: as the Inspector set it, or code since
+float2 UnityBoxCollider2DSize(World world, Entity collider)
+{
+    Expected(collider);
+    return world.TryGet<UnityBoxCollider2DShape>(collider, out var shape) ? shape.size : default;
+}
+
+// Unity's GetComponent<CapsuleCollider2D>() of an object: its entity where its first collider is one, the first part of
+// it that is, or none
+Entity UnityCapsuleCollider2DOf(World world, Entity entity)
+{
+    if (world.TryGet<UnityCollider2DKind>(entity, out var own) && own.kind == 3) return entity;
+    Entity none = default;
+    for (mut var at = world.FirstChild(entity); at != none; at = world.NextSibling(at))
+    {
+        if (world.Has<UnityColliderPart>(at) && world.TryGet<UnityCollider2DKind>(at, out var part) && part.kind == 3) return at;
+    }
+    return none;
+}
+
+// ...set: the collider's shape is so from the next step.
+void UnityCapsuleCollider2DSetDirection(mut World world, Entity collider, int direction)
+{
+    Expected(collider);
+    var to = direction;
+    if (!world.TryGet<UnityCapsuleCollider2DShape>(collider, out var shape) || shape.direction == to)
+    {
+        return;
+    }
+    world.Edit<UnityCapsuleCollider2DShape>(collider, kept)
+    {
+        kept.direction = to;
+    }
+}
+
+// ...set: the collider's shape is so from the next step. NaN or an infinity changes nothing, as in Unity
+void UnityCapsuleCollider2DSetSize(mut World world, Entity collider, float2 size)
+{
+    Expected(collider);
+    if (!(Math.Abs(size.x) <= 3.4028235E+38 && Math.Abs(size.y) <= 3.4028235E+38))
+    {
+        return;
+    }
+    var to = float2(Math.Max(size.x, 0.0001), Math.Max(size.y, 0.0001));
+    if (!world.TryGet<UnityCapsuleCollider2DShape>(collider, out var shape) || shape.size == to)
+    {
+        return;
+    }
+    world.Edit<UnityCapsuleCollider2DShape>(collider, kept)
+    {
+        kept.size = to;
+    }
+}
+
+// Unity's CapsuleCollider2D as code sizes it: its members in its object's space, before any scale. The build writes it from
+// the Inspector beside the collider's shape, which is made of it at each step
+component UnityCapsuleCollider2DShape
+{
+    float2 size = float2(0.5, 1);
+    int direction;
+}
+
+// Unity's CapsuleCollider2D.size: as the Inspector set it, or code since
+float2 UnityCapsuleCollider2DSize(World world, Entity collider)
+{
+    Expected(collider);
+    return world.TryGet<UnityCapsuleCollider2DShape>(collider, out var shape) ? shape.size : default;
+}
+
+// Unity's GetComponent<CircleCollider2D>() of an object: its entity where its first collider is one, the first part of
+// it that is, or none
+Entity UnityCircleCollider2DOf(World world, Entity entity)
+{
+    if (world.TryGet<UnityCollider2DKind>(entity, out var own) && own.kind == 2) return entity;
+    Entity none = default;
+    for (mut var at = world.FirstChild(entity); at != none; at = world.NextSibling(at))
+    {
+        if (world.Has<UnityColliderPart>(at) && world.TryGet<UnityCollider2DKind>(at, out var part) && part.kind == 2) return at;
+    }
+    return none;
+}
+
+// Unity's CircleCollider2D.radius: as the Inspector set it, or code since
+float UnityCircleCollider2DRadius(World world, Entity collider)
+{
+    Expected(collider);
+    return world.TryGet<UnityCircleCollider2DShape>(collider, out var shape) ? shape.radius : default;
+}
+
+// ...set: the collider's shape is so from the next step. NaN or an infinity changes nothing, as in Unity
+void UnityCircleCollider2DSetRadius(mut World world, Entity collider, float radius)
+{
+    Expected(collider);
+    if (!(Math.Abs(radius) <= 3.4028235E+38))
+    {
+        return;
+    }
+    var to = Math.Min(Math.Max(radius, 0.0001), 1000000);
+    if (!world.TryGet<UnityCircleCollider2DShape>(collider, out var shape) || shape.radius == to)
+    {
+        return;
+    }
+    world.Edit<UnityCircleCollider2DShape>(collider, kept)
+    {
+        kept.radius = to;
+    }
+}
+
+// ...by what it was: `-`
+void UnityCircleCollider2DSetRadiusTake(mut World world, Entity collider, float by)
+{
+    UnityCircleCollider2DSetRadius(world, collider, UnityCircleCollider2DRadius(world, collider) - by);
+}
+
+// ...by what it was: `*`
+void UnityCircleCollider2DSetRadiusTimes(mut World world, Entity collider, float by)
+{
+    UnityCircleCollider2DSetRadius(world, collider, UnityCircleCollider2DRadius(world, collider) * by);
+}
+
+// Unity's CircleCollider2D as code sizes it: its members in its object's space, before any scale. The build writes it from
+// the Inspector beside the collider's shape, which is made of it at each step
+component UnityCircleCollider2DShape
+{
+    float radius = 0.5;
+}
+
+// Which of Unity's kinds of Collider2D an entity's shape is, or is the first of: 1 BoxCollider2D, 2 CircleCollider2D, 3 CapsuleCollider2D, 4 PolygonCollider2D, 5 EdgeCollider2D, 6 TilemapCollider2D, 7 CompositeCollider2D, 8 CustomCollider2D
+component UnityCollider2DKind
+{
+    int kind;
+}
+
+// Unity's Collider2D.offset set: the collider's shape moves on its body from the next step, by where the new
+// Offset is less where the old one was, each through the object's axes there. Box2D works out the body's center
+// and its turning again, as Unity's does; its mass stays, the shape's area the same. The build gives each shape
+// its UnityCollider2DShape.
+void UnityCollider2DMove(mut World world, Entity collider, float2 offset)
+{
+    Expected(collider);
+    int of = world.TryGet<UnityColliderPart>(collider, out var part) ? part.collider : 0;
+    UnityCollider2DMoveShape(world, collider, offset);
+    Entity none = default;
+    for (mut var at = world.FirstChild(UnityPartObject(world, collider)); at != none; at = world.NextSibling(at))
+    {
+        if (at != collider && world.TryGet<UnityColliderPart>(at, out var other) && other.collider == of) UnityCollider2DMoveShape(world, at, offset);
+    }
+}
+
+// ...of one of its shapes
+void UnityCollider2DMoveShape(mut World world, Entity collider, float2 offset)
+{
+    if (!world.TryGet<UnityCollider2DShape>(collider, out var shape))
+    {
+        return;
+    }
+    float2 to = float2(UnityOffsetNumber2D(offset.x), UnityOffsetNumber2D(offset.y));
+    if (to.x == shape.offset.x && to.y == shape.offset.y)
+    {
+        return;
+    }
+    float2 by = (shape.x * to.x + shape.y * to.y) - (shape.x * shape.offset.x + shape.y * shape.offset.y);
+    world.Edit<UnityCollider2DShape>(collider, kept)
+    {
+        kept.offset = to;
+    }
+    if (world.Has<Box2D.Box>(collider))
+    {
+        world.Edit<Box2D.Box>(collider, box)
+        {
+            box.offset += by;
+        }
+    }
+    if (world.Has<Box2D.Circle>(collider))
+    {
+        world.Edit<Box2D.Circle>(collider, circle)
+        {
+            circle.offset += by;
+        }
+    }
+    if (world.Has<Box2D.Capsule>(collider))
+    {
+        world.Edit<Box2D.Capsule>(collider, capsule)
+        {
+            capsule.a += by;
+            capsule.b += by;
+        }
+    }
+    if (world.Has<Box2D.Polygon>(collider))
+    {
+        world.Edit<Box2D.Polygon>(collider, polygon)
+        {
+            for (int i = 0; i < polygon.points.count; i++) polygon.points[i] += by;
+        }
+    }
+    if (world.Has<Box2D.Segment>(collider))
+    {
+        world.Edit<Box2D.Segment>(collider, segment)
+        {
+            segment.a += by;
+            segment.b += by;
+        }
+    }
+}
+
+// ...by what it was: `-`
+void UnityCollider2DMoveTake(mut World world, Entity collider, float2 by)
+{
+    UnityCollider2DMove(world, collider, UnityCollider2DOffset(world, collider) - by);
+}
+
+// Unity's Collider2D.offset: where its shape is on its object, as the Inspector set it or code moved it since
+float2 UnityCollider2DOffset(World world, Entity collider)
+{
+    Expected(collider);
+    if (world.TryGet<UnityCollider2DShape>(collider, out var shape))
+    {
+        return shape.offset;
+    }
+    return float2(0, 0);
+}
+
+// Unity's Collider2D some code changes the shape of (its offset, its material): its Offset as Unity has
+// it, in the object's space, and the object's x and y axes on its body, by which a new Offset moves the shape there;
+// which material of its own it has, 0 for none, and the friction and bounciness it has without one, its Rigidbody2D's material's
+// or Unity's default. The build writes it from the Inspector beside each of the collider's shapes.
+component UnityCollider2DShape
+{
+    float2 offset;
+    float2 x = float2(1, 0);
+    float2 y = float2(0, 1);
+    float friction = 0.4;
+    float bounce;
+    long material;
+}
+
+// A shape of one of Unity's colliders that isn't the first of its object: an entity under the object's, which the
+// build makes and marks with which of the object's colliders it is of, in the Inspector's order from 0. One of 0 is a
+// further shape of the first.
+component UnityColliderPart
+{
+    int collider;
+    int piece; // Which of its collider's shapes, from 0
+}
+
+// The first of what an overlap found, or none.
+Entity UnityFirst2D(List<Entity> found)
+{
+    if (found.count == 0) return default;
+    return found[0];
+}
+
+// Unity's Rigidbody2D.inertia, read: none for a body that isn't Dynamic; the Weight's where it's set; none where the
+// body's turn is locked; else its colliders', as Box2D works it out of them, made as heavy as the body, and 1 where
+// nothing solid weighs anything. Before Box2D has the body (the tick it's made), what the build worked out of its
+// colliders for each kilogram.
+float UnityInertia2D(Box2D.Body body, Box2D.Weight weight, Box2D.Physics physics)
+{
+    if (body.type != Box2D.BodyType.Dynamic)
+    {
+        return 0;
+    }
+    if (weight.inertia > 0 && weight.inertia <= 3.4028235E+38)
+    {
+        return weight.inertia;
+    }
+    if (body.fixedRotation)
+    {
+        return 0;
+    }
+    float mass = UnityMass2D(body, weight, physics);
+    float3 shapes = physics.ShapesWeightOf(body);
+    if (shapes.z == 0)
+    {
+        return weight.inertiaPerKilogram > 0 ? mass * weight.inertiaPerKilogram : 1;
+    }
+    if (shapes.y == 0)
+    {
+        return 1;
+    }
+    return mass == shapes.x ? shapes.y : shapes.y * (mass / shapes.x);
+}
+
+// Unity's Rigidbody2D.mass, read: the body's Weight's, or with Use Auto Mass a Dynamic body's colliders', as Box2D works
+// it out of them, and 1 where they weigh nothing. Before Box2D has the body (the tick it's made), what the build
+// worked out of them.
+float UnityMass2D(Box2D.Body body, Box2D.Weight weight, Box2D.Physics physics)
+{
+    if (!weight.automatic || body.type != Box2D.BodyType.Dynamic)
+    {
+        return weight.mass;
+    }
+    float3 shapes = physics.ShapesWeightOf(body);
+    if (shapes.z == 0)
+    {
+        return weight.mass;
+    }
+    return shapes.x > 0 ? shapes.x : 1;
+}
+
+// A part of a collider's offset as a 2D shape holds one: NaN none, past a million either way a million
+float UnityOffsetNumber2D(float x)
+{
+    return Math.Abs(x) <= 1000000 ? x : x > 0 ? 1000000 : x < 0 ? -1000000 : 0;
+}
+
+// Unity's Physics2D.OverlapPoint: the first of them.
+Entity UnityOverlapPoint2D(Box2D.Physics physics, float2 point, int layers)
+{
+    return UnityFirst2D(UnityOverlapPointAll2D(physics, point, layers));
+}
+
+// Unity's Physics2D.OverlapPointAll: the entities of the colliders a point is in, or on (a child collider's own).
+List<Entity> UnityOverlapPointAll2D(Box2D.Physics physics, float2 point, int layers)
+{
+    physics.OverlapPointParts(point, out var found, true, UnityQueryFilter2D(layers));
+    return found;
+}
+
+// The object a collider is on: its own entity, or the one above it for one the build made a part of its own
+Entity UnityPartObject(World world, Entity collider)
+{
+    return world.Has<UnityColliderPart>(collider) ? world.Parent(collider) : collider;
+}
+
+// Where an entity a 2D query met is, as a matrix: its Transform's, or for static scenery the build gave none,
+// its body's place and turn, with a scale of 1.
+float4x4 UnityPlace2D(World world, Entity entity)
+{
+    if (world.Has<Transform>(entity)) return world.LocalToWorld(entity);
+    var body = world.Get<Box2D.Body>(entity);
+    return float4x4.TRS(float3(body.position.x, body.position.y, 0), quaternion.AxisAngle(float3(0, 0, 1), body.angle), float3(1, 1, 1));
+}
+
+// Unity's layers as the package's filter: a collider is met where its layer's bit is in the mask, which has no bit
+// past Unity's 32 (a one-way platform's category has one).
+Box2D.QueryFilter UnityQueryFilter2D(int layers)
+{
+    return Box2D.QueryFilter { category = -1, mask = long(layers) & 0xFFFFFFFFL };
+}
+
+// Unity's RaycastHit2D: the entity of the body met (`transform`), that of its collider (`collider`: a part's,
+// or the body's own), where, the surface there, where the cast's middle was, how far it went, and how much of
+// the way that was.
+struct UnityRaycastHit2D
+{
+    Entity entity;
+    Entity part;
+    float2 point;
+    float2 normal;
+    float2 centroid;
+    float distance;
+    float fraction;
+}

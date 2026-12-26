@@ -3,6 +3,9 @@
 # RaycastHit: 8 of 17 mapped, 9 refused with their reasons
 # Ray: 7 of 8 mapped, 1 refused with their reasons
 # Collider: 4 of 21 mapped, 17 refused with their reasons
+# BoxCollider: 4 of 5 mapped, 1 refused with their reasons
+# SphereCollider: 4 of 5 mapped, 1 refused with their reasons
+# CapsuleCollider: 8 of 9 mapped, 1 refused with their reasons
 # Collision: 11 of 24 mapped, 13 refused with their reasons
 # ContactPoint: 6 of 6 mapped, 0 refused with their reasons
 # LayerMask: 4 of 5 mapped, 1 refused with their reasons
@@ -396,6 +399,25 @@ Collider.layerOverridePriority =: refused: PCS0533: `Collider.layerOverridePrior
 Collider.providesContacts: refused: PCS0533: `Collider.providesContacts` isn't supported in simulated physics. Remove this line.
 Collider.providesContacts =: refused: PCS0533: `Collider.providesContacts` isn't supported in simulated physics. Remove this line.
 new Collider(): refused: PCS0533: `new Collider()` isn't supported in simulated code. Add the collider to the object in the Inspector.
+BoxCollider.center: mapped
+BoxCollider.center =: mapped
+BoxCollider.size: mapped
+BoxCollider.size =: mapped
+new BoxCollider(): refused: PCS0533: `new BoxCollider()` isn't supported in simulated code. Add the collider to the object in the Inspector.
+SphereCollider.center: mapped
+SphereCollider.center =: mapped
+SphereCollider.radius: mapped
+SphereCollider.radius =: mapped
+new SphereCollider(): refused: PCS0533: `new SphereCollider()` isn't supported in simulated code. Add the collider to the object in the Inspector.
+CapsuleCollider.center: mapped
+CapsuleCollider.center =: mapped
+CapsuleCollider.direction: mapped
+CapsuleCollider.direction =: mapped
+CapsuleCollider.height: mapped
+CapsuleCollider.height =: mapped
+CapsuleCollider.radius: mapped
+CapsuleCollider.radius =: mapped
+new CapsuleCollider(): refused: PCS0533: `new CapsuleCollider()` isn't supported in simulated code. Add the collider to the object in the Inspector.
 Collision.GetContact(int): mapped
 Collision.GetContacts(ContactPoint[]): refused: PCS0533: `Collision.GetContacts` isn't supported in simulated code. Use `collision.contacts`, or `collision.GetContact(i)` up to `collision.contactCount`.
 Collision.GetEnumerator(): refused: PCS0508: `kept` can't store a coroutine that hasn't started. Use `Coroutine kept = StartCoroutine(M());`.

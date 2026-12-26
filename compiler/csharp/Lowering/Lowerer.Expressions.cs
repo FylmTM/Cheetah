@@ -257,6 +257,9 @@ namespace PurrNet.Cheetah.CSharp
                         assigned = StaticReferenceValue(a.Left, assigned);
                     return target + " " + a.OperatorToken.Text + " " + assigned;
                 }
+                // `ball.radius++;` (Unity.Physics.Sizes)
+                case ExpressionSyntax one when (one is PrefixUnaryExpressionSyntax || one is PostfixUnaryExpressionSyntax) && code != null && ColliderStep(one) is string grown:
+                    return grown;
                 case PrefixUnaryExpressionSyntax pre when (pre.IsKind(SyntaxKind.PreIncrementExpression) || pre.IsKind(SyntaxKind.PreDecrementExpression))
                     && model.GetTypeInfo(pre.Operand).Type?.SpecialType == SpecialType.System_Char:
                 case PostfixUnaryExpressionSyntax post when (post.IsKind(SyntaxKind.PostIncrementExpression) || post.IsKind(SyntaxKind.PostDecrementExpression))

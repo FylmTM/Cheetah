@@ -814,7 +814,7 @@ static void animator_bone(emitter *e, const node *n, const owned *o, const physi
         const double h = fabs(physics_number(o, "m_Height", 2)) * s[axis];
         size[0] = r;
         size[1] = h;
-        if (h <= 2 * r) shape = 1, size[1] = 0; // A Sphere, as physics_shape makes one no longer than it's wide
+        if (h <= 2 * r && !codes_size(n)) shape = 1, size[1] = 0; // A Sphere, as physics_shape makes one no longer than it's wide
         else if (axis != 1) {
             const double h2 = sqrt(0.5);
             const double onto[4] = {axis == 2 ? h2 : 0, 0, axis == 0 ? -h2 : 0, h2};
@@ -857,6 +857,23 @@ static void animator_bone(emitter *e, const node *n, const owned *o, const physi
     indent(&e->out, depth);
     putf(&e->out, "Animator.OnBone { %s };\n", values.s);
     free(values.s);
+    if (shape != 3 && codes_size(n)) {
+        // Its own size and Center, which code sets, go to the shape's (partsSizedSource): where its object is in the
+        // bone's frame, how it's turned there, and its scale
+        double own_at[3], own_turn[4], own[3], own_axis[4];
+        anim_on_body(n, body, own_at, own_turn);
+        for (int i = 0; i < 3; i++) from[i] = own_at[i] - bone_at[i];
+        rotate(back, from, own);
+        anim_mul(back, own_turn, own_axis);
+        physics_unit(own_axis);
+        physics_lossy(n, &f, s);
+        text sized = {0};
+        puts_(&sized, "");
+        anim_put_vector(&sized, "at", own);
+        physics_put_turn(&sized, "turn", own_axis);
+        if (s[0] != 1 || s[1] != 1 || s[2] != 1) physics_put_vector(&sized, "scale", s);
+        part_at_put(e, "Box3D.OnBoneSized", &sized, depth);
+    }
     if (!bone_goes(n)) return;
     // The animator's object may go on the body, or be sized (unity_moved.inc): what the shape was made with
     e->p->parts_moved_3d = true;

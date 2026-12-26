@@ -921,6 +921,23 @@ if(NOT PURR_TOOLS_ONLY)
         PACKAGES Box2D "${PROJECT_SOURCE_DIR}/packages/box2d/box2d.purr"
             "${PROJECT_BINARY_DIR}/packages/unity_glue/Unity.Box2D.purr" "${PROJECT_BINARY_DIR}/packages/unity_glue/Unity.Box2D.moved.purr")
     target_link_libraries(purrc_e2e_identity_moved2d_run PRIVATE purr_box2d)
+    # ...and colliders whose own size code sets (compiler/csharp/tests/identity-sizes-run)
+    configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-sizes-run/identity-sizes-run.purr.expected"
+        "${CMAKE_CURRENT_BINARY_DIR}/identity_sizes_run/game.purr" COPYONLY)
+    purr_e2e_test(identity_sizes_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box3d/bridge.c"
+        "${CMAKE_CURRENT_BINARY_DIR}/identity_sizes_run/game.purr" e2e/identity_sizes_run_yard.tprefab
+        e2e/identity_purr_joints2d_run_scene.purr
+        PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr"
+            "${PROJECT_BINARY_DIR}/packages/unity_glue/Unity.Box3D.purr" "${PROJECT_BINARY_DIR}/packages/unity_glue/Unity.Box3D.sized.purr")
+    target_link_libraries(purrc_e2e_identity_sizes_run PRIVATE purr_box3d)
+    configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-sizes-run2d/identity-sizes-run2d.purr.expected"
+        "${CMAKE_CURRENT_BINARY_DIR}/identity_sizes2d_run/game.purr" COPYONLY)
+    purr_e2e_test(identity_sizes2d_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box2d/bridge.c"
+        "${CMAKE_CURRENT_BINARY_DIR}/identity_sizes2d_run/game.purr" e2e/identity_sizes2d_run_yard.tprefab
+        e2e/identity_purr_joints2d_run_scene.purr
+        PACKAGES Box2D "${PROJECT_SOURCE_DIR}/packages/box2d/box2d.purr"
+            "${PROJECT_BINARY_DIR}/packages/unity_glue/Unity.Box2D.purr" "${PROJECT_BINARY_DIR}/packages/unity_glue/Unity.Box2D.sized.purr")
+    target_link_libraries(purrc_e2e_identity_sizes2d_run PRIVATE purr_box2d)
     # ...and a PurrRigidbody sent to a place over a step (MovePosition, MoveRotation, Move): a kinematic one there to the bit
     # and still, carrying what rides it, and a dynamic one put there (compiler/csharp/tests/identity-moves)
     configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-moves/identity-moves.purr.expected"

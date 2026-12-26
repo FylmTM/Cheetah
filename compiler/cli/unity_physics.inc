@@ -139,6 +139,9 @@ typedef struct part_size {
 } part_size;
 static void part_at(emitter *e, const node *n, const node *body, const char *shape, const physics_placed *placed, const part_size *size,
                     int depth); // (unity_moved.inc)
+static bool codes_size(const node *n);
+static bool bone_leads(const node *n, const node *body);
+static void part_sizes(emitter *e, const owned *o, physics_kind kind, bool follows, int depth);
 static bool resizes(const node *n);
 static bool moved_by_code(const node *n, bool scale);
 static bool bone_goes(const node *n);
@@ -699,7 +702,7 @@ static bool physics_switchable(const node *n) { return every_collider.switches_3
 
 // Whether each of the object's 3D colliders is an entity of its own, the first of them the object's: where code turns
 // one off, makes one a trigger, or asks which of them is one
-static bool physics_apart(const node *n) { return every_collider.apart_3d || physics_switchable(n); }
+static bool physics_apart(const node *n) { return every_collider.apart_3d || physics_switchable(n) || codes_size(n); }
 
 // Whether a collider adds nothing to its body's mass where a solid one is there: a trigger, or one that's off, as Unity
 // has them
@@ -863,8 +866,8 @@ static bool physics_hears(const node *n, const unsigned touches)
 
 // The package's glue as the game has it: `glue` (its own, with what the time scale adds), and its "partsSource" where
 // a part of that package's hears touches (physics_hears), its "movedSource" where the code moves objects by their
-// Transforms, its "partsMovedSource" where a collider may go on its body or be sized (unity_moved.inc), and its
-// "partsOffsetSource" where code sets such a one's Offset. A game with none has the glue it always had, byte for byte
+// Transforms, its "partsMovedSource" where a collider may go on its body or be sized (unity_moved.inc), its
+// "partsOffsetSource" where code sets such a one's Offset, and its "partsSizedSource" where code sets one's own size. A game with none has the glue it always had, byte for byte
 static char *parts_glue(const project *p, const unity_glue *g, char *glue)
 {
     if (!g->package) return glue;
@@ -876,10 +879,11 @@ static char *parts_glue(const project *p, const unity_glue *g, char *glue)
     const char *moved = moves.any ? g->moved : NULL;
     const char *parts_moved = (three ? p->parts_moved_3d : strcmp(lower, "box2d") == 0 && p->parts_moved_2d) ? g->parts_moved : NULL;
     const char *offset = !three && p->parts_offset_2d ? g->parts_offset : NULL;
+    const char *own_size = parts_moved && (three ? p->parts_sized_3d : p->parts_sized_2d) ? g->parts_sized : NULL;
     if (!hears && !switched && !moved && !parts_moved) return glue;
     text t = {0};
-    putf(&t, "%s%s%s%s%s%s", glue, hears ? hears : "", switched ? switched : "", moved ? moved : "", parts_moved ? parts_moved : "",
-         parts_moved && offset ? offset : "");
+    putf(&t, "%s%s%s%s%s%s%s", glue, hears ? hears : "", switched ? switched : "", moved ? moved : "", parts_moved ? parts_moved : "",
+         parts_moved && offset ? offset : "", own_size ? own_size : "");
     free(glue);
     return t.s;
 }
@@ -1178,9 +1182,10 @@ static void physics_put_turn(text *t, const char *name, const double q[4])
 // its object and its Center put it on the body. A capsule along X or Z is turned a quarter onto it. `mass` says the
 // body has a Rigidbody, whose shapes spread its mass by their volumes, with Box3D's one density; a trigger has none of
 // it where the body has a solid collider (`solid`), as Unity's adds none; one code may switch keeps its own, which the
-// package leaves out while it is a trigger or off (box3d/src/shape.h, b3ShapeWeighsAs).
+// package leaves out while it is a trigger or off (box3d/src/shape.h, b3ShapeWeighsAs). `leads` says it's the one of its
+// entity's that follows a bone, where its object is on one (animator_bone).
 static void physics_shape(emitter *e, const node *n, const owned *o, const physics_kind kind, const node *body,
-                          const bool mass, const bool solid, const int depth)
+                          const bool mass, const bool solid, const bool leads, const int depth)
 {
     if (kind == PHYSICS_MESH) {
         mesh_shape(e, n, o, body, mass, solid, depth); // A static body's, or Convex a hull on any (unity_meshes.inc)
@@ -1217,7 +1222,7 @@ static void physics_shape(emitter *e, const node *n, const owned *o, const physi
         if (r != 0.5) physics_put(&values, "radius", r);
         sizes.radius = r;
         sizes.height = h;
-        if (h <= 2 * r && !resizes(n)) {
+        if (h <= 2 * r && !resizes(n) && !codes_size(n)) {
             shape = "Sphere"; // As Unity makes one no longer than it's wide (the package's is one too, till a scale makes it longer)
             turns = false;
         } else if (h != 2) {
@@ -1247,7 +1252,9 @@ static void physics_shape(emitter *e, const node *n, const owned *o, const physi
     if (values.n) putf(&e->out, "Box3D.%s { %s };\n", shape, values.s);
     else putf(&e->out, "Box3D.%s;\n", shape);
     free(values.s);
-    part_at(e, n, body, shape, &placed, &sizes, depth); // Where it is on its own object, which code may move (unity_moved.inc)
+    // Where it is on its own object, which code may move or size, or how large there, which code may set (unity_moved.inc)
+    if (codes_size(n)) part_sizes(e, o, kind, leads && bone_leads(n, body), depth);
+    else part_at(e, n, body, shape, &placed, &sizes, depth);
 }
 
 // What the objects from `n` down have that the simulation can't carry yet, said of each (physics_unsaid): every
@@ -1495,7 +1502,7 @@ static void physics_more_part(emitter *e, node *n, const physics_laid *laid, con
     physics_part_begin(e, n, kind, laid->place, 0, "Box3D.Part", depth);
     physics_part_mark(e, laid->collider, 0, depth + 1);
     if (body != n) physics_part_hears(e, n, o, "Box3D", true, depth + 1, true); // A part's second of a kind
-    physics_shape(e, n, o, kind, body, mass, solid, depth + 1);
+    physics_shape(e, n, o, kind, body, mass, solid, true, depth + 1);
     made_at(e, n, "Box3D", depth + 1); // Its Transform is none of its own, so its scale is its object's
     physics_filter(e, n, physics_number(o, "m_Enabled", 1) == 0, depth + 1);
     animator_bone(e, n, o, kind, mass ? body : NULL, depth + 1, NULL); // On a bone, it follows it (unity_animators.inc)
@@ -1751,7 +1758,7 @@ static void physics_write(emitter *e, node *n, const int depth)
     text others = {0};
     for (int i = 0; i < count; i++) {
         if (!all[i].own) continue;
-        physics_shape(e, n, all[i].o, all[i].kind, on, mass, solid, depth);
+        physics_shape(e, n, all[i].o, all[i].kind, on, mass, solid, !first, depth);
         filtered = true;
         off = off || physics_number(all[i].o, "m_Enabled", 1) == 0;
         if (!first) first = &all[i];

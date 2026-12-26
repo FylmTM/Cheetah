@@ -1,0 +1,52 @@
+// Shapes on the bones of an animator whose own size code sets, in a Unity project's game: built with what Box3D's
+// unity.json adds to one whose code does so ("partsMovedSource", "partsSizedSource"), with the components as purr unity
+// bakes them, and the kinds' own members as the lowered C# has them (bones_sized_test.c).
+
+using Animator;
+
+scene Main;
+
+component UnityBoxColliderShape { float3 center; float3 size = float3(1, 1, 1); }
+component UnitySphereColliderShape { float3 center; float radius = 0.5; }
+component UnityCapsuleColliderShape { float3 center; float radius = 0.5; float height = 2; int direction = 1; }
+
+asset List<byte> ReachSamples = "clips/Reach.clip"; // The hand up 1 and out 1, turned a quarter, twice its size
+
+data Clip Reach { length = 0.25, loop = true, rate = 4, frames = 2, tracks = 1, trackOf = [-1, 0], samples = ReachSamples }
+data Controller Reacher
+{
+    layers = [Layer { machine = 0 }], machines = [Machine { defaultState = 0 }], states = [State { motion = 0 }], motions = [MotionNode { clip = Clip.Reach }],
+    bones = [Bone { }, Bone { parent = 0, position = float3(0, 1, 0) }], boneNames = ["Root", "Hand"]
+}
+
+// The body's object with the animator on it, and on the hand a box, a ball whose object is scaled by 2, 3 and 1 a meter up
+// the hand, and a capsule
+singleton Rig { Entity body; Entity box; Entity ball; Entity capsule; }
+
+event(EarlySpawned) Setup(with Main, mut Rig rig)
+{
+    rig.body = Spawn(Transform, Box3D.Body { type = Box3D.BodyType.Kinematic }, Animated { controller = Controller.Reacher });
+    rig.box = Spawn(Transform, Box3D.Part { of = rig.body }, Box3D.Box, UnityBoxColliderShape { center = float3(0, 0, 0.5), size = float3(1, 2, 3) },
+        OnBone { animated = rig.body, bone = 1, center = float3(0, 0, 0.5), size = float3(1, 2, 3) }, Box3D.OnBoneSized);
+    rig.ball = Spawn(Transform, Box3D.Part { of = rig.body }, Box3D.Sphere, UnitySphereColliderShape { radius = 0.25 },
+        OnBone { animated = rig.body, bone = 1, shape = BoneShape.Sphere, center = float3(0, 1, 0), size = float3(0.75, 0, 0) },
+        Box3D.OnBoneSized { at = float3(0, 1, 0), scale = float3(2, 3, 1) });
+    rig.capsule = Spawn(Transform, Box3D.Part { of = rig.body }, Box3D.Capsule, UnityCapsuleColliderShape,
+        OnBone { animated = rig.body, bone = 1, shape = BoneShape.Capsule, size = float3(0.5, 2, 0) }, Box3D.OnBoneSized);
+    rig.box.SetParent(rig.body, false);
+    rig.ball.SetParent(rig.body, false);
+    rig.capsule.SetParent(rig.body, false);
+}
+
+// Each another size at tick 10, and the capsule a sphere at 20
+[Before(AnimatorStages.Step)]
+system Change(Rig rig, mut World world, Time time)
+{
+    if (time.tick == 10)
+    {
+        world.Edit<UnityBoxColliderShape>(rig.box, box) { box.center = float3(0); box.size = float3(1, -1, 1); }
+        world.Edit<UnitySphereColliderShape>(rig.ball, ball) { ball.radius = 1; ball.center = float3(1, 0, 0); }
+        world.Edit<UnityCapsuleColliderShape>(rig.capsule, capsule) { capsule.direction = 2; capsule.height = 3; }
+    }
+    if (time.tick == 20) world.Edit<UnityCapsuleColliderShape>(rig.capsule, capsule) { capsule.height = -3; }
+}

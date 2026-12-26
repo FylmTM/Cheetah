@@ -75,6 +75,7 @@ target_compile_definitions(purr_cli_tests PRIVATE "PURR_UNITY_FIXTURE=\"${CMAKE_
     "PURR_UNITY_OWN_PHYSICS2D_SCRATCH=\"${CMAKE_CURRENT_BINARY_DIR}/unity_own_physics2d_test\""
     "PURR_UNITY_PART_HEARS_SCRATCH=\"${CMAKE_CURRENT_BINARY_DIR}/unity_part_hears_test\""
     "PURR_UNITY_MOVED_FIXTURE=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/unity_moved\""
+    "PURR_UNITY_SIZES_FIXTURE=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/unity_sizes\""
     "PURR_E2E_TESTS=\"${PROJECT_SOURCE_DIR}/compiler/tests/e2e\""
     "PURR_UNITY_MOVED_SCRATCH=\"${CMAKE_CURRENT_BINARY_DIR}/unity_moved_test\""
     "PURR_UNITY_HIDES_SCRATCH=\"${CMAKE_CURRENT_BINARY_DIR}/unity_hides_test\""

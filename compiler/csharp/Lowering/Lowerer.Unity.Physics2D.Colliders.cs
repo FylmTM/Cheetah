@@ -80,9 +80,7 @@ namespace PurrNet.Cheetah.CSharp
             bool trigger = Collider2DShapedMember(m, model) == "isTrigger";
             if (!trigger && !IsCollider2DEnabled(m, model))
                 return null;
-            if (!a.IsKind(SyntaxKind.SimpleAssignmentExpression) || !IsStatementOfItsOwn(a))
-                return RefuseAt(a, "PCS0533", $"Set `{m}` in its own statement: `{m} = ...;`");
-            return (trigger ? Collider2DTriggerHelper() : Collider2DSwitchHelper()) + "(" + TheWorld(m) + ", " + Expression(m.Expression) + ", " + Expression(a.Right) + ")";
+            return MemberSet(a, m, () => trigger ? Collider2DShapedHelper("isTrigger") : Collider2DEnabled(), () => trigger ? Collider2DTriggerHelper() : Collider2DSwitchHelper(), "bool");
         }
 
         // A local whose every value is the object's own collider or effector, given where it's declared and anywhere
@@ -205,12 +203,14 @@ namespace PurrNet.Cheetah.CSharp
         // CollisionFilter, where its code or the code of a class above it turns its own collider or makes it a trigger
         IEnumerable<string> Collider2DNeeds(INamedTypeSymbol identity)
         {
-            bool switches = false, shapes = false, platforms = false;
+            bool switches = false, shapes = false, platforms = false, sizes3D = false, sizes2D = false;
             for (var t = identity; t != null && IsIdentity(t); t = t.BaseType)
             {
                 switches |= facts.Values.Any(f => f.Switches2D && Same(f.Identity, t));
                 shapes |= facts.Values.Any(f => f.Shapes2D && Same(f.Identity, t));
                 platforms |= facts.Values.Any(f => f.Platforms2D && Same(f.Identity, t));
+                sizes3D |= facts.Values.Any(f => f.Sizes3D && Same(f.Identity, t));
+                sizes2D |= facts.Values.Any(f => f.Sizes2D && Same(f.Identity, t));
             }
             // ...and its UnityCollider2DShape where it moves its collider or gives it a material (Unity.Physics2D.Materials)
             var needs = new List<string>();
@@ -221,6 +221,11 @@ namespace PurrNet.Cheetah.CSharp
             // ...and its UnityPlatformEffector2D where it turns its PlatformEffector2D or reads its offset (Unity.Physics2D.Platform)
             if (platforms)
                 needs.Add(PlatformNeed);
+            // ...and its collider's size, in 3D or 2D, where it reads or sets it (Unity.Physics.Sizes)
+            if (sizes3D)
+                needs.Add(ColliderSizeNeed);
+            if (sizes2D)
+                needs.Add(Collider2DSizeNeed);
             return needs;
         }
 

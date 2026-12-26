@@ -1,0 +1,14 @@
+// Where each class is, for this folder's C# to be compiled with. The yard the test runs is the bake's, of a Unity prefab
+// (compiler/tests/e2e/identity_sizes_run_yard.tprefab).
+prefab Yard
+{
+    entity Player { offered Transform; Crouch; Box3D.Body; }
+    entity Bubble { offered Transform; Ball; }
+    entity Capsule { offered Transform; Pill; }
+    entity Boxes { offered Transform; Meddler; }
+}
+
+prefab Start
+{
+    Level { yard = Yard };
+}

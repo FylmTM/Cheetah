@@ -90,7 +90,7 @@ public class Asks : SimulatedIdentity
         var how = QueryTriggerInteraction.Ignore; // expect: PCS0533
         if (Physics.Raycast(Vector3.zero, Vector3.up, out RaycastHit met) && met.collider.isTrigger) hp += 1;
         if (Physics.Raycast(Vector3.zero, Vector3.up, out RaycastHit shut)) shut.collider.enabled = false;
-        GetComponent<Collider>().enabled &= hp > 0; // expect: PCS0533
+        GetComponent<Collider>().enabled &= hp > 0;
         Physics.IgnoreLayerCollision(8, 9); // expect: PCS0533
     }
 
