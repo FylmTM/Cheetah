@@ -651,7 +651,9 @@ namespace Identities.Tests
 
         static Way way;
         static ProfilerRecorder profiler;
+#pragma warning disable CS0618 // Unity 6000.0 counts through nothing else
         static Recorder recorder;
+#pragma warning restore CS0618
         static long before;
         public static byte[] kept;
 
@@ -678,7 +680,9 @@ namespace Identities.Tests
                 }
                 if (way == Way.Recorder)
                 {
+#pragma warning disable CS0618
                     recorder = Recorder.Get("GC.Alloc");
+#pragma warning restore CS0618
                     recorder.enabled = false;
                     recorder.FilterToCurrentThread();
                 }
