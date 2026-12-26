@@ -1768,6 +1768,7 @@ purr_add_game(purrc_e2e_visibility_own_run SOURCES e2e/visibility_repairs.purr e
     NAME game HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/visibility_own_run_test.c")
 target_include_directories(purrc_e2e_visibility_own_run PRIVATE "${PROJECT_SOURCE_DIR}/tests" "${PROJECT_SOURCE_DIR}/engine/src")
 add_test(NAME purrc_e2e_visibility_own_run COMMAND purrc_e2e_visibility_own_run)
+purr_e2e_test(visibility_behind) # A player corrected every tick keeps up with the server on a slow network
 # What players are told of the waits of what they see there, and that nobody is told what they may not have
 purr_e2e_test(visibility_waits)
 purr_add_game(purrc_e2e_visibility_waits_split SPLIT_PLUMBING SPLIT_CODE

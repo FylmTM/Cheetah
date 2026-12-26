@@ -741,7 +741,8 @@ if(NOT PURR_WEB AND NOT PURR_ANDROID)
         COMMAND purr_platform_embed_reload "${CMAKE_CURRENT_BINARY_DIR}/purr_platform_embed_reload-run"
             $<TARGET_FILE:purr_platform_reload_game> $<TARGET_FILE:purr_platform_reload_game_again>
             $<TARGET_FILE:purr_platform_reload_game_next>)
-    set_tests_properties(purr_platform_embed_reload PROPERTIES TIMEOUT 120)
+    # (Alone: a thread of its own has to see a copy that is there for a millisecond, and a busy machine is too late for it)
+    set_tests_properties(purr_platform_embed_reload PROPERTIES TIMEOUT 120 RUN_SERIAL TRUE)
     # A file open as another program starts, and a library another program has open: neither is in the game's way
     add_executable(purr_platform_own_files tests/own_files.c src/embed_load.c "${PROJECT_SOURCE_DIR}/tests/test_main.c")
     target_include_directories(purr_platform_own_files PRIVATE include src "${PROJECT_SOURCE_DIR}/engine/include" "${PROJECT_SOURCE_DIR}/tests")

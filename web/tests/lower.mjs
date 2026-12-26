@@ -7,6 +7,7 @@
 // with --purrc.
 //
 //   node web/tests/lower.mjs --purr <an installed purr> [--update]
+//   node web/tests/lower.mjs --purr <an installed purr> --shard <i>/<n>    every n-th folder from the i-th, for a machine of its own
 //   node web/tests/lower.mjs --purrc build/sanitize/bin/purrc [--only <name>] [--update]
 
 import { spawnSync } from 'node:child_process';
@@ -22,6 +23,8 @@ const purr = args.includes('--purr') ? resolve(args[args.indexOf('--purr') + 1])
 const purrc = args.includes('--purrc') ? resolve(args[args.indexOf('--purrc') + 1]) : null;
 const update = args.includes('--update');
 const only = args.includes('--only') ? args[args.indexOf('--only') + 1] : null; // That folder alone, while it is being written
+const [shard, shards] = (args.includes('--shard') ? args[args.indexOf('--shard') + 1] : '1/1').split('/').map(Number);
+if (!(shard >= 1 && shard <= shards)) throw new Error('--shard is <i>/<n>, i from 1 to n');
 const cases = join(web, 'tests', 'lower');
 let failed = 0;
 const fail = (what, detail) => {
@@ -41,7 +44,7 @@ function written(name, lowered) {
     return gen;
 }
 
-for (const name of only ? [only] : readdirSync(cases).sort()) {
+for (const name of only ? [only] : readdirSync(cases).sort().filter((_, i) => i % shards === shard - 1)) {
     const folder = join(cases, name);
     const lowered = new Frontend(folder).lower({ title: name });
     const expectedFile = join(folder, 'expected.purr');

@@ -5,7 +5,7 @@
 //
 //   node unity/tests/run.mjs --editor <Unity executable> --purr <purr command> --purrnet <PurrNet's package>
 //       --work <folder> [--project <folder>] [--limit <seconds a launch may take, 900>] [--clean] [--only build|edit|play[,...]]
-//       [--filter <tests>] [--setup] [--chains]
+//       [--filter <tests>] [--part 1/2|2/2] [--setup] [--chains]
 //
 //   --project the project to copy: unity/Identities when it's not given, unity/Physics (Unity's own Rigidbody and
 //             colliders as the simulation's physics), unity/Physics2D (its Rigidbody2D and 2D colliders),
@@ -17,6 +17,8 @@
 //   --only    some of the three launches, with commas between (`build,play`; the others' results are the last run's)
 //   --filter  the tests the EditMode and PlayMode launches run, as Unity's -testFilter takes them (a test's name, its
 //             class's or a regular expression; several with `;` between): a piece's own new test, run by itself
+//   --part    half of Identities' tests, for two machines: 1/2 is the EditMode classes of `longest`, 2/2 every other
+//             EditMode test, PlayMode's, and the package without Unity's modules
 //   --setup   instead of the tests, makes the project's prefabs, scenes and settings again (its Editor/Setup.cs, Make):
 //             copy what it wrote from the work folder back into the project and commit it
 //   --chains  as --setup, for the two prefabs of the identities project's hints' classes alone (Setup.MakeChains):
@@ -32,7 +34,7 @@ import { withoutModules } from "./modules.mjs";
 import { startFetchFaultServer } from "../../tools/fetch_conformance.mjs";
 
 const usage = "node unity/tests/run.mjs --editor <Unity executable> --purr <purr command> --purrnet <PurrNet's package> --work <folder>";
-const options = arguments_(["--editor", "--purr", "--purrnet", "--work", "--project", "--limit", "--only", "--filter"], ["--clean", "--setup", "--chains"], { limit: "900" }, "see the top of unity/tests/run.mjs");
+const options = arguments_(["--editor", "--purr", "--purrnet", "--work", "--project", "--limit", "--only", "--filter", "--part"], ["--clean", "--setup", "--chains"], { limit: "900" }, "see the top of unity/tests/run.mjs");
 const { editor, purr, limit } = tools(options, usage);
 if (!options.purrnet) fail(`--purrnet is missing: ${usage}`);
 const { version, work, copy } = copyProject(editor, options.work, options.clean, options.project, purr);
@@ -43,6 +45,12 @@ const setups = { Identities: "Identities.Editor.Setup.Make", Physics: "Yard.Edit
 // MonoBehaviour made simulated by the package's "Make Simulated" function (Steps.Port), as each run starts from the
 // project as committed
 const before = { Porter: { name: "port", method: "Porter.Editor.Steps.Port", what: "Walker made simulated by the package's Make Simulated" } };
+
+// The EditMode classes of Identities a first machine runs. The second runs what isn't these, so a new class is always in
+// one of the two; add it here when 2/2 has become the longer
+const longest = "^Identities\\.EditorTests\\.(LiveTests|RequirementTests|UnsavedTests|BuildTests|HintTests|IdeTests)\\.";
+const part = options.part;
+if (part && (!["1/2", "2/2"].includes(part) || basename(copy) !== "Identities" || options.filter || options.only)) fail("--part is 1/2 or 2/2, of the identities project, with no --filter or --only");
 
 // The server that every engine's fetch of its own purr is held to (ToolchainTests): where it is, and its archive
 const faults = await startFetchFaultServer();
@@ -60,7 +68,8 @@ async function tests(platform, name) {
     rmSync(file, { force: true });
     // Identities forces script reloads during EditMode. Burst can crash hashing assemblies as they unload.
     const burst = platform === "EditMode" && basename(copy) === "Identities" ? ["--burst-disable-compilation"] : [];
-    const result = await launch(name, [...burst, "-runTests", "-testPlatform", platform, "-testResults", file, ...(options.filter ? ["-testFilter", options.filter] : [])]);
+    const filter = part && platform === "EditMode" ? (part === "1/2" ? longest : "!" + longest) : options.filter;
+    const result = await launch(name, [...burst, "-runTests", "-testPlatform", platform, "-testResults", file, ...(filter ? ["-testFilter", filter] : [])]);
     const said = results(file);
     if (result.code === "time") fail(`the ${platform} tests were ended after ${limit} seconds.\n${explain(result)}`);
     if (!said) fail(`the ${platform} tests wrote no results (Unity ended with ${result.code}).\n${explain(result)}`);
@@ -91,7 +100,7 @@ if (options.setup || options.chains) {
 }
 
 // (A project with no EditMode tests of its own is built and played alone)
-const only = options.only ? options.only.split(",") : ["Editor", "Edit"].some((f) => existsSync(join(copy, "Assets", "Tests", f))) ? null : ["build", "play"];
+const only = part === "1/2" ? ["build", "edit"] : options.only ? options.only.split(",") : ["Editor", "Edit"].some((f) => existsSync(join(copy, "Assets", "Tests", f))) ? null : ["build", "play"];
 for (const asked of only ?? []) if (!["build", "edit", "play"].includes(asked)) fail(`--only ${asked} isn't build, edit or play`);
 
 // The project's own first step, whatever --only says: each run copies the project as committed
@@ -110,7 +119,7 @@ if (!only || only.includes("build")) {
     if (built.code !== 0) fail(`building the game ${built.code === "time" ? `was ended after ${limit} seconds` : `ended with ${built.code}`}.\n${explain(built)}`);
     say(`the game is built on Unity ${version} (${Math.round(built.seconds)} s)`);
     // The package compiled as in a project without each of Unity's modules it does without, by the commands that build kept
-    if (basename(copy) === "Identities" && !options.filter) {
+    if (basename(copy) === "Identities" && !options.filter && part !== "1/2") {
         const { compiled, failed } = await withoutModules(editor, copy, packageFolder, work);
         if (failed.length) fail(`the package doesn't compile in a project without one of Unity's modules: put what names its types under the module's define (PURR_UNITY_...).\n  ${failed.join("\n  ")}`);
         say(`the package compiles without each of Unity's modules it has a define for on Unity ${version} (${compiled} assemblies compiled)`);
@@ -121,7 +130,7 @@ if (!only || only.includes("edit")) ran.push(await tests("EditMode", "edit"));
 if (!only || only.includes("play")) ran.push(await tests("PlayMode", "play"));
 const total = ran.reduce((sum, r) => sum + r.passed, 0);
 say(`${total} test${total === 1 ? "" : "s"} passed on Unity ${version}`);
-if (!options.filter && (!only || (only.includes("edit") && only.includes("play")))) {
+if (!options.filter && !part && (!only || (only.includes("edit") && only.includes("play")))) {
     const projectName = options.project ? basename(options.project) : "Identities";
     const conformanceByProject = {
         Identities: ["C01_lifecycle", "C02_commands_ownership", "C03_events_local_verified", "C04_refs_queries_inheritance", "C06_refusals_sourcemap", "C10_fetch_faults", "C11_frame_perf"],

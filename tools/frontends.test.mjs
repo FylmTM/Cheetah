@@ -5,6 +5,7 @@ import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { learn, share } from "../.github/ctest-shard.mjs";
 import { checkSettingDefaults, loadFrontends, scaffoldFrontend, validateRegistry } from "./frontends.mjs";
 import { checkConformance, checkCTestResults, compareReports, formatReportSummary, parseConformanceLines, planConformanceRuns } from "./conformance.mjs";
 import { compareTrajectory } from "../tests/conformance/c05/run_c05.mjs";
@@ -382,6 +383,9 @@ test("tools/release.mjs --targets and .github/validate-plan.mjs read from regist
     assert.match(planRun.stdout, /^unreal_editor=no$/m);
     assert.match(planRun.stdout, /^unreal_linux=no$/m);
     assert.match(planRun.stdout, /^web_packages=yes$/m);
+    const plan = Object.fromEntries(planRun.stdout.trim().split(/\r?\n/).map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]));
+    assert.deepEqual(JSON.parse(plan.frontends).include.map((m) => m.part + (m.shard ?? "")), ["conformance", "godot1", "godot2", "godot3", "unreal1", "unreal2", "unreal3"]);
+    assert.deepEqual(JSON.parse(plan.unity).include.filter((m) => m.project === "Identities" && m.editor === plan.editor).map((m) => m.part), ["1/2", "2/2"]);
 
     const winOnly = spawnSync(process.execPath, [join(ROOT, ".github/validate-plan.mjs")], {
         cwd: ROOT,
@@ -401,6 +405,23 @@ test("tools/release.mjs --targets and .github/validate-plan.mjs read from regist
     assert.equal(editor.status, 0, editor.stderr);
     assert.match(editor.stdout, /^unreal=no$/m);
     assert.match(editor.stdout, /^unreal_editor=yes$/m);
+});
+
+test("Validate's machines share a suite's tests: each test once, the long ones apart", () => {
+    const tests = [["a", 100], ["b", 90], ["c", 10], ["d", 5], ["e", 0.5], ["new", 0.5]].map(([name, cost]) => ({ name, cost }));
+    const shares = [1, 2, 3].map((shard) => share(tests, shard, 3));
+    assert.deepEqual(shares.flat().sort(), tests.map((t) => t.name).sort());
+    assert.deepEqual(shares.map((s) => s[0]), ["a", "b", "c"]);
+    assert.deepEqual([1, 2, 3].map((shard) => share([...tests].reverse(), shard, 3)), shares);
+    assert.deepEqual(share(tests.slice(0, 1), 2, 3), []);
+    // A program's tests go together; one that most tests name keeps none together
+    const programs = { a: ["x"], b: ["y"], c: ["y", "z"], d: ["z"] };
+    const together = [1, 2, 3].map((shard) => share(tests.map((t) => ({ ...t, programs: programs[t.name] })), shard, 3));
+    assert.deepEqual(together.flat().sort(), tests.map((t) => t.name).sort());
+    assert.equal(together.filter((names) => ["b", "c", "d"].some((name) => names.includes(name))).length, 1);
+    const many = Array.from({ length: 12 }, (_, i) => ({ name: "t" + i, cost: 1, programs: ["purrc"] }));
+    assert.deepEqual([1, 2, 3].map((shard) => share(many, shard, 3).length), [4, 4, 4]);
+    assert.deepEqual(learn("12Z  2/12 Test  #4: slow ......   Passed   12.61 sec\n12Z  3/12 Test #5: off ...***Skipped   0.20 sec\n"), { slow: 13 });
 });
 
 test("Linux Unreal trials are explicit and a full run includes the smoke tests on one machine", () => {
