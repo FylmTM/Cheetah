@@ -1865,11 +1865,9 @@ static void travel_follow(void)
         purr_session_record(purr_run_session, &recorder);
     }
     // A match kept the other way than it is now (this machine took over one it followed, say): it starts over with
-    // what the session says next. Followed: a sharded match wherever it runs (its player's shards' confirmed worlds),
-    // and another machine's in a game that hides state; any other is recorded, another machine's from what it sends
-    const bool follows = purr_run_game->game->shards
-        || (!purr_session_status_of(purr_run_session).server && purr_run_game->game->client_state);
-    if (travel.live && purr_timeline_started(travel.live) && purr_timeline_follows(travel.live) != follows) {
+    // what the session says next
+    if (travel.live && purr_timeline_started(travel.live)
+        && purr_timeline_follows(travel.live) != purr_session_follows(purr_run_session)) {
         const bool paused = travel.paused;
         drop_live();
         travel.paused = paused;

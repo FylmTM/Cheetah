@@ -11451,14 +11451,18 @@ static void client_journaled(void *user, const uint32_t tick, const uint8_t *rec
     s->journaled_client = s->client;
 }
 
-// Which way this machine's client's match reaches the recorder, asked before each update: journaled where the game
-// hides nothing and the recorder takes records; else followed (record_client)
+bool purr_session_follows(const purr_session *s)
+{
+    return s->desc.game->shards || (!s->server && (s->desc.game->client_state || (s->client && s->client->consensus)));
+}
+
+// Which way this machine's client's match reaches the recorder, asked before each update: journaled where the match has
+// a journal here and the recorder takes records; else followed (record_client)
 static void journal_client(purr_session *s)
 {
     purr_client *c = s->client;
     if (!c) return;
-    const bool journaled = s->recorder.begin && s->recorder.tick && !s->server && !s->shards && !s->shard_client
-                        && !c->game->client_state && !c->consensus;
+    const bool journaled = s->recorder.begin && s->recorder.tick && !s->server && !purr_session_follows(s);
     c->journal = journaled ? client_journaled : NULL;
     c->journal_user = s;
     if (!journaled) s->journaling = false;

@@ -112,6 +112,15 @@ test('two players meet, a third comes late, and each hears the others', { region
     check(lay.asked.filter(x => !x.path.startsWith('/consensus/')).every(x => !('project_key' in x.headers)), 'a ping had the project key');
 });
 
+// No machine runs the match, and each still has the latest ticks to look at: kept without a gap from the first it had,
+// and one of them held while the match goes on
+test('time travel keeps the ticks of a room and pauses on one', {}, async (lay, player) => {
+    const a = player('opener', mode, ['keeps', 'ticks:30', 'open', 'in', 'players:2', 'travels:60', 'travels:60', 'bump', 'bumps:1', 'leave']);
+    const [, code] = await a.line(/^room (\w{6})/);
+    const b = player('joiner', mode, ['keeps', 'join:' + code, 'in', 'players:2', 'travels:60', 'bumps:1', 'leave']);
+    await Promise.all([a.done(), b.done()]);
+});
+
 test('a relay that takes no batches gets each message', { batches: false }, async (lay, player) => {
     const a = player('opener', [...mode, '--host'], ['in', 'asks-host', 'hold', 'held:60', 'bump', 'bumps:1', 'leave']);
     await a.done();
