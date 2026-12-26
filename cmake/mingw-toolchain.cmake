@@ -26,6 +26,8 @@ if(PURR_LLVM_WINDRES)
     set(CMAKE_RC_COMPILER "${PURR_LLVM_WINDRES}")
 endif()
 
+include("${CMAKE_CURRENT_LIST_DIR}/Download.cmake")
+
 # Shared by every MinGW build tree, and by CMake's own test projects. The Linux
 # build of llvm-mingw is the smallest download; the files taken from it are the
 # same in every build.
@@ -36,13 +38,8 @@ if(NOT EXISTS "${_purr_mingw_dir}/done" OR NOT EXISTS "${_purr_mingw_dir}/licens
     set(_purr_mingw_name "llvm-mingw-${PURR_MINGW_VERSION}-ucrt-ubuntu-22.04-x86_64")
     set(_purr_mingw_file "${_purr_mingw_dir}/${_purr_mingw_name}.tar.xz")
     message(STATUS "Downloading llvm-mingw ${PURR_MINGW_VERSION}")
-    file(DOWNLOAD "https://github.com/mstorsjo/llvm-mingw/releases/download/${PURR_MINGW_VERSION}/${_purr_mingw_name}.tar.xz"
-        "${_purr_mingw_file}" EXPECTED_HASH SHA256=bb7bb7654b33d5aa8712acb837c963b2e0c56352560c76105270a3268c665c21
-        STATUS status)
-    list(GET status 0 code)
-    if(NOT code EQUAL 0)
-        message(FATAL_ERROR "Downloading llvm-mingw failed: ${status}")
-    endif()
+    purr_download("https://github.com/mstorsjo/llvm-mingw/releases/download/${PURR_MINGW_VERSION}/${_purr_mingw_name}.tar.xz"
+        "${_purr_mingw_file}" bb7bb7654b33d5aa8712acb837c963b2e0c56352560c76105270a3268c665c21)
     # Its x86_64 include folder is a link to the shared one, which Windows
     # can't extract; take the shared one.
     file(ARCHIVE_EXTRACT INPUT "${_purr_mingw_file}" DESTINATION "${_purr_mingw_dir}/extract"
