@@ -49,6 +49,9 @@
   ],
   "enums": [],
   "movesTransforms": true,
+  "changes": [
+    { "class": "Turret", "method": "Lift", "file": "Turret.cs", "line": 39 }
+  ],
   "classes": [
     { "name": "Game", "class": "Game", "file": "Support.cs", "line": 15, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 19 }, { "purr": "Game_AddPlayer", "method": "AddPlayer", "kind": "on", "line": 26 }], "commands": [] }
   ],

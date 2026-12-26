@@ -356,141 +356,161 @@ namespace PurrNet.Cheetah.CSharp
         // reaches one of these.
         bool AsksUnity(ExpressionSyntax e, CachedModel m)
         {
+            // From the study on the answer is the same whoever asks, and it is asked for more than once: to know which side
+            // a helper is on (Identity.Helpers), and to sort its lines
+            Wants wants;
+            if (!helpersKnown || wideAsk)
+                wants = WantsOf(e, m);
+            else if (!wantsKnown.TryGetValue(e, out wants))
+                wantsKnown[e] = wants = WantsOf(e, m);
+            // A helper that is the engine's: the line that runs it is what is said (Identity.Helpers)
+            return wants == Wants.Unity || wants == Wants.Others && othersCount > 0 || wants != Wants.Never && EngineNamed(e, m) != null;
+        }
+
+        // What an expression asks for: nothing whatever it names, nothing of its own, another object's own (`enemy.animator`,
+        // which counts where `othersCount` says), or what the simulation cannot run
+        enum Wants : byte { Never, Nothing, Others, Unity }
+
+        readonly Dictionary<ExpressionSyntax, Wants> wantsKnown = new Dictionary<ExpressionSyntax, Wants>();
+
+        Wants WantsOf(ExpressionSyntax e, CachedModel m)
+        {
             // Literals, default, and parentheses never ask Unity by themselves (inner expressions are checked separately)
             if (e is LiteralExpressionSyntax || e is DefaultExpressionSyntax || e is ParenthesizedExpressionSyntax)
-                return false;
+                return Wants.Never;
             // A member's name is judged with what it is reached through
             if (e is SimpleNameSyntax && (e.Parent is MemberAccessExpressionSyntax through && through.Name == e || e.Parent is MemberBindingExpressionSyntax))
-                return false;
+                return Wants.Never;
             // `new Enemy { sparks = null }`: the member of what is made, which the lowering refuses in its own words
             if (IsInitialized(e))
-                return false;
+                return Wants.Never;
             // A set is judged by what it sets and what it sets it to
             if (e is AssignmentExpressionSyntax)
-                return false;
+                return Wants.Never;
             var symbol = m.GetSymbolInfo(e).Symbol;
             if (symbol is ITypeSymbol || symbol is INamespaceSymbol)
-                return false;
-            // A helper that is the engine's: the line that runs it is what is said (Identity.Helpers)
-            if (EngineNamed(e, m) != null)
-                return true;
+                return Wants.Never;
+            // A number, a string, a bool: none of the engine's, whatever gives it. Most expressions are one, and what is asked
+            // below costs more (an event has its own answer, and a static member its class's)
+            if ((symbol == null || !symbol.IsStatic && !(symbol is IEventSymbol)) && (!(m.GetTypeInfo(e).Type is ITypeSymbol gives) || gives.SpecialType != SpecialType.None && gives.SpecialType != SpecialType.System_Object))
+                return Wants.Nothing;
             // SceneManager's, whatever it gives (an AsyncOperation): the lowering's to refuse in words of its own, as a
             // View that loads a scene is no fix (SceneManagerWords)
             if (symbol != null && symbol.IsStatic && IsSceneManager(symbol.ContainingType))
-                return false;
+                return Wants.Nothing;
             // ...and a Scene's, which is the match's (a scene's name, its index) or refused there (its objects)
             if (symbol != null && !symbol.IsStatic && IsSceneValue(symbol.ContainingType))
-                return false;
+                return Wants.Nothing;
             // Godot's `GetTree().CurrentScene` and what is read of it: the match's scene (its path, its name) or refused
             // there in words of its own (its nodes, GodotSceneRead)
             if (IsGodotHost && (IsGodotCurrentScene(symbol)
                     || e is MemberAccessExpressionSyntax sceneRead && IsGodotCurrentScene(m.GetSymbolInfo(Strip(sceneRead.Expression)).Symbol)
                     || e is InvocationExpressionSyntax && e.Parent is MemberAccessExpressionSyntax sceneUp && sceneUp.Expression == e && IsGodotCurrentScene(m.GetSymbolInfo(sceneUp).Symbol)))
-                return false;
+                return Wants.Nothing;
             // ...and so is the load an AsyncOperation is kept for (`var op = ...`), and what it is read or set for
             if (symbol is ILocalSymbol { Type: var held } && IsAsyncOperation(held) || symbol != null && IsAsyncOperation(symbol.ContainingType))
-                return false;
+                return Wants.Nothing;
             // ...and a wait a coroutine keeps in a local, which is its seconds (Identity.Clock)
             if (symbol is ILocalSymbol { Type: var waited } && IsWaitForSeconds(waited) || e is BaseObjectCreationExpressionSyntax && IsWaitForSeconds(m.GetTypeInfo(e).Type))
-                return false;
+                return Wants.Nothing;
             if (symbol is IEventSymbol)
-                return !KeptList(e, symbol); // (an event the simulation's code subscribes to is its list: Identity.Events)
+                return KeptList(e, symbol) ? Wants.Nothing : Wants.Unity; // (an event the simulation's code subscribes to is its list: Identity.Events)
             // A call of a [ViewCall] method is the simulation's own send, whatever class declares it (Identity.ViewCall)
             if (symbol is IMethodSymbol viewed && IsCalledView(viewed))
-                return false;
+                return Wants.Nothing;
             if (symbol is IFieldSymbol && KeptList(e, symbol)) // (...and so is a UnityEvent's)
-                return false;
+                return Wants.Nothing;
             // Making, copying or loading an asset of the game's: the lowering's to refuse (ScriptableObjects)
             if (symbol is IMethodSymbol making && AsksForAsset(making))
-                return false;
+                return Wants.Nothing;
             // ...and so is reading an asset's field that isn't Unity's own object, held or not
             if (ReadsAsset(symbol))
-                return false;
+                return Wants.Nothing;
             // The Input System's devices and their controls are the player's devices, which the lowering reads (Identity.Input)
             if (IsDeviceRead(e, m))
-                return false;
+                return Wants.Nothing;
             // SceneTree.Root is a Window. Only the keep operation consumes it in the match.
             if (IsGodotHost && e is MemberAccessExpressionSyntax root && root.Name.Identifier.ValueText == "Root"
                 && root.FirstAncestorOrSelf<ArgumentSyntax>() is ArgumentSyntax arg && Strip(arg.Expression) == root
                 && arg.Parent?.Parent is InvocationExpressionSyntax keep && keep.ArgumentList.Arguments[0] == arg
                 && KeepsAcrossScenes(keep, m))
-                return false;
+                return Wants.Nothing;
             // `DontDestroyOnLoad(gameObject)` of the code's own object: nothing, with a hint (Identity.Statics)
             if (KeepsAcrossScenes(e, m))
-                return false;
+                return Wants.Nothing;
             // The array a NonAlloc query fills, one of it and its `Length`: the method's own list (Unity.Physics.Buffers)
             if (NamesBuffer(e, m))
-                return false;
+                return Wants.Nothing;
             // The match's animator, what it gives (a bone) and a name's hash: the lowering's (Unity.Animator)
             if (AnimatorReached(e, symbol, m))
-                return false;
+                return Wants.Nothing;
             // `CollisionShape3D.PropertyName.Disabled`, which SetDeferred is given (Godot.Shapes)
             if (symbol?.ContainingType is { Name: "PropertyName" } names && IsGodotShape(names.ContainingType))
-                return false;
+                return Wants.Nothing;
             if (symbol != null && symbol.IsStatic && (symbol is IMethodSymbol || symbol is IPropertySymbol || symbol is IFieldSymbol) && symbol.ContainingType is INamedTypeSymbol owner)
             {
                 if (IsGodotHost && IsGodot(owner) && GodotSimulatedStatics.Contains(owner.Name))
-                    return false;
+                    return Wants.Nothing;
                 // SimulatedIdentity is a MonoBehaviour, and its statics (Spawn, Send, FindAll, Destroy) are the simulation's
                 if (IsUnityOwn(owner) && !IsIdentityBase(owner) && !IsPurrApi(owner) && !(InUnity(owner) && SimulatedStatics.Contains(owner.Name)))
-                    return true;
+                    return Wants.Unity;
                 if (e is InvocationExpressionSyntax && symbol is IMethodSymbol called && (!helpersKnown || wideAsk) && PlainMethod(called))
-                    return true;
+                    return Wants.Unity;
             }
             if (IsGodotHost && symbol != null && !symbol.IsStatic && symbol.ContainingType is INamedTypeSymbol godotOwner
                 && (IsGodot(godotOwner) || IsGodotCollections(godotOwner))
                 && GodotSimulatedMembers.Contains(symbol.Name))
-                return false;
+                return Wants.Nothing;
             // The entity's own body a class keeps (`rb`): the simulation's, the component it is (Unity.Physics.Kept)
             if (symbol is IFieldSymbol kept && IsOwnBody(kept))
-                return false;
+                return Wants.Nothing;
             var type = m.GetTypeInfo(e).Type;
             if (type == null || !(IsUnityOwn(type) || IsPlainOwn(type)))
-                return false;
+                return Wants.Nothing;
             if (IsPurrMeshCollider(type) || IsPurrChunkViewer(type))
-                return false;
+                return Wants.Nothing;
             if (IsGodotHost && (HoldsEntityObject(type) || type is INamedTypeSymbol gtype && (IsGodot(gtype) && GodotSimulatedTypes.Contains(gtype.Name) || IsGodotCollections(gtype) && (gtype.Name == "Dictionary" || gtype.Name == "Array"))))
-                return false;
+                return Wants.Nothing;
             if (IsSimulated(e, m))
-                return false;
+                return Wants.Nothing;
             // `made.GetComponent<SimulatedIdentity>().GiveOwnership(player)`, or RemoveOwnership: whichever class it has, its owner is the
             // simulation's to set (Identity.Entities, takeOwner)
             if (IsIdentityBase(type) && Up(e) is MemberAccessExpressionSyntax owned && m.GetSymbolInfo(owned).Symbol is IMethodSymbol give && ApiOf(give) is Api.GiveOwnership or Api.RemoveOwnership)
-                return false;
+                return Wants.Nothing;
             // A body (`who.GetComponent<Rigidbody2D>()`, a local that holds one): physics is the simulation's own, never
             // a shown line's (a body moved there would move on each machine by itself), so the lowering's to read or
             // refuse, in a static method of the game's as in an identity's
             if (IsKeptBody(type))
-                return false;
+                return Wants.Nothing;
             // ...and Unity's own body or joint, which the lowering refuses in words of its own (Unity.Physics.Own)
             if (UnitysOwn(type) != null)
-                return false;
+                return Wants.Nothing;
             // A comparer of the game's made where a sort is handed it: the lowering's (Linq.Compare)
             if (ComparerHanded(e, m))
-                return false;
+                return Wants.Nothing;
             // A GameObject the simulation keeps as the entity it is of (Identity.Objects): the lowering's own
             if (IsEntityValue(e, m) || IsPhysicsAnswer(e, m))
-                return false;
+                return Wants.Nothing;
             // ...and a new collection of them, `new Transform[n]`, `new List<GameObject>()`: entities, none yet (Identity.Children)
             if ((e is ArrayCreationExpressionSyntax || e is BaseObjectCreationExpressionSyntax || e is ArrayTypeSyntax && e.Parent is ArrayCreationExpressionSyntax) && HoldsEntityObject(type))
-                return false;
+                return Wants.Nothing;
             // ...and one it keeps as the prefab it makes entities from, or a list of them (Identity.Prefabs)
             if (prefabs.Count > 0 && (IsPrefabValue(e, m) || HoldsPrefabs(e, m)))
-                return false;
+                return Wants.Nothing;
             // Another object's Transform is that object's place in the world, which the simulation has: the lowering's
             // own to read or refuse (`target.position`, `spawnPoint.transform.position`)
             if (type is INamedTypeSymbol place && IsUnity(place) && (place.Name == "Transform"
                     || place.Name == "GameObject" && Up(e) is MemberAccessExpressionSyntax of && of.Name.Identifier.ValueText == "transform"))
-                return false;
+                return Wants.Nothing;
             // Another entity's Unity object (`enemy.animator`): a shown line runs on the object that shows this entity
             // and is handed values, no other object. Left to the lowering, which says the field is Unity's (a helper that
             // uses it is the engine's all the same: Identity.Helpers)
-            if (othersCount == 0 && symbol != null && !symbol.IsStatic && (symbol is IFieldSymbol || symbol is IPropertySymbol) && IsIdentity(symbol.ContainingType)
+            if (symbol != null && !symbol.IsStatic && (symbol is IFieldSymbol || symbol is IPropertySymbol) && IsIdentity(symbol.ContainingType)
                 && ReceiverOf(e) is ExpressionSyntax other && !(Strip(other) is ThisExpressionSyntax) && !(Strip(other) is BaseExpressionSyntax))
-                return false;
+                return Wants.Others;
             if (symbol != null && !symbol.IsStatic && symbol.ContainingType is INamedTypeSymbol unity && IsUnity(unity) && OwnBases.Contains(unity.Name) && OnSelf(ReceiverOf(e), m))
-                return symbol is IMethodSymbol asked && AsksForUnity(asked);
-            return true;
+                return symbol is IMethodSymbol unitys && AsksForUnity(unitys) ? Wants.Unity : Wants.Nothing;
+            return Wants.Unity;
         }
 
         bool AsksUnity(SyntaxNode node, CachedModel m)

@@ -45,6 +45,9 @@
   "enums": [
     { "name": "Mood", "members": ["Calm", "Angry"], "values": [0, 1] }
   ],
+  "changes": [
+    { "class": "Camp", "method": "Hurt", "file": "Camp.cs", "line": 60 }
+  ],
   "classes": [
     { "name": "Support", "class": "Support", "file": "Support.cs", "line": 8, "methods": [{ "purr": "Support_Setup", "method": "Setup", "kind": "on", "line": 11 }], "commands": [] }
   ] }

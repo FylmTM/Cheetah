@@ -24,6 +24,10 @@
     { "form": "number", "type": "int" }
   ],
   "enums": [],
+  "changes": [
+    { "class": "Gun", "method": "Give", "file": "Gun.cs", "line": 18 },
+    { "class": "Gun", "method": "Spend", "file": "Gun.cs", "line": 15 }
+  ],
   "clipEvents": [
     { "function": "Cheated", "type": "Cheated", "float": null, "int": "amount", "string": null }
   ],

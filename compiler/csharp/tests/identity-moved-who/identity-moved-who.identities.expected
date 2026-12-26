@@ -83,6 +83,10 @@
   "scalesSet": true,
   "movesTransforms": true,
   "movesHeld": true,
+  "changes": [
+    { "class": "Gun", "method": "Make", "file": "Gun.cs", "line": 22 },
+    { "class": "Player", "method": "Place", "file": "Player.cs", "line": 23 }
+  ],
   "classes": [
     { "name": "Game", "class": "Game", "file": "Game.cs", "line": 7, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 10 }], "commands": [] }
   ] }

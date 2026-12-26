@@ -4597,6 +4597,80 @@ PURR_TEST(unity_listeners_a_batch_run_holds_the_project_to_its_file)
     sys_remove_tree(PURR_UNITY_SCRATCH);
 }
 
+// ---- What a click calls that changes the match (unity_wired.inc) ----
+
+// Pair with a Button under it, Buy, whose OnClick the Inspector wires to methods the facts list as changing the match
+// (`"changes"`): one that may be a [Command] itself, one that the simulation calls and a property's setter, each an error at
+// the Button. Said of none: a call that's off, one on no object, a method the facts don't list, Unity's own, and
+// Health's onHit, whose listeners the match calls. A scene's instance of Pair that wires another call is said once more
+PURR_TEST(unity_wired_a_click_that_changes_the_match_is_an_error)
+{
+    heard_project(true, true);
+    char *facts = sys_read_file(PURR_UNITY_SCRATCH "/" UNITY_CSHARP_FOLDER "Game" UNITY_IDENTITIES_SUFFIX, NULL);
+    char *listed = heard_with(facts, "\"listeners\": [",
+        "\"changes\": [{\"class\": \"Manager\", \"method\": \"Refill\", \"file\": \"Assets/Scripts/Manager.cs\", \"line\": 12, \"command\": true}, "
+        "{\"class\": \"Manager\", \"method\": \"Score\", \"file\": \"Assets/Scripts/Manager.cs\", \"line\": 15}, "
+        "{\"class\": \"Manager\", \"method\": \"set_Ready\", \"file\": \"Assets/Scripts/Manager.cs\", \"line\": 6}], \"listeners\": [");
+    PURR_REQUIRE(listed && sys_write_text(PURR_UNITY_SCRATCH "/" UNITY_CSHARP_FOLDER "Game" UNITY_IDENTITIES_SUFFIX, listed));
+    static char said[16384];
+    unity_sources s;
+    // Wired to nothing but what the match raises: nothing is wrong
+    PURR_CHECK(heard_read(said, sizeof said, &s));
+    PURR_CHECK(!strstr(said, "error"));
+    unity_sources_free(&s);
+    char *prefab = sys_read_file(PURR_UNITY_SCRATCH "/Assets/Pair.prefab", NULL);
+    char *under = heard_with(prefab, "  - {fileID: 201}\n", "  - {fileID: 201}\n  - {fileID: 301}\n");
+    static char buttons[16384];
+    snprintf(buttons, sizeof buttons, "%s%s%s%s", under ? under : "",
+        "--- !u!1 &300\nGameObject:\n  m_Component:\n  - component: {fileID: 301}\n  - component: {fileID: 302}\n"
+        "  m_Name: Buy\n  m_IsActive: 1\n"
+        "--- !u!224 &301\nRectTransform:\n  m_GameObject: {fileID: 300}\n  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}\n"
+        "  m_LocalPosition: {x: 0, y: 0, z: 0}\n  m_LocalScale: {x: 1, y: 1, z: 1}\n  m_Children: []\n"
+        "  m_Father: {fileID: 101}\n"
+        "--- !u!114 &302\nMonoBehaviour:\n  m_GameObject: {fileID: 300}\n  m_Enabled: 1\n"
+        "  m_Script: {fileID: 11500000, guid: 4e29b1a8efbd4b44bb3f3716e73f07ff, type: 3}\n"
+        "  m_OnClick:\n    m_PersistentCalls:\n      m_Calls:\n"
+        HEARD_CALL("202", "Manager, Assembly-CSharp", "Refill", "1", "0", "0", "2"),
+        HEARD_CALL("202", "Manager, Assembly-CSharp", "Score", "3", "5", "0", "1")
+        HEARD_CALL("202", "Manager, Assembly-CSharp", "set_Ready", "6", "0", "1", "2")
+        HEARD_CALL("202", "Manager, Assembly-CSharp", "Refill", "1", "0", "0", "0")
+        HEARD_CALL("0", "Manager, Assembly-CSharp", "Refill", "1", "0", "0", "2"),
+        HEARD_CALL("202", "Manager, Assembly-CSharp", "Restart", "1", "0", "0", "2")
+        HEARD_CALL("202", "ManagerOther, Assembly-CSharp", "Refill", "1", "0", "0", "2")
+        HEARD_CALL("200", "UnityEngine.GameObject, UnityEngine.CoreModule", "SetActive", "6", "0", "0", "2"));
+    PURR_REQUIRE(under && sys_write_text(PURR_UNITY_SCRATCH "/Assets/Pair.prefab", buttons));
+    PURR_CHECK(!heard_read(said, sizeof said, &s));
+    unity_sources_free(&s);
+    PURR_CHECK(has(said, "Assets/Pair.prefab: error: Buy (\"Buy\")'s OnClick calls `Manager.Refill` in the Inspector, which changes "
+                         "simulation state, and this event runs only on this machine. Make `Refill` a [Command] (Manager.cs line 12)\n"));
+    PURR_CHECK(has(said, "Assets/Pair.prefab: error: Buy (\"Buy\")'s OnClick calls `Manager.Score` in the Inspector, which changes "
+                         "simulation state, and this event runs only on this machine. Wire a [Command] method that calls `Score` "
+                         "instead (Manager.cs line 15)\n"));
+    PURR_CHECK(has(said, "Assets/Pair.prefab: error: Buy (\"Buy\")'s OnClick sets `Manager.Ready` in the Inspector"));
+    int errors = 0;
+    for (const char *at = said; (at = strstr(at, "error:")) != NULL; at++) errors++;
+    PURR_CHECK(errors == 3);
+    // The prefab's own as it was, and a scene whose instance changes the Button's call
+    PURR_REQUIRE(sys_write_text(PURR_UNITY_SCRATCH "/Assets/Pair.prefab", prefab));
+    PURR_REQUIRE(sys_write_text(PURR_UNITY_SCRATCH "/Assets/Shop.unity.meta", "fileFormatVersion: 2\nguid: 7e57000000000000000000000000a0f4\n"));
+#define WIRED_CHANGE(path, value) "    - target: {fileID: 302, guid: " HEARD_PAIR ", type: 3}\n      propertyPath: m_OnClick.m_PersistentCalls.m_Calls.Array.data[0]" path "\n      value: " value "\n      objectReference: {fileID: 0}\n"
+    PURR_REQUIRE(sys_write_text(PURR_UNITY_SCRATCH "/Assets/Shop.unity",
+        "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+        "--- !u!1001 &500\nPrefabInstance:\n  m_Modification:\n    m_TransformParent: {fileID: 0}\n    m_Modifications:\n"
+        "    - target: {fileID: 100, guid: " HEARD_PAIR ", type: 3}\n      propertyPath: m_Name\n      value: Till\n      objectReference: {fileID: 0}\n"
+        WIRED_CHANGE(".m_MethodName", "Refill") WIRED_CHANGE(".m_TargetAssemblyTypeName", "Manager, Assembly-CSharp")
+        "    m_RemovedComponents: []\n  m_SourcePrefab: {fileID: 100100000, guid: " HEARD_PAIR ", type: 3}\n"));
+#undef WIRED_CHANGE
+    PURR_CHECK(!heard_read(said, sizeof said, &s));
+    unity_sources_free(&s);
+    PURR_CHECK(has(said, "Assets/Shop.unity: error: Till's OnClick calls `Manager.Refill` in the Inspector"));
+    free(facts);
+    free(listed);
+    free(prefab);
+    free(under);
+    sys_remove_tree(PURR_UNITY_SCRATCH);
+}
+
 // A scene with two of the prefab: each one's calls are its own, an instance's change of an argument its own
 PURR_TEST(unity_listeners_a_prefabs_listeners_are_each_objects)
 {

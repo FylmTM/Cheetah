@@ -208,6 +208,16 @@
     { "form": "entity", "type": "Entity", "of": "Wisp" }
   ],
   "enums": [],
+  "changes": [
+    { "class": "Alarm", "method": "Both", "file": "Alarm.cs", "line": 45 },
+    { "class": "Alarm", "method": "Face", "file": "Alarm.cs", "line": 39 },
+    { "class": "Alarm", "method": "Ring", "file": "Alarm.cs", "line": 33 },
+    { "class": "Alarm", "method": "Stock", "file": "Alarm.cs", "line": 28 },
+    { "class": "Creep", "method": "Reward", "file": "Creep.cs", "line": 39 },
+    { "class": "Herald", "method": "Announce", "file": "Herald.cs", "line": 20 },
+    { "class": "Keeper", "method": "AddScore", "file": "Keeper.cs", "line": 37 },
+    { "class": "Manager", "method": "AddScore", "file": "Manager.cs", "line": 28 }
+  ],
   "clipEvents": [
     { "function": "Paid", "type": "Paid", "float": null, "int": null, "string": null }
   ],

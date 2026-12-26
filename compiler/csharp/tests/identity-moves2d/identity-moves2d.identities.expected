@@ -30,6 +30,9 @@
     { "form": "float2", "type": "float2", "cs": "UnityEngine.Vector2" }
   ],
   "enums": [],
+  "changes": [
+    { "class": "Turner", "method": "Turned", "file": "Turner.cs", "line": 27 }
+  ],
   "classes": [
     { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 25, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 28 }], "commands": [] }
   ] }

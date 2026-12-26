@@ -61,6 +61,17 @@
     { "form": "list", "type": "List<Upgrade>", "element": 4 }
   ],
   "enums": [],
+  "changes": [
+    { "class": "Alarm", "method": "Count", "file": "Alarm.cs", "line": 35 },
+    { "class": "Alarm", "method": "set_Struck", "file": "Alarm.cs", "line": 8 },
+    { "class": "Door", "method": "Count", "file": "Door.cs", "line": 61 },
+    { "class": "Door", "method": "Finish", "file": "Door.cs", "line": 60 },
+    { "class": "Door", "method": "Later", "file": "Door.cs", "line": 62 },
+    { "class": "Door", "method": "Pick", "file": "Door.cs", "line": 53 },
+    { "class": "Door", "method": "set_Bonus", "file": "Door.cs", "line": 13 },
+    { "class": "Hero", "method": "Alert", "file": "Hero.cs", "line": 10 },
+    { "class": "Hero", "method": "Hit", "file": "Hero.cs", "line": 11 }
+  ],
   "classes": [
     { "name": "Game", "class": "Game", "file": "Game.cs", "line": 14, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 17 }], "commands": [] },
     { "name": "Rules", "class": "Rules", "file": "Game.cs", "line": 9, "methods": [], "commands": [] }

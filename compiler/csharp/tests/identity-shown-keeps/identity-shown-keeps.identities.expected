@@ -48,6 +48,10 @@
     { "form": "number", "type": "float" }
   ],
   "enums": [],
+  "changes": [
+    { "class": "Flare", "method": "Cool", "file": "Flare.cs", "line": 36 },
+    { "class": "Flare", "method": "Flash", "file": "Flare.cs", "line": 24 }
+  ],
   "clipEvents": [
     { "function": "Struck", "type": "Struck", "float": null, "int": "damage", "string": null },
     { "function": "Lit", "type": "Lit", "float": null, "int": null, "string": null }

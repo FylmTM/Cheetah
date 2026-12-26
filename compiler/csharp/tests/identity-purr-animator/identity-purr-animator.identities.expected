@@ -60,6 +60,9 @@
     { "form": "string", "type": "string" }
   ],
   "enums": [],
+  "changes": [
+    { "class": "Aimer", "method": "Plant", "file": "Aimer.cs", "line": 39 }
+  ],
   "animator": [
     { "class": "Fighter", "kind": "parameter", "name": "Punch", "type": "Trigger", "layer": -1, "at": "Fighter.cs:27" },
     { "class": "Fighter", "kind": "parameter", "name": "Kick", "type": "Trigger", "layer": -1, "at": "Fighter.cs:28" },

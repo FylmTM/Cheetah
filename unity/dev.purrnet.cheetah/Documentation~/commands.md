@@ -222,3 +222,5 @@ so a delayed click from a previous round can't match a new one.
 
 - Plain C# that writes a match field, or that calls a helper which does (PCS0506, at the call): make the write a
   `[Command]` and call it there, or make the field `[Local]` if only this machine needs it.
+- A Button's OnClick (or another event of Unity's own) wired in the Inspector to a method that changes the match. The
+  build names the button, its scene and the method: wire a `[Command]`.

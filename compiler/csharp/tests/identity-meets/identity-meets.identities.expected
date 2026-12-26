@@ -58,6 +58,10 @@
   "tags": [
     { "tag": "Enemy", "component": "UnityEngine.Tags.Enemy", "name": "Enemy", "set": true }
   ],
+  "changes": [
+    { "class": "Watch", "method": "Hear", "file": "Watch.cs", "line": 53 },
+    { "class": "Watch", "method": "Sweep", "file": "Watch.cs", "line": 35 }
+  ],
   "classes": [
     { "name": "Support", "class": "Support", "file": "Support.cs", "line": 13, "methods": [{ "purr": "Support_Setup", "method": "Setup", "kind": "on", "line": 16 }], "commands": [] }
   ] }

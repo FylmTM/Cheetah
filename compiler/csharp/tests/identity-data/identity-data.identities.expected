@@ -69,6 +69,9 @@
     { "form": "float3", "type": "float3", "cs": "UnityEngine.Vector3" }
   ],
   "enums": [],
+  "changes": [
+    { "class": "Inventory", "method": "Drain", "file": "Inventory.cs", "line": 121 }
+  ],
   "classes": [
     { "name": "Game", "class": "Game", "file": "Support.cs", "line": 12, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 15 }], "commands": [] }
   ] }

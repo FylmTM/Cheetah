@@ -69,6 +69,11 @@
     { "tag": "_hidden_", "component": "UnityEngine.Tags.__hidden__", "name": "__hidden__", "set": true },
     { "tag": "event", "component": "UnityEngine.Tags._0065vent", "name": "_0065vent", "set": true }
   ],
+  "changes": [
+    { "class": "Hero", "method": "Watch", "file": "Hero.cs", "line": 27 },
+    { "class": "Unit", "method": "Die", "file": "Unit.cs", "line": 27 },
+    { "class": "Unit", "method": "Fallen", "file": "Unit.cs", "line": 30 }
+  ],
   "classes": [
     { "name": "Game", "class": "Game", "file": "Support.cs", "line": 23, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 26 }, { "purr": "Game_Count", "method": "Count", "kind": "simulate", "line": 38 }], "commands": [] }
   ] }

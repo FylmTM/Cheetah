@@ -63,6 +63,13 @@
   "enums": [],
   "scalesSet": true,
   "movesTransforms": true,
+  "changes": [
+    { "class": "Burning", "method": "Cool", "file": "Kinds/C/Burning.cs", "line": 31 },
+    { "class": "Health", "method": "Hurt", "file": "Forms.cs", "line": 107 },
+    { "class": "Health", "method": "Safe", "file": "Forms.cs", "line": 114 },
+    { "class": "Health", "method": "set_Cap", "file": "Forms.cs", "line": 17 },
+    { "class": "Mover", "method": "Nudge", "file": "Mover.cs", "line": 64 }
+  ],
   "clipEvents": [
     { "function": "Emptied", "type": "Emptied", "float": null, "int": null, "string": null }
   ],

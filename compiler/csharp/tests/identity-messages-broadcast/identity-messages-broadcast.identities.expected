@@ -49,4 +49,8 @@
   ],
   "enums": [],
   "active": true,
-  "settles": true }
+  "settles": true,
+  "changes": [
+    { "class": "Health", "method": "Heal", "file": "Health.cs", "line": 9 },
+    { "class": "Shield", "method": "Heal", "file": "Shield.cs", "line": 8 }
+  ] }

@@ -368,6 +368,29 @@ func _check_unresolved_links(packed: PackedScene, nodes: Array) -> void:
 			"message": PurrLower.unresolved_link_message(owner, link.field, link.path, link.target), "notes": []})
 
 
+# The signals that a scene connects in the editor to a method which changes the match (`changes`, what purr-cs lists of
+# each class), or to a [Command], which only a call in C# sends
+static func wired_problems(changes: Array, by_path: Dictionary) -> Array[Dictionary]:
+	var of := {}      # "<class> <method>" -> what is listed of it
+	var names := {}
+	for one in changes:
+		of["%s %s" % [one["class"], one.method]] = one
+		names[one.method] = true
+	var scenes := []
+	if not names.is_empty():
+		PurrBuild._scene_files("res://", scenes)
+	return PurrBuild.Wired.problems(scenes, names, "PCS0506", func(file: String, name: String, _sig: String, _own: bool) -> String:
+		var one: Dictionary = of.get("%s %s" % [by_path.get(file.to_lower(), {}).get("class", ""), name], {})
+		if one.is_empty():
+			return ""
+		var at := "%s line %d" % [str(one.file).get_file(), int(one.line)]
+		if one.get("sent", false):
+			return "`%s` (%s), a [Command], which Godot then calls on this machine without sending it. Connect a method that calls `%s(...)`: that sends it." % [name, at, name]
+		return "`%s` (%s), which changes simulation state, and it calls it on this machine only. " % [name, at] \
+			+ (("Make `%s` a [Command], and connect a method that calls it." if one.get("command", false)
+				else "Connect a method that calls a [Command], and call `%s` in the command.") % name))
+
+
 func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: String) -> Dictionary:
 	var main_path: String = PurrLower.main_scene_path()
 	var godot_json := {
@@ -414,6 +437,7 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 				heard_seen[ev_t] = true
 				heard_events.append(ev_t)
 
+	diagnostics.append_array(wired_problems(idents_root.get("changes", []), by_path))
 	if main_path == "" or not ResourceLoader.exists(main_path):
 		_remove_if_exists(scene_purr_path)
 		return godot_json

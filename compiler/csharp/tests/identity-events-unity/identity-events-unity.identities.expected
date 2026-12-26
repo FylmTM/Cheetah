@@ -42,6 +42,13 @@
   ],
   "enums": [],
   "movesTransforms": true,
+  "changes": [
+    { "class": "Chaser", "method": "OnDied", "file": "Chaser.cs", "line": 16 },
+    { "class": "Keeper", "method": "Changed", "file": "Keeper.cs", "line": 38 },
+    { "class": "Keeper", "method": "Count", "file": "Keeper.cs", "line": 32 },
+    { "class": "Keeper", "method": "GameOver", "file": "Keeper.cs", "line": 43 },
+    { "class": "Keeper", "method": "Hit", "file": "Keeper.cs", "line": 26 }
+  ],
   "classes": [
     { "name": "Game", "class": "Game", "file": "Game.cs", "line": 8, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 11 }], "commands": [] }
   ] }

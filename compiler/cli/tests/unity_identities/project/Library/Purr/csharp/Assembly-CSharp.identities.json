@@ -175,4 +175,7 @@
     { "name": "Game.Sides", "flags": true, "members": ["None", "Left", "Right", "Up"], "values": [0, 1, 2, 4] }
   ],
   "leavesOff": true,
-  "movesTransforms": true }
+  "movesTransforms": true,
+  "changes": [
+    { "class": "Game.Unit", "method": "set_AutoProperty", "file": "Assets/Scripts/Unit.cs", "line": 102 }
+  ] }

@@ -743,14 +743,17 @@ namespace PurrNet.Cheetah.CSharp
             if (ns == null || string.IsNullOrEmpty(dotted))
                 return ns != null && ns.IsGlobalNamespace && string.IsNullOrEmpty(dotted);
             int end = dotted.Length;
-            while (ns != null && !ns.IsGlobalNamespace)
+            // (the global one is the one with no name, which costs less to ask than IsGlobalNamespace: this is asked of most types)
+            while (ns != null)
             {
                 var part = ns.Name;
+                if (part.Length == 0)
+                    return false;
                 int start = end - part.Length;
                 if (start < 0 || string.CompareOrdinal(dotted, start, part, 0, part.Length) != 0)
                     return false;
                 if (start == 0)
-                    return ns.ContainingNamespace == null || ns.ContainingNamespace.IsGlobalNamespace;
+                    return ns.ContainingNamespace is not INamespaceSymbol over || over.Name.Length == 0;
                 if (dotted[start - 1] != '.')
                     return false;
                 end = start - 1;
@@ -761,7 +764,7 @@ namespace PurrNet.Cheetah.CSharp
 
         internal static bool NamespaceUnder(INamespaceSymbol ns, string root)
         {
-            for (var cur = ns; cur != null && !cur.IsGlobalNamespace; cur = cur.ContainingNamespace)
+            for (var cur = ns; cur != null && cur.Name.Length > 0; cur = cur.ContainingNamespace)
                 if (NamespaceEquals(cur, root))
                     return true;
             return false;

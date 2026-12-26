@@ -45,4 +45,7 @@
     { "form": "entity", "type": "Entity", "of": "Barracks" }
   ],
   "enums": [],
-  "setsParents": true }
+  "setsParents": true,
+  "changes": [
+    { "class": "Barracks", "method": "Make", "file": "Barracks.cs", "line": 84 }
+  ] }

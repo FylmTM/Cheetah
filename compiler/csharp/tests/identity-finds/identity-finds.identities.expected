@@ -33,6 +33,9 @@
     { "form": "number", "type": "float" }
   ],
   "enums": [],
+  "changes": [
+    { "class": "Enemy", "method": "Hit", "file": "Enemy.cs", "line": 10 }
+  ],
   "clipEvents": [
     { "function": "Spotted", "type": "Spotted", "refused": "`Spotted.by` is a `Radar`, but a clip event carries only a float, an int and a string. Use one of those, or send `Spotted` from code." },
     { "function": "Died", "type": "Died", "float": null, "int": null, "string": null }

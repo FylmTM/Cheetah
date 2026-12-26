@@ -45,6 +45,12 @@
         { "name": "cost", "key": "cost", "shape": 0 }
       ] }
   ],
+  "changes": [
+    { "class": "Bag", "method": "Add", "file": "Bag.cs", "line": 29 },
+    { "class": "Bag", "method": "Drop", "file": "Bag.cs", "line": 22 },
+    { "class": "Bag", "method": "Remove", "file": "Bag.cs", "line": 12 },
+    { "class": "Station", "method": "Take", "file": "Station.cs", "line": 30 }
+  ],
   "clipEvents": [
     { "function": "Emptied", "type": "Emptied", "float": null, "int": "by", "string": null }
   ],

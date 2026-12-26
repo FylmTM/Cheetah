@@ -225,7 +225,7 @@ namespace PurrNet.Cheetah.CSharp
                 if (!(m.GetSymbolInfo(call).Symbol is IMethodSymbol called))
                     return null;
                 return called.DeclaringSyntaxReferences.Length > 0 || called.ReducedFrom != null ? EngineHelper(called)
-                    : NamedLater(call, m, m.GetEnclosingSymbol(call.SpanStart)?.ContainingType) is IMethodSymbol later ? EngineHelper(later) : null;
+                    : CalledName(call) is "Invoke" or "InvokeRepeating" or "StartCoroutine" && NamedLater(call, m, m.GetEnclosingSymbol(call.SpanStart)?.ContainingType) is IMethodSymbol later ? EngineHelper(later) : null;
             }
             if (!(e is SimpleNameSyntax || e is MemberAccessExpressionSyntax) || !(e.Parent is ArgumentSyntax))
                 return null;
@@ -274,6 +274,8 @@ namespace PurrNet.Cheetah.CSharp
             }
         }
 
+        static readonly HashSet<string> OwnerNames = new HashSet<string>(StringComparer.Ordinal) { "isOwner", "IsOwner" };
+
         static bool IsOwnerRead(SyntaxNode node, CachedModel m) =>
             node is SimpleNameSyntax { Identifier: { ValueText: "isOwner" or "IsOwner" } } name && m.GetSymbolInfo(name).Symbol is IPropertySymbol { IsStatic: false } read && IsIdentityBase(read.ContainingType);
 
@@ -281,6 +283,7 @@ namespace PurrNet.Cheetah.CSharp
         // raise is both sides', and what stays the lowering's is asked nothing. A read of `isOwner` is one too
         IEnumerable<SyntaxNode> EngineLines(MethodDeclarationSyntax syntax, CachedModel m, IMethodSymbol method)
         {
+            bool owners = syntax.SyntaxTree.Named(OwnerNames).In(syntax).Count > 0;
             if (syntax.ExpressionBody != null)
             {
                 foreach (var line in Lines(syntax.ExpressionBody.Expression))
@@ -292,14 +295,16 @@ namespace PurrNet.Cheetah.CSharp
             foreach (var line in Statement(syntax.Body))
                 yield return line;
 
-            IEnumerable<SyntaxNode> Lines(SyntaxNode node)
+            IEnumerable<SyntaxNode> Lines(SyntaxNode node, bool none = false) // (`none`: known to ask nothing of the engine)
             {
+                if (none && !owners)
+                    yield break;
                 if (IsViewCall(node, m, out _))
                     yield break;
                 // (nothing of a static method that uses the engine was ever the simulation's: PlainMethod)
-                if (AsksUnity(node, m) && !IsRaise(node, m) && (method.IsStatic && ownAsk > 0 || !KeptAsItIs(node, m)))
+                if (!none && AsksUnity(node, m) && !IsRaise(node, m) && (method.IsStatic && ownAsk > 0 || !KeptAsItIs(node, m)))
                     yield return node;
-                else if (node.DescendantNodesAndSelf().FirstOrDefault(n => IsOwnerRead(n, m)) is SyntaxNode owner)
+                else if (owners && node.DescendantNodesAndSelf().FirstOrDefault(n => IsOwnerRead(n, m)) is SyntaxNode owner)
                     yield return owner;
             }
 
@@ -321,7 +326,7 @@ namespace PurrNet.Cheetah.CSharp
                             yield break;
                         }
                         foreach (var head in heads)
-                            foreach (var line in Lines(head))
+                            foreach (var line in Lines(head, none: true))
                                 yield return line;
                         under = s is SwitchStatementSyntax @switch ? @switch.Sections.SelectMany(section => section.Statements) : inner;
                         break;
@@ -757,6 +762,65 @@ namespace PurrNet.Cheetah.CSharp
                     + (handed ? $", and hand on a lambda that calls it: `{LambdaOf(target)}`." : ".");
             return said + $"and `{from.Name}` runs only on this machine. Call it from a [Command] method, and call that here"
                 + (handed ? " in a lambda." : ".");
+        }
+
+        // The methods of each simulated class that change the match and that no code of the simulation's has to call, for
+        // `<assembly>.identities.json`: `"changes": [{ "class": "Player", "method": "Refill", "file": ..., "line": ...,
+        // "command": true }]`. No code shows who calls one that a scene names, a Button's OnClick in Unity's Inspector or a
+        // signal connected in Godot's editor: the build looks there, and says it as PCS0506 is said of code (unity_wired.inc,
+        // purr_wired.gd). `command` where it may be the command itself. An auto-property's setter is one too in Unity, by the
+        // name Unity saves it under (`set_Ready`). In Godot a [Command] is too (`"sent": true`): a call written in C# sends it,
+        // and Godot's own, of a signal, doesn't
+        string ChangesFacts(Func<string, string> path)
+        {
+            if (porting)
+                return "";
+            var plain = new Dictionary<IMethodSymbol, PlainBody>(SymbolEqualityComparer.Default);
+            foreach (var body in plainBodies.Where(b => b.Helper && b.Changes != null))
+                plain[body.Method] = body;
+            // Whether it changes the match, and whether nothing simulated calls it
+            bool changes(IMethodSymbol method, out bool free)
+            {
+                free = plain.ContainsKey(method) || inspectorPending.Contains(method);
+                return free || facts.TryGetValue(method, out var f) && !f.Entry && lowered.Contains(method) && NeedsSimulation(f) || madeCalls.Contains(method) && !lowered.Contains(method);
+            }
+            var types = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
+            foreach (var record in identityRecords)
+                for (var type = record.Type; type != null && IsIdentity(type) && type.DeclaringSyntaxReferences.Length > 0; type = type.BaseType)
+                    types.Add(type);
+            var said = new List<string>();
+            foreach (var type in types.OrderBy(MetadataName, StringComparer.Ordinal))
+            {
+                // By name, the nearest class's of each: a scene has the name alone, so every method of it must be one
+                var methods = new List<IMethodSymbol>();
+                for (var at = type; at != null && at.DeclaringSyntaxReferences.Length > 0; at = at.BaseType)
+                    foreach (var member in at.GetMembers().OfType<IMethodSymbol>())
+                        if (!member.IsStatic && !member.IsAbstract && member.MethodKind == MethodKind.Ordinary && !methods.Any(m => Same(Slot(m), Slot(member.OriginalDefinition))))
+                            methods.Add(member.OriginalDefinition);
+                foreach (var named in methods.GroupBy(m => m.Name).OrderBy(g => g.Key, StringComparer.Ordinal))
+                {
+                    if (IsGodotHost && named.Any(m => Has(m, "Command")))
+                    {
+                        add(named.Key, named.First(m => Has(m, "Command")), "sent");
+                        continue;
+                    }
+                    bool command = true;
+                    if (!named.All(m => { bool does = changes(m, out bool free); command &= free && MayBeViewCall(m) && !Overridable(m); return does; }))
+                        continue;
+                    add(named.Key, named.First(), command ? "command" : "");
+                }
+                if (!IsGodotHost)
+                    for (var at = type; at != null && at.DeclaringSyntaxReferences.Length > 0; at = at.BaseType)
+                        foreach (var property in at.GetMembers().OfType<IPropertySymbol>().Where(p => !p.IsStatic && p.SetMethod != null && IsAutoProperty(p) && FieldKind(p) == "state").OrderBy(p => p.Name, StringComparer.Ordinal))
+                            add(property.SetMethod.Name, property, "");
+                void add(string name, ISymbol symbol, string can)
+                {
+                    var span = symbol.Locations[0].GetLineSpan();
+                    said.Add("    { \"class\": " + Json(MetadataName(type)) + ", \"method\": " + Json(name) + ", \"file\": " + Json(path(span.Path)) + ", \"line\": "
+                        + (span.StartLinePosition.Line + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) + (can.Length > 0 ? ", \"" + can + "\": true" : "") + " }");
+                }
+            }
+            return said.Count == 0 ? "" : ",\n  \"changes\": [\n" + string.Join(",\n", said) + "\n  ]";
         }
 
         // `(a, b) => Refill(a, b)`

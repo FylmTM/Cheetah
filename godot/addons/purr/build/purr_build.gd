@@ -12,6 +12,7 @@ const SOURCE := "res://.godot/purr/src"
 const GAME := "game.purr"
 const Shared = preload("res://addons/purr/build/purr_shared.gd")
 const Said = preload("res://addons/purr/build/purr_said.gd")
+const Wired = preload("res://addons/purr/build/purr_wired.gd")
 var shared := Shared.new()
 var cs_build: PurrBuildCSharp
 ## Project Settings > Cheetah > Host Migration: a player takes the match over when its host leaves
@@ -523,6 +524,11 @@ func lower_project() -> PurrLower:
 	for w in lower.warnings:
 		diagnostics.append({"file": w.file, "line": w.line, "col": w.col, "severity": "warning", "code": w.code,
 			"message": w.message, "notes": []})
+	if lower.errors.is_empty():
+		var its_scenes := []
+		_scene_files("res://", its_scenes)
+		diagnostics.append_array(Wired.problems(its_scenes, lower.sides.wireable(lower), "PGD0099",
+			func(file: String, name: String, sig: String, own: bool) -> String: return lower.sides.wired(lower, file, name, sig, own)))
 	if not lower.errors.is_empty() or _errors() > errors_before:   # or a scene's node in the wrong place
 		return null
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(SOURCE))

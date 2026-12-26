@@ -21,6 +21,9 @@
     { "form": "number", "type": "int" }
   ],
   "enums": [],
+  "changes": [
+    { "class": "Health", "method": "TakeDamage", "file": "Health.cs", "line": 19 }
+  ],
   "clipEvents": [
     { "function": "Hit", "type": "Hit", "float": null, "int": "damage", "string": null }
   ],

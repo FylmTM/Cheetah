@@ -121,6 +121,9 @@
   "enums": [],
   "asksBodies2D": true,
   "weighsEveryBody2D": true,
+  "changes": [
+    { "class": "Stopper", "method": "Stop", "file": "Stopper.cs", "line": 31 }
+  ],
   "classes": [
     { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 28, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 31 }], "commands": [] }
   ] }

@@ -48,6 +48,9 @@
     { "form": "quaternion", "type": "quaternion", "cs": "UnityEngine.Quaternion" }
   ],
   "enums": [],
+  "changes": [
+    { "class": "Charge", "method": "Explode", "file": "Charge.cs", "line": 23 }
+  ],
   "classes": [
     { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 26, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 29 }], "commands": [] }
   ] }

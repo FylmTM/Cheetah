@@ -37,4 +37,7 @@
     { "form": "list", "type": "List<Entity>", "element": 3 }
   ],
   "enums": [],
-  "movesTransforms": true }
+  "movesTransforms": true,
+  "changes": [
+    { "class": "Creep", "method": "GetNextWaypoint", "file": "Creep.cs", "line": 31 }
+  ] }

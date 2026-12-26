@@ -66,6 +66,9 @@
         { "name": "refund", "key": "refund", "shape": 4 }
       ] }
   ],
+  "changes": [
+    { "class": "Builder", "method": "Make", "file": "Builder.cs", "line": 50 }
+  ],
   "classes": [
     { "name": "Prices", "class": "Prices", "file": "Blueprints.cs", "line": 80, "methods": [], "commands": [] }
   ] }

@@ -583,6 +583,9 @@ if(MODE STREQUAL "lower")
     godot("shared Purr library" 180 --script res://tests/shared_library.gd -- "${BINDINGS_CLI}"
         "${TESTS}/../../compiler/csharp/tests/shared-library/Combat.purr")
     godot("the project's languages" 60 --script res://tests/languages.gd)
+    # (Its own project-wide lowering: that script calls what no plain script may)
+    file(REMOVE "${project}/tests/workers_plain.gd")
+    godot("signals connected in the editor" 60 --script res://tests/wired_cases.gd)
     # Every expected .purr fixture must be accepted by purrc --schedule, with the packages it names
     file(GLOB purr_fixtures "${TESTS}/lower/*.purr")
     list(SORT purr_fixtures)

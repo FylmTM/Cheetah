@@ -54,4 +54,9 @@
   "enabling": true,
   "settles": true,
   "movesTransforms": true,
-  "setsParents": true }
+  "setsParents": true,
+  "changes": [
+    { "class": "ObjectPool", "method": "CreateNew", "file": "ObjectPool.cs", "line": 45 },
+    { "class": "ObjectPool", "method": "Get", "file": "ObjectPool.cs", "line": 52 },
+    { "class": "ObjectPool", "method": "Return", "file": "ObjectPool.cs", "line": 66 }
+  ] }

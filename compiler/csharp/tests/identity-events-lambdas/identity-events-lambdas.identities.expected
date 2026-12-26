@@ -37,6 +37,12 @@
     { "name": "Phase", "members": ["Setup", "PlayerTurn", "Defeat"], "values": [0, 1, 2] }
   ],
   "movesTransforms": true,
+  "changes": [
+    { "class": "Combatant", "method": "Cheer", "file": "Combatant.cs", "line": 25 },
+    { "class": "TurnManager", "method": "Defeated", "file": "TurnManager.cs", "line": 41 },
+    { "class": "TurnManager", "method": "SetPhase", "file": "TurnManager.cs", "line": 64 },
+    { "class": "TurnManager", "method": "Track", "file": "TurnManager.cs", "line": 59 }
+  ],
   "clipEvents": [
     { "function": "Lost", "type": "Lost", "float": null, "int": null, "string": null }
   ],

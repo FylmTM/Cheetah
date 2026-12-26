@@ -68,6 +68,18 @@
   ],
   "enums": [],
   "movesTransforms": true,
+  "changes": [
+    { "class": "Arena.Flasher", "method": "Flash", "file": "Flasher.cs", "line": 37 },
+    { "class": "Arena.Flasher", "method": "Later", "file": "Flasher.cs", "line": 54 },
+    { "class": "Arena.Reloader", "method": "Arm", "file": "Reloader.cs", "line": 85 },
+    { "class": "Arena.Reloader", "method": "Chain", "file": "Reloader.cs", "line": 91 },
+    { "class": "Arena.Reloader", "method": "Count", "file": "Reloader.cs", "line": 59 },
+    { "class": "Arena.Reloader", "method": "Fire", "file": "Reloader.cs", "line": 88 },
+    { "class": "Arena.Reloader", "method": "Flash", "file": "Reloader.cs", "line": 76 },
+    { "class": "Arena.Reloader", "method": "Hurt", "file": "Reloader.cs", "line": 70 },
+    { "class": "Arena.Reloader", "method": "Reload", "file": "Reloader.cs", "line": 49 },
+    { "class": "Arena.Turret", "method": "Aim", "file": "Turret.cs", "line": 20 }
+  ],
   "clipEvents": [
     { "function": "Struck", "type": "Arena.Struck", "float": null, "int": "damage", "string": null }
   ],

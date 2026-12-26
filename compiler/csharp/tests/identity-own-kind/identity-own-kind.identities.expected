@@ -28,6 +28,9 @@
     { "form": "entity", "type": "Entity", "of": "Enemy" }
   ],
   "enums": [],
+  "changes": [
+    { "class": "Enemy", "method": "Hurt", "file": "Enemy.cs", "line": 24 }
+  ],
   "classes": [
     { "name": "Support", "class": "Support", "file": "Support.cs", "line": 9, "methods": [{ "purr": "Support_Setup", "method": "Setup", "kind": "on", "line": 12 }], "commands": [] }
   ] }

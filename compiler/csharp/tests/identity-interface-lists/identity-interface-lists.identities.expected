@@ -32,6 +32,9 @@
     { "form": "list", "type": "List<Entity>", "element": 5 }
   ],
   "enums": [],
+  "changes": [
+    { "class": "Den", "method": "Howl", "file": "Den.cs", "line": 7 }
+  ],
   "classes": [
     { "name": "Game", "class": "Game", "file": "Game.cs", "line": 18, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 21 }], "commands": [] }
   ] }

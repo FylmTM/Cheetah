@@ -53,4 +53,13 @@
   ],
   "enums": [
     { "name": "UnitState", "members": ["Idle", "Moving"], "values": [0, 1] }
+  ],
+  "changes": [
+    { "class": "Launcher", "method": "Keep", "file": "Launcher.cs", "line": 53 },
+    { "class": "Launcher", "method": "Shoot", "file": "Launcher.cs", "line": 30 },
+    { "class": "Launcher", "method": "Train", "file": "Launcher.cs", "line": 40 },
+    { "class": "Shot", "method": "Seek", "file": "Shot.cs", "line": 10 },
+    { "class": "Unit", "method": "Hold", "file": "Unit.cs", "line": 24 },
+    { "class": "Unit", "method": "MoveTo", "file": "Unit.cs", "line": 15 },
+    { "class": "Unit", "method": "Place", "file": "Unit.cs", "line": 22 }
   ] }

@@ -39,6 +39,10 @@
     { "pair": "Dial.onSpin -> Panel.Count int", "which": 1, "struct": "PurrHeard_Dial_onSpin", "kept": "turns1" },
     { "pair": "Gauge.onFull -> Panel.Flash void", "which": 1, "struct": "PurrHeard" }
   ],
+  "changes": [
+    { "class": "Panel", "method": "Count", "file": "Panel.cs", "line": 10 },
+    { "class": "Panel", "method": "Flash", "file": "Panel.cs", "line": 8 }
+  ],
   "classes": [
     { "name": "Game", "class": "Game", "file": "Game.cs", "line": 7, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 10 }], "commands": [] }
   ] }

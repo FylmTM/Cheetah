@@ -28,6 +28,9 @@
     { "form": "list", "type": "List<float>", "element": 1 }
   ],
   "enums": [],
+  "changes": [
+    { "class": "Boid", "method": "Settle", "file": "Boid.cs", "line": 30 }
+  ],
   "classes": [
     { "name": "Game", "class": "Game", "file": "Game.cs", "line": 8, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 11 }], "commands": [] }
   ] }

@@ -36,4 +36,7 @@
     { "form": "literal", "type": "Map<string, List<Entity>>", "cs": "System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<UnityEngine.Transform>>" }
   ],
   "enums": [],
-  "setsParents": true }
+  "setsParents": true,
+  "changes": [
+    { "class": "Spot", "method": "Visit", "file": "Spot.cs", "line": 8 }
+  ] }

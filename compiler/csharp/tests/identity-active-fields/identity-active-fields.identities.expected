@@ -37,6 +37,9 @@
   ],
   "enums": [],
   "active": true,
+  "changes": [
+    { "class": "Stick", "method": "Raise", "file": "Stick.cs", "line": 30 }
+  ],
   "classes": [
     { "name": "Game", "class": "Game", "file": "Game.cs", "line": 15, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 18 }], "commands": [] },
     { "name": "Turns", "class": "Turns", "file": "Game.cs", "line": 30, "methods": [], "commands": [] }

@@ -82,6 +82,12 @@
   ],
   "enums": [],
   "movesTransforms": true,
+  "changes": [
+    { "class": "Health", "method": "Hurt", "file": "Health.cs", "line": 17 },
+    { "class": "Health", "method": "Poke", "file": "Health.cs", "line": 19 },
+    { "class": "Seeker", "method": "Hit", "file": "Seeker.cs", "line": 137 },
+    { "class": "Seeker", "method": "Refill", "file": "Seeker.cs", "line": 139 }
+  ],
   "classes": [
     { "name": "Support", "class": "Support", "file": "Support.cs", "line": 23, "methods": [{ "purr": "Support_Setup", "method": "Setup", "kind": "on", "line": 26 }], "commands": [] }
   ] }

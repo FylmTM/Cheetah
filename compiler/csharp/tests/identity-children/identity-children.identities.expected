@@ -38,6 +38,11 @@
   "childrenOfAny": true,
   "movesTransforms": true,
   "setsParents": true,
+  "changes": [
+    { "class": "Rack", "method": "Children", "file": "Rack.cs", "line": 145 },
+    { "class": "Rack", "method": "Swap", "file": "Rack.cs", "line": 99 },
+    { "class": "Rack", "method": "Visit", "file": "Rack.cs", "line": 123 }
+  ],
   "classes": [
     { "name": "Game", "class": "Game", "file": "Game.cs", "line": 14, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 17 }], "commands": [] }
   ] }

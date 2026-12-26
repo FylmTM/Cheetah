@@ -1405,6 +1405,7 @@ namespace PurrNet.Cheetah.CSharp
             json.Append(AxisFacts(path)); // The Input Manager's names the code reads, which the build writes the functions of (Identity.Axes)
             json.Append(ActionLimitFacts()); // ...and the actions whose values it reads, which the build writes the limits of (Identity.ActionLimits)
             json.Append(ListenerFacts()); // The Inspector's listeners the lowering read, with their cases (Identity.Events.Inspector)
+            json.Append(ChangesFacts(path)); // ...and the methods a button's event can't call in the editor (Identity.Helpers)
             json.Append(AnimatorFacts(path)); // The animator's names the code uses (Unity.Animator)
             json.Append(ClipEventFacts()); // ...and the events a clip's Function can name
             json.Append(StaticViewsKey(path)); // The static [View]s, plain C# Unity's runner calls once a frame (Identity.Views)

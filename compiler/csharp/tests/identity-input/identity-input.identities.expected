@@ -233,6 +233,9 @@
     ["Submit", "", "enter", "", "space", 0.001, 1000, false, 0, 0, 0],
     ["Cancel", "", "escape", "", "joystick button 1", 0.001, 1000, false, 0, 0, 0]
   ],
+  "changes": [
+    { "class": "Player", "method": "Pick", "file": "Player.cs", "line": 68 }
+  ],
   "clipEvents": [
     { "function": "Hit", "type": "Hit", "float": null, "int": "amount", "string": null }
   ],
