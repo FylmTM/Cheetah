@@ -153,6 +153,13 @@ namespace PurrNet.Cheetah.CSharp
                 // ...and a closed hierarchy's method, every body its call can run (Lowerer.Values.Hierarchy.cs)
                 foreach (var filling in FamilyFilling(method))
                     reach(filling);
+                // ...and an interface's, what each class that implements it runs for it (Identity.Interfaces)
+                if (method.ContainingType is INamedTypeSymbol { TypeKind: TypeKind.Interface } asked && Interfaces.TryGetValue(asked, out var implemented))
+                    foreach (var type in implemented.Simulated.SelectMany(Subtree).Concat(implemented.Plain))
+                        foreach (var i in type.AllInterfaces.Where(i => Same(i.OriginalDefinition, asked)))
+                            foreach (var member in i.GetMembers(method.Name).OfType<IMethodSymbol>())
+                                if (Same(member.OriginalDefinition, method) && ImplementationOf(type, member) is IMethodSymbol own)
+                                    reach(own);
             }
             foreach (var (tree, syntax, data) in entryCandidates)
             {
@@ -206,6 +213,14 @@ namespace PurrNet.Cheetah.CSharp
                             else if (IsIdentityBase(send.ContainingType) || IsEntityType(send.ContainingType))
                                 targetedSends.Add(payload);
                         }
+                        // ...a coroutine started by its name, `StartCoroutine(nameof(Flash))` (Identity.Clock)
+                        if (calleeName == "StartCoroutine" && StartedName(m, call) is string started
+                            && m.GetSymbolInfo(call).Symbol is IMethodSymbol starter && IsUnity(starter.ContainingType)
+                            && m.GetDeclaredSymbol(syntax) is IMethodSymbol { ContainingType: INamedTypeSymbol starts })
+                            for (var type = starts; type != null; type = type.BaseType)
+                                foreach (var routine in type.GetMembers(started).OfType<IMethodSymbol>())
+                                    if (routine.DeclaringSyntaxReferences.Length > 0)
+                                        reach(routine);
                         // ...and the method of its own an `Invoke` or an `InvokeRepeating` names, by a constant, which the
                         // simulation runs later as the caller's code (Identity.Clock, InvokedLater)
                         if (calleeName is "Invoke" or "InvokeRepeating"
