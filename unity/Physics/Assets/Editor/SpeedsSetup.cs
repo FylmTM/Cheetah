@@ -21,9 +21,19 @@ namespace Yard.Editor
         {
             Comes.SentOnce or Comes.SentSlower => -1.05f,
             Comes.Slowed or Comes.Pushed => -1.5625f,
-            Comes.Walks => 1.5f,
+            Comes.Walks or Comes.Meets or Comes.Crosses or Comes.Jumps => 1.5f,
             _ => -1.3f,
         };
+
+        // How fast a character walks
+        static Vector3 Walks(Comes way) => 2 * (way switch
+        {
+            Comes.Walks => Vector3.right,
+            Comes.Meets => Vector3.left,
+            Comes.Crosses => Vector3.forward,
+            Comes.Jumps => Vector3.up,
+            _ => Vector3.zero,
+        });
 
         public static void Make()
         {
@@ -32,13 +42,15 @@ namespace Yard.Editor
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             foreach (var (prefix, x) in new[] { ("", 0f), ("Unity", 40f) })
             {
-                for (var way = Comes.Thrown; way <= Comes.Walks; way++)
+                for (var way = Comes.Thrown; way <= Comes.Jumps; way++)
                 {
+                    if (way == Comes.Follows) continue; // The crate of a character's lane
                     GameObject Made(string name, Vector3 at, Comes comes)
                     {
                         var item = new GameObject(prefix + name);
                         item.transform.position = new Vector3(x, 0, 10 * (int)way) + at;
-                        if (comes == Comes.Walks) item.AddComponent<CharacterController>();
+                        var walks = Walks(comes);
+                        if (walks != Vector3.zero) item.AddComponent<CharacterController>();
                         else
                         {
                             item.AddComponent<BoxCollider>().center = comes == Comes.Turned ? new Vector3(2, 0, 0) : Vector3.zero;
@@ -46,18 +58,20 @@ namespace Yard.Editor
                             body.useGravity = false;
                             body.isKinematic = comes == Comes.Sent || comes == Comes.SentOnce || comes == Comes.SentSlower || comes == Comes.Turned;
                         }
-                        if (prefix == "" && comes == Comes.Walks) item.AddComponent<WalkingComer>();
+                        if (prefix == "" && walks != Vector3.zero) item.AddComponent<WalkingComer>().walks = walks;
                         else if (prefix == "") item.AddComponent<Comer>().way = comes;
                         else
                         {
-                            item.AddComponent<UnityComer>().way = comes;
+                            var comer = item.AddComponent<UnityComer>();
+                            comer.way = comes;
+                            comer.walks = walks;
                             item.AddComponent<UnityOnlyPhysics>();
                         }
                         return item;
                     }
 
                     var turned = way == Comes.Turned;
-                    Made(way + "Crate", turned ? new Vector3(2, 0, -1.6f) : Vector3.zero, way == Comes.Walks ? Comes.Follows : Comes.Waits);
+                    Made(way + "Crate", turned ? new Vector3(2, 0, -1.6f) : Vector3.zero, Walks(way) != Vector3.zero ? Comes.Follows : Comes.Waits);
                     Made(way.ToString(), turned ? Vector3.zero : new Vector3(Starts(way), 0, 0), way);
                 }
             }

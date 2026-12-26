@@ -2808,12 +2808,13 @@ extern float3 Started(long body, float3 was);
 
 // How fast the body an entity's touches are of (its own, or the one it's a part of) was as the step found it:
 // what the step before left, with what the tick's code wrote in it (starts.inc), and of a kinematic one a Target sends,
-// how fast the last step took it, which the touch was found by. Nothing for a collider that never moves.
+// how fast the last step took it, which the touch was found by. Nothing for a collider that never moves, nor for a
+// character, however it's moved: Unity's own from 6000.3 on counts one as still (6000.0's counts its Move).
 float3 SpeedAtTouch(World world, Entity entity)
 {
     mut Entity of = entity;
     if (!world.Has<Body>(of) && world.TryGet<Part>(of, out var part)) of = part.of;
-    if (!world.TryGet<Body>(of, out var body) || body.type == BodyType.Static) return default;
+    if (!world.TryGet<Body>(of, out var body) || body.type == BodyType.Static || world.Has<CharacterController>(of)) return default;
     float3 speed = Started(body.id, world.TryGetPrevious<Body>(of, out var before) ? before.velocity : default);
     return body.type == BodyType.Kinematic && world.TryGet<Target>(of, out var target) ? speed + target.sentBefore : speed;
 }

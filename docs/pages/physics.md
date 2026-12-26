@@ -2846,7 +2846,8 @@ its Type Kinematic. `Past` has every trace and overlap `Match` has. In a Bluepri
 - **A collision message comes after the step that found the touch**, as Unity's does: its contacts are where that step
   left the two, its `impulse` the push that step gave, and `relativeVelocity` how fast the
   two came together (the other's velocity less this one's: up, for an object landing on the floor, as PhysX gives it).
-  A body that `MovePosition` or a `CharacterController` moves counts with the speed it was moved at. A contact's point is
+  A body that `MovePosition` moves counts with the speed it was moved at. A `CharacterController` counts as still,
+  however fast it walks, as in Unity 6000.3 and newer; Unity 6000.0 counts its walking speed. A contact's point is
   midway between the two surfaces.
 - **A trigger's Enter and Exit come a step sooner than PhysX's.** The simulation says each as the step that brought
   the body in or out ends; PhysX finds what is in a trigger from where a step began, and says each a step later. The

@@ -7,6 +7,7 @@ namespace Yard
     public class UnityComer : MonoBehaviour
     {
         public Comes way;
+        public Vector3 walks; // How fast a character walks
         public int ticks, heard;
         public Vector3 met;
         Rigidbody rb;
@@ -21,7 +22,7 @@ namespace Yard
         void FixedUpdate()
         {
             ticks += 1;
-            if (way == Comes.Walks) controller.Move(Vector3.right * 2 * Time.deltaTime);
+            if (controller != null) controller.Move(walks * Time.deltaTime);
             if (ticks == 1 && way == Comes.Thrown) rb.linearVelocity = Vector3.right * 3;
             if (ticks == 1 && (way == Comes.Slowed || way == Comes.Pushed || way == Comes.Follows)) rb.linearVelocity = Vector3.right * 5;
             if (ticks == 6 && way == Comes.Slowed) rb.linearVelocity = Vector3.right;

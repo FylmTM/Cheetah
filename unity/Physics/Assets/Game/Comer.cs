@@ -17,6 +17,9 @@ namespace Yard
         Turned,     // By MoveRotation, its box to one side: 90 degrees a second
         Walks,      // A character that walks at 2 m/s (WalkingComer) from a crate that comes after it at 5...
         Follows,    // ...which is this
+        Meets,      // ...or walks at it,
+        Crosses,    // ...across its way,
+        Jumps,      // ...or straight up
     }
 
     // How fast the two came together, as each heard it (`relativeVelocity`), the simulation's beside its twin of

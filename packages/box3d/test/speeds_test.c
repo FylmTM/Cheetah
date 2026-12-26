@@ -1,7 +1,7 @@
 // How fast two bodies came together (speeds.purr, Physics.TouchVelocity): of a dynamic body the speed it had as the
 // step that found the touch started, with what code wrote in that tick and without what it pushed, and of a kinematic
-// one that's sent the speed it was sent at in the step before, by which the two came to touch, as Unity's
-// Collision.relativeVelocity has them (unity/Physics measures both). And a match set back to any of its ticks goes the same way from there.
+// one that's sent the speed it was sent at in the step before, by which the two came to touch, and none of a character,
+// as Unity's Collision.relativeVelocity has them (unity/Physics measures both). And a match set back to any of its ticks goes the same way from there.
 
 #include <math.h>
 #include <stdint.h>
@@ -20,7 +20,7 @@ void b3t_forget(void);
 void b3t_keep(bool on);
 void b3t_share_from(int32_t bodies);
 
-enum { LANES = 12, TICKS = 12 };
+enum { LANES = 13, TICKS = 12 };
 
 static void start(purr_world *w)
 {
@@ -41,7 +41,7 @@ PURR_TEST(box3d_speeds_at_touch)
     static const struct { const char *name; int tick; double x, z; } want[LANES] = {
         {"thrown", 0, 5, 0}, {"sent", 0, 2, 0}, {"sent once", 6, 5, 0}, {"sent slower", 6, 5, 0}, {"put and sent", 6, 5, 0},
         {"put", 5, 0, 0}, {"turned", 6, 0, 0}, {"driven", 0, 3, 0}, {"slowed", 6, 1, 0}, {"pushed", 6, 5, 0},
-        {"made", 6, 5, 0}, {"holds", 0, 2, 0},
+        {"made", 6, 5, 0}, {"holds", 0, 2, 0}, {"walks", 0, 5, 0},
     };
     purr_world w = {0};
     start(&w);
