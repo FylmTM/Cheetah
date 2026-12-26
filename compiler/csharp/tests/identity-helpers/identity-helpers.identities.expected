@@ -1,0 +1,31 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Turret", "class": "Turret", "file": "Turret.cs", "line": 10, "transform": false,
+      "fields": [
+        { "name": "ammo", "key": "ammo", "kind": "state", "serialized": true, "shape": 0, "default": "5" },
+        { "name": "heat", "key": "heat", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "shownHeat", "key": "shownHeat", "kind": "local", "serialized": true, "lowered": "none", "shape": 1 },
+        { "name": "animator", "key": "animator", "kind": "unity", "serialized": true },
+        { "name": "click", "key": "click", "kind": "unity", "serialized": true }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Turret_Tick", "method": "Tick", "kind": "simulate", "line": 20 }],
+      "commands": [],
+      "shown": [
+        { "timing": "once", "view": "predicted", "method": "Tick", "line": 25, "lines": 1, "event": "PurrShown_Game", "id": 1751814, "plays": "Purr__Once0", "values": [], "reads": [] },
+        { "timing": "once", "view": "predicted", "method": "Tick", "line": 26, "lines": 1, "event": "PurrShown_Game_int", "id": 1862439305, "plays": "Purr__Once1", "values": [{ "name": "ammo", "type": "int" }], "reads": [] },
+        { "timing": "once", "view": "predicted", "method": "Tick", "line": 27, "lines": 1, "event": "PurrShown_Game", "id": 1826083067, "plays": "Purr__Once2", "values": [], "reads": [] },
+        { "timing": "once", "view": "predicted", "method": "Tick", "line": 28, "lines": 1, "event": "PurrShown_Game", "id": 1232645706, "plays": "Purr__Once3", "values": [], "reads": [] },
+        { "timing": "once", "view": "verified", "method": "Tick", "line": 29, "lines": 1, "event": "PurrShownVerified_Game", "id": 1201624671, "plays": "Purr__Once4", "values": [], "reads": [] },
+        { "timing": "once", "view": "predicted", "method": "Spend", "line": 42, "lines": 1, "event": "PurrShown_Game", "id": 1647073683, "plays": "Purr__Once5", "values": [], "reads": [] },
+        { "timing": "once", "method": "Spend", "line": 43, "lines": 1, "event": "PurrShown_Game_int", "id": 1212914557, "plays": "Purr__Once6", "values": [{ "name": "count", "type": "int" }], "reads": [] }
+      ] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "number", "type": "float" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Turret.cs", "line": 97, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 100 }], "commands": [] }
+  ] }

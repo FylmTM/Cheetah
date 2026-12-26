@@ -23,7 +23,7 @@ public partial class Apart : SimulatedIdentity
         bumps += bumped.by;
         animator.SetTrigger("Bump"); // expect: PCS0548
         Bumps?.Invoke(bumps); // expect: PCS0921
-        Glow();
+        Glow(); // expect: PCS0548
         if (burst != null) // expect: PCS0548
         {
             var made = Instantiate(burst, transform.position, Quaternion.identity);
@@ -32,5 +32,5 @@ public partial class Apart : SimulatedIdentity
         }
     }
 
-    void Glow() => lamp.intensity = bumps; // expect: PCS0548
+    void Glow() => lamp.intensity = bumps;
 }

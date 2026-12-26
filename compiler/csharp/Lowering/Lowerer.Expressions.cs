@@ -749,6 +749,9 @@ namespace PurrNet.Cheetah.CSharp
             // A [ViewCall] method's call is the send of its made event (Identity.ViewCall)
             if (CalledViewSend(call, method) is string viewed)
                 return viewed;
+            // ...and a helper's that is the engine's, where no line was sorted (a static method, a getter): Identity.Helpers
+            if (EngineHelper(method) is Helper engines)
+                return RefuseAt(call, "PCS0548", CallsEngine(engines, call, call, true));
             if (AssetCall(call, method) is string row)
                 return row;
             // `Prices.ContainsKey(k)` of a property that hands on a dictionary: the dictionary's own (Identity.Properties)

@@ -104,6 +104,10 @@ export class Uses extends Simulated {
         return at.x;
     }
 
+    @simulate calls() {
+        this.total += Uses.same(this.home).x + Uses.moved(this.home, this.cells) + Uses.pick(this).x;
+    }
+
     @simulate compares() {
         const a: Cell = { x: 1, y: 2 };
         if (a === this.home) this.total++; // expect: PTS0002

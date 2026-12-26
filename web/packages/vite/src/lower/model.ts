@@ -383,6 +383,8 @@ export interface SimMethod {
     tick?: "First" | "Last";
     /** `abstract armor(): i32;`: no body, a class under gives it one. */
     readonly isAbstract: boolean;
+    /** What a method with no mark takes or returns that the match can't have, said once simulated code calls it: the page's may take anything. */
+    readonly signature?: readonly Problem[];
 }
 
 /** One slot inside a top-level `export const Name = defineEntity({ ... })` bundle. */

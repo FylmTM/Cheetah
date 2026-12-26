@@ -93,11 +93,11 @@ export class Jobs extends Simulated {
         await Jobs.slow(); // expect: PTS0013
         Workers.start(Jobs.good, {}, seed); // expect: PTS0013
         const task = Workers.start(Jobs.good, { priority: "urgent" }, seed); // expect: PTS0013
-        return other + Jobs.starts(seed);
+        return other + Jobs.starts(seed); // expect: PTS0013 includes: call starts, which uses Workers (workers.ts:
     }
 
     static starts(seed: i32): i32 {
-        Workers.start(Jobs.good, {}, seed); // expect: PTS0013 PTS0014
+        Workers.start(Jobs.good, {}, seed);
         return seed;
     }
 
@@ -136,7 +136,11 @@ export class Jobs extends Simulated {
     }
 
     async helper() {
-        await Jobs.good(2); // expect: PTS0014
+        await Jobs.good(2);
+    }
+
+    @simulate callsHelper() {
+        this.helper(); // expect: PTS0007 includes: calls the @worker method good (workers.ts:
     }
 
     // ...with a task as with a plain call

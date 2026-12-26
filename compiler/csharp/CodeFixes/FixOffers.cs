@@ -170,12 +170,20 @@ namespace PurrNet.Cheetah.CSharp.CodeFixes
                 case "PCS0548" when !message.Contains("the Input System's actions, which live on each player's machine"):
                 {
                     // The line where it stands: a method's `=>`, or the statement (the porter wraps the lines that follow
-                    // one another as one: compiler/csharp/Porter, Porter.Views.cs)
-                    var wrapped = node is ExpressionSyntax body && body.Parent is ArrowExpressionClauseSyntax ? View(root, body)
+                    // one another as one: compiler/csharp/Porter, Porter.Views.cs). Said at a call of a helper that is the
+                    // engine's, it is the line the call is in. None where no wrap mends it: a coroutine waited for, a value
+                    // or a static method (Lowerer.Identity.Helpers)
+                    var body = node.AncestorsAndSelf().TakeWhile(a => !(a is StatementSyntax)).OfType<ExpressionSyntax>().FirstOrDefault(e => e.Parent is ArrowExpressionClauseSyntax);
+                    var wrapped = !message.Contains("View(() =>") || message.Contains("so simulated code can't wait for it") ? null
+                        : body != null ? View(root, body)
                         : (node as StatementSyntax ?? node.FirstAncestorOrSelf<StatementSyntax>()) is StatementSyntax line ? View(root, new[] { line })
                         : null;
                     if (wrapped != null)
                         offers.Add(wrapped);
+                    // ...or the helper's mark, which makes every call of it a View
+                    var called = Regex.Match(message, "ark `([^`]+)` `\\[ViewCall\\]`, which makes its calls Views");
+                    if (called.Success && HelperNamed(root, node, called.Groups[1].Value) is MethodDeclarationSyntax helper)
+                        offers.Add(new FixOffer($"Mark {helper.Identifier.ValueText} [ViewCall]", "PCS0548:viewcall", () => root.ReplaceNode(helper, Marked(helper, "ViewCall", root))));
                     break;
                 }
                 case "PCS0540" when node.FirstAncestorOrSelf<TypeDeclarationSyntax>() is TypeDeclarationSyntax shown:
@@ -451,6 +459,15 @@ namespace PurrNet.Cheetah.CSharp.CodeFixes
             offers.Add(new FixOffer($"Make {method.Identifier.ValueText} a command", id + ":command", () => root.ReplaceNode(method, AsCommand(method, root))));
         }
 
+        // The one method of the name in the file that a message at a call of it (`node`) names, the class's own first;
+        // null where it is in another file, or there are several
+        static MethodDeclarationSyntax HelperNamed(SyntaxNode root, SyntaxNode node, string name)
+        {
+            var named = root.DescendantNodes().OfType<MethodDeclarationSyntax>().Where(m => m.Identifier.ValueText == name).ToList();
+            var own = named.Where(m => m.Parent == node.FirstAncestorOrSelf<TypeDeclarationSyntax>()).ToList();
+            return own.Count == 1 ? own[0] : own.Count == 0 && named.Count == 1 ? named[0] : null;
+        }
+
         // The method as a command: `[Command]` above it, the player who sent it last of its parameters
         public static MethodDeclarationSyntax AsCommand(MethodDeclarationSyntax method, SyntaxNode root) =>
             Marked(method.WithParameterList(WithParameter(method.ParameterList, "[Sender] PlayerID sender = default")), "Command", root);
@@ -467,6 +484,22 @@ namespace PurrNet.Cheetah.CSharp.CodeFixes
             if (method == null || type == null || !(node is ExpressionSyntax target))
                 return;
             MarkMessage(offers, "PCS0506", message, root, method);
+            // "Make `Refill` a command: ...", at the engine's call of a helper that changes the match (Lowerer.Identity.Helpers)
+            var asked = Regex.Match(message, "Make `([^`]+)` a command: ");
+            if (asked.Success)
+            {
+                var lambda = Regex.Match(message, "hand on a lambda that calls it: `([^`]+)`");
+                if (HelperNamed(root, node, asked.Groups[1].Value) is MethodDeclarationSyntax helper)
+                {
+                    if (!lambda.Success)
+                        MakeCommand(offers, "PCS0506", root, helper);
+                    else
+                        offers.Add(new FixOffer($"Make {helper.Identifier.ValueText} a command", "PCS0506:command", () =>
+                            root.ReplaceNodes(new SyntaxNode[] { helper, node }, (was, now) => was == node
+                                ? SyntaxFactory.ParseExpression(lambda.Groups[1].Value).WithTriviaFrom(node) : AsCommand((MethodDeclarationSyntax)now, root))));
+                }
+                return;
+            }
             // "`Pulled` is raised only on this machine, as nothing the simulation runs calls `Pull`, ..."
             // (Lowerer.Identity.Events.cs, `PlainRaises`)
             if (message.Contains("` is raised only on this machine, as nothing the simulation runs calls") && !method.Modifiers.Any(SyntaxKind.StaticKeyword))

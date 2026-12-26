@@ -36,7 +36,7 @@ func _step(_delta: float) -> void:
 
 
 func _begin() -> void:
-	pass
+	bad_wait()
 
 
 func _late(_delta: float) -> void:

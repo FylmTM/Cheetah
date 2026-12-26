@@ -1,0 +1,24 @@
+== Turret ==
+once 1751814: Tick, line 25, the event PurrShown_Game
+    Animator.SetTrigger(Flash)
+once 1862439305: Tick, line 26, the event PurrShown_Game_int, a0 = 100
+    Animator.SetInteger(Left, 100)
+once 1826083067: Tick, line 27, the event PurrShown_Game
+    (nothing)
+once 1232645706: Tick, line 28, the event PurrShown_Game
+    AudioSource.Play()
+once 1201624671: Tick, line 29, the event PurrShownVerified_Game
+    Animator.SetFloat(Heat, 0)
+once 1647073683: Spend, line 42, the event PurrShown_Game
+    AudioSource.Play()
+once 1212914557: Spend, line 43, the event PurrShown_Game_int, a0 = 100
+    Fired(100)
+a line the class doesn't have
+    not played
+with no `animator`
+    once 1751814: NullReferenceException at Turret.cs:49
+    once 1862439305: NullReferenceException at Turret.cs:53
+    once 1201624671: NullReferenceException at Turret.cs:29
+with no `click`
+    once 1232645706: NullReferenceException at Turret.cs:84
+    once 1647073683: NullReferenceException at Turret.cs:42

@@ -25,7 +25,7 @@ public class Collected : SimulatedIdentity
         aim.Normalize();
     }
 
-    void Fill()
+    void Start()
     {
         items.Add(3); // expect: PCS0506
         items?.Clear(); // expect: PCS0506

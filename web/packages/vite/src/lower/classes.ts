@@ -1727,7 +1727,26 @@ export class Classes {
         this.problems.push(problemAt("PTS0001", at, `${written} isn't supported in simulated code. ${fix}`));
     }
 
+    /** Where the problems of what an unmarked method takes and returns begin, once it's read that far. */
+    private signatureFrom: number | null = null;
+
     private method(cls: SimClass, node: ts.MethodDeclaration): void {
+        this.signatureFrom = null;
+        this.readMethod(cls, node);
+        if (this.signatureFrom === null || this.problems.length === this.signatureFrom) return;
+        // The page's own helper may take an element or be generic. It's an error where simulated code calls it (Helpers)
+        const signature = this.problems.splice(this.signatureFrom);
+        const at = cls.methods.findIndex(m => m.node === node);
+        const flags = ts.getCombinedModifierFlags(node), name = (node.name as ts.Identifier).text;
+        const read = at >= 0 ? cls.methods.splice(at, 1)[0]! : {
+            name, node, owner: cls, kind: "helper" as const, isStatic: (flags & ts.ModifierFlags.Static) !== 0, event: null, eventOf: null,
+            verified: false, withOwnership: false, isAsync: (flags & ts.ModifierFlags.Async) !== 0, params: [], sender: null, returns: VOID,
+            doc: docOf(node), purr: `${cls.name}_${name}`, after: [], before: [], isAbstract: (flags & ts.ModifierFlags.Abstract) !== 0,
+        };
+        cls.methods.push({ ...read, signature });
+    }
+
+    private readMethod(cls: SimClass, node: ts.MethodDeclaration): void {
         if (!ts.isIdentifier(node.name)) {
             this.problems.push(problemAt("PTS0002", node.name, "A simulated method needs a plain name"));
             return;
@@ -1736,6 +1755,7 @@ export class Classes {
         const flags = ts.getCombinedModifierFlags(node);
         const isStatic = (flags & ts.ModifierFlags.Static) !== 0;
         const isAsync = (flags & ts.ModifierFlags.Async) !== 0;
+        if (cls.kind === "simulated" && !ts.getDecorators(node)?.length && (node.asteriskToken || node.typeParameters?.length)) this.signatureFrom = this.problems.length;
         if (node.asteriskToken) {
             this.problems.push(problemAt("PTS0002", node.name, `${name} can't be a generator. Use an async method with await Match.wait(seconds).`));
             return;
@@ -2084,6 +2104,7 @@ export class Classes {
         }
         const page = kind === "view" || kind === "local";
         const beforeParams = this.problems.length;
+        if (kind === "helper") this.signatureFrom = beforeParams;
         const params: SimParam[] = [];
         let sender: SimParam | null = null;
         const seenComps = new Set<string>();

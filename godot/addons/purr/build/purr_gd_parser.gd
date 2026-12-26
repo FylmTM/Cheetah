@@ -1206,7 +1206,16 @@ func _func(has_rpc: bool, is_static := false) -> Dictionary:
 		f.scene_changes = _scene_changes(start, _i)
 	else:
 		var began := _i
+		var clean := errors.is_empty()
 		f.body = _suite()
+		# A helper that the match may never run: what the match has no way to write is said where it does (PurrLowerSides)
+		if clean and not errors.is_empty() and not _bound_sim.has(name.text) and not _nodeless:
+			f.unread = errors.duplicate()
+			errors.clear()
+			f.body = []
+			_i = signature
+			_skip_func(true)
+		f.tokens = _toks.slice(signature, _i)
 		# What it says of a guessed input's fields, which only an input's `_init` may (PurrLower.guess_marks)
 		f.guess_tokens = _toks.slice(began, _i)
 	return f
@@ -1572,6 +1581,17 @@ func _primary() -> Dictionary:
 				var shape := _shape_here(_i - 1)
 				if not shape.is_empty():
 					return shape
+			if t.text == "$" or t.text == "%":
+				# A node of the scene, which is this machine's: the lowering says so where the match runs it
+				_i -= 1
+				var path := _node_path()
+				if path != "":
+					return {"k": "scene_node", "text": t.text + path.trim_prefix("%"), "car": _car, "line": t.line, "col": t.col}
+				if t.text == "$":
+					_i += 1
+				else:
+					_error(t, "PGD0046", "Unexpected `%`.")
+					return {"k": "bool", "value": false, "line": t.line, "col": t.col}
 			if t.text == "$":
 				_error(t, "PGD0035", ("`$` isn't supported here. Name a wheel with a field of the script and its type: `@onready var front_left: VehicleWheel3D = $FrontLeft`. For another simulated node" if _car else "`$` isn't supported here. For a collision shape, write `$CollisionShape3D.disabled` or give it a field with its type: `@onready var door: CollisionShape3D = $Door`. For another simulated node") + ", assign an `@export` field in the Inspector or use `Simulated.find_all(Class)`. Access scene-only nodes in `_process`.")
 				return {"k": "bool", "value": false, "line": t.line, "col": t.col}

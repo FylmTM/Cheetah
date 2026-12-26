@@ -18,10 +18,10 @@ public class Oven : SimulatedIdentity
     {
         lamp.intensity = now; // expect: PCS0548
         hiss.Play(); // expect: PCS0548
-        Cook(now);
+        Cook(now); // expect: PCS0548
     }
 
-    void Cook(float at) => lamp.range = at; // expect: PCS0548
+    void Cook(float at) => lamp.range = at;
 
     [On<Events.Spawned>]
     void Begin() => glow.enabled = heat > 3f; // expect: PCS0548
@@ -30,12 +30,12 @@ public class Oven : SimulatedIdentity
     void Tick()
     {
         if (heat > 9f)
-            Burn();
+            Burn(); // expect: PCS0548
     }
 
     void Burn()
     {
-        flash.enabled = true; // expect: PCS0548
-        alarm.Play(); // expect: PCS0548
+        flash.enabled = true;
+        alarm.Play();
     }
 }

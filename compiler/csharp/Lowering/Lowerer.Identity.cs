@@ -874,6 +874,7 @@ namespace PurrNet.Cheetah.CSharp
                 foreach (var property in OwnProperties(record.Type).Where(p => p.SetMethod != null))
                     state.Add(property.Name);
             }
+            plainBodies.Clear();
             var run = new HashSet<string>(StringComparer.Ordinal);
             var writers = new HashSet<string>(StringComparer.Ordinal);
             foreach (var f in facts.Values)
@@ -927,24 +928,38 @@ namespace PurrNet.Cheetah.CSharp
                     // Unity's authoring messages set the values the entity starts with, before there is a simulation
                     bool authoring = !method.IsStatic && IsIdentity(method.ContainingType) && IsAuthoringMessage(method.Name);
                     string name = method.MethodKind == MethodKind.Constructor ? method.ContainingType.Name : (method.AssociatedSymbol ?? method).Name;
-                    if (!authoring)
-                    {
-                        PlainWrites(body, m, method, name, state, named);
-                        if (!MovedToPlain(method)) // (A view's is said with its sends and spawns: Identity.Views)
-                            PlainDestroys(body, m, method, name);
-                        PlainStatics(body, m, method, name, statically);
-                        PlainRaises(body, m, method, name);
-                        PlainTurns(body, m, method); // (Identity.Active.Plain)
-                        GodotHiddenCommands(body, m);
-                        if (IsGodotHost) GodotPhysicsReads(body, m, method);
-                        if (IsGodotHost) GodotPlainWrites(body, m, method, name);
-                    }
-                    // A message of Unity's physics in an identity is gameplay as a rule, and none of it is simulated
-                    if (!method.IsStatic && IsIdentity(method.ContainingType) && IsPhysicsMessage(method.Name) && body is MethodDeclarationSyntax touched)
-                        Report(touched.Identifier, "PCS0909", TouchUnmarked(method) ?? $"`{method.Name}` is a Unity physics message, so it runs only on this machine. For gameplay, find the touch in a [Simulate] method, for example with `Physics.OverlapSphere`.");
-                    PlainCalls(body, m, method, name, called ? run : none, called ? writers : none);
+                    void checks() => PlainChecks(body, m, method, name, state, named, statically, called ? run : none, called ? writers : none);
+                    // (a helper's are said where the engine's code calls it, or not at all: Identity.Helpers)
+                    if (porting || authoring)
+                        checks();
+                    else
+                        PlainChecked(body, m, method, name, checks);
                 }
             }
+            if (!porting)
+                PlainSides(); // (Identity.Helpers)
+        }
+
+        // What plain C# can't do, in one method of it
+        void PlainChecks(SyntaxNode body, CachedModel m, IMethodSymbol method, string name, HashSet<string> state, SimpleNameSyntax[] named, SimpleNameSyntax[] statically, HashSet<string> run, HashSet<string> writers)
+        {
+            // Unity's authoring messages set the values the entity starts with, before there is a simulation
+            if (method.IsStatic || !IsIdentity(method.ContainingType) || !IsAuthoringMessage(method.Name))
+            {
+                PlainWrites(body, m, method, name, state, named);
+                if (!MovedToPlain(method)) // (A view's is said with its sends and spawns: Identity.Views)
+                    PlainDestroys(body, m, method, name);
+                PlainStatics(body, m, method, name, statically);
+                PlainRaises(body, m, method, name);
+                PlainTurns(body, m, method); // (Identity.Active.Plain)
+                GodotHiddenCommands(body, m);
+                if (IsGodotHost) GodotPhysicsReads(body, m, method);
+                if (IsGodotHost) GodotPlainWrites(body, m, method, name);
+            }
+            // A message of Unity's physics in an identity is gameplay as a rule, and none of it is simulated
+            if (!method.IsStatic && IsIdentity(method.ContainingType) && IsPhysicsMessage(method.Name) && body is MethodDeclarationSyntax touched)
+                Report(touched.Identifier, "PCS0909", TouchUnmarked(method) ?? $"`{method.Name}` is a Unity physics message, so it runs only on this machine. For gameplay, find the touch in a [Simulate] method, for example with `Physics.OverlapSphere`.");
+            PlainCalls(body, m, method, name, run, writers);
         }
 
         // The file's names spelled as state, less those that are a plain class's own: a word many classes have (`health`,
@@ -1168,21 +1183,33 @@ namespace PurrNet.Cheetah.CSharp
                 }
                 if (callee == null || !run.Contains(callee) && !writers.Contains(callee) || viewChangesSaid.Contains(call))
                     continue;
-                if (!(m.GetSymbolInfo(call).Symbol is IMethodSymbol target))
-                    continue;
-                target = (target.ReducedFrom ?? target).OriginalDefinition;
-                var kind = MovedToPlain(target) ? null : new[] { "Simulate", "On", "View" }.FirstOrDefault(k => Has(target, k));
-                if (kind != null)
-                    Report(call, "PCS0507", $"`{target.Name}` is a [{kind}] method, which only the simulation calls. From `{name}`, call a [Command], or move the shared code into a helper method.");
-                else if (facts.TryGetValue(target, out var f) && !f.Entry && lowered.Contains(target) && NeedsEntity(f) && !target.ReturnsVoid && !ChangesState(f))
-                    Report(call, "PCS0506", $"`{target.Name}` needs the match entity, and `{name}` runs only on this machine. Compute the displayed value here from the object's fields and transform, or store the result in a simulated field and read it here.");
-                else if (f != null && !f.Entry && lowered.Contains(target) && NeedsSimulation(f) || madeCalls.Contains(target) && !lowered.Contains(target))
-                    Report(call, "PCS0506", MovedToPlain(method)
-                        ? $"`{target.Name}` changes simulation state, which {ViewKind(method)} can't do. Call it from a [Simulate], [On<T>] or [Command] method."
-                        : mark != null
-                        ? $"`{target.Name}` changes simulation state, and this `{name}` runs only on this machine. {MarkOrForm(method.Name, mark, method)}."
-                        : $"`{target.Name}` changes simulation state, and `{name}` runs only on this machine. Call it from a [Command] method, and call that here.");
+                if (m.GetSymbolInfo(call).Symbol is IMethodSymbol target)
+                    PlainNames(call, (target.ReducedFrom ?? target).OriginalDefinition, body, method, name, mark);
             }
+            // ...and one handed on as a value, which a button or a timer runs on this machine: `button.onClick.AddListener(Refill)`
+            if (porting || writers.Count == 0)
+                return;
+            foreach (var at in body.SyntaxTree.Named(writers).In(body))
+            {
+                SyntaxNode whole = at.Parent is MemberAccessExpressionSyntax on && on.Name == at ? on : at;
+                if (!(whole.Parent is InvocationExpressionSyntax) && ListenerPart(at, m) != 2 && NamedMethod(at, m) is IMethodSymbol handed)
+                    PlainNames(whole, handed, body, method, name, mark);
+                else if (whole.FirstAncestorOrSelf<ArgumentSyntax>(a => a.Parent?.Parent is InvocationExpressionSyntax { Expression: not IdentifierNameSyntax { Identifier: { ValueText: "nameof" } } }) is ArgumentSyntax by
+                    && NamedLater((InvocationExpressionSyntax)by.Parent.Parent, m, method.ContainingType) is IMethodSymbol later && later.Name == at.Identifier.ValueText)
+                    PlainNames(by.Expression, later, body, method, name, mark);
+            }
+        }
+
+        // One method of the simulation's that plain C# calls or hands on
+        void PlainNames(SyntaxNode at, IMethodSymbol target, SyntaxNode body, IMethodSymbol method, string name, string mark)
+        {
+            var kind = MovedToPlain(target) ? null : new[] { "Simulate", "On", "View" }.FirstOrDefault(k => Has(target, k));
+            if (kind != null)
+                Report(at, "PCS0507", $"`{target.Name}` is a [{kind}] method, which only the simulation calls. From `{name}`, call a [Command], or move the shared code into a helper method.");
+            else if (facts.TryGetValue(target, out var f) && !f.Entry && lowered.Contains(target) && NeedsEntity(f) && !target.ReturnsVoid && !ChangesState(f))
+                Report(at, "PCS0506", $"`{target.Name}` needs the match entity, and `{name}` runs only on this machine. Compute the displayed value here from the object's fields and transform, or store the result in a simulated field and read it here.");
+            else if (f != null && !f.Entry && lowered.Contains(target) && NeedsSimulation(f) || madeCalls.Contains(target) && !lowered.Contains(target))
+                Report(at, "PCS0506", EngineCalls(new PlainBody { Body = body, Method = method, Name = name, Mark = mark }, target, HelperOf(target) is Helper { Simulated: true } helper ? ChangesCause(helper) : "changes simulation state", true, at));
         }
 
         // ---- What Unity's side needs: `<assembly>.identities.json` ----

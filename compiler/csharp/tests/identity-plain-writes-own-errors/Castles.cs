@@ -16,6 +16,6 @@ public partial class Castle
         int health;
         public Castle of;
 
-        void Open() { health = 0; this.health = 1; of.health = 2; } // expect: PCS0506
+        Gate() { health = 0; this.health = 1; of.health = 2; } // expect: PCS0506
     }
 }

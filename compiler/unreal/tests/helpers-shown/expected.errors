@@ -1,0 +1,48 @@
+Lamp.cpp:12:55: error: PUE0006: BeginPlay is this machine's, and what Refill changes (Oil) is the match's, which writes over this
+   12 | 	GetWorldTimerManager().SetTimer(Later, this, &ALamp::Refill, 1.5f);
+      | 	                                                     ^
+      = note: write it in an ON(Spawned) method
+Lamp.cpp:19:2: error: PUE0006: Tick is this machine's, and what Use changes (Oil) is the match's, which writes over this
+   19 | 	Use();
+      | 	^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Lamp.cpp:20:2: error: PUE0006: Tick is this machine's, and what Trim changes (Oil) is the match's, which writes over this
+   20 | 	Trim();
+      | 	^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Lamp.cpp:21:2: error: PUE0006: Tick is this machine's, and what Move changes (its place) is the match's, which writes over this
+   21 | 	Move();
+      | 	^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Lamp.cpp:22:2: error: PUE0006: Tick is this machine's, and what Drop changes (how long it lasts) is the match's, which writes over this
+   22 | 	Drop();
+      | 	^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Lamp.cpp:23:8: error: PUE0006: Tick is this machine's, and what Refill changes (Oil) is the match's, which writes over this
+   23 | 	Next->Refill();
+      | 	      ^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Lamp.h:43:3: error: PUE0006: Hit uses Shine, which is this machine's, and changes what is the match's: Oil (Lamp.h:42)
+   43 | 		Shine = 0;
+      | 		^
+      = note: write this line in a method of its own, marked VIEW_CALL() UFUNCTION(), and call that here. If Shine is the match's, put UPROPERTY() before it
+Lamp.cpp:29:2: error: PUE0006: EndPlay is this machine's, and Oil is the match's, which writes over this
+   29 | 	Oil = 0;
+      | 	^
+      = note: write it in an ON(Destroyed) method
+Lamp.h:29:59: error: PUE0006: Heard is this machine's, and what Refill changes (Oil) is the match's, which writes over this
+   29 | 	ON(Lit, Local) UFUNCTION() void Heard(const FLit& Lit) { Refill(); }
+      | 	                                                         ^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Lamp.h:30:41: error: PUE0006: Flash is this machine's, and what Refill changes (Oil) is the match's, which writes over this
+   30 | 	VIEW_CALL() UFUNCTION() void Flash() { Refill(); }
+      | 	                                       ^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Lamp.cpp:6:49: error: PUE0006: ALamp is this machine's, and what Struck changes (Oil) is the match's, which writes over this
+    6 | 	Glass->OnComponentHit.AddDynamic(this, &ALamp::Struck);
+      | 	                                               ^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Lamp.h:46:17: error: PUE0006: Break calls Glow, which is this machine's, and changes what is the match's: how long it lasts (Lamp.h:46)
+   46 | 	void Break() { Glow(); Drop(); }
+      | 	               ^
+      = note: mark Glow VIEW_CALL() UFUNCTION(), and each machine runs it after the tick, or call it from Tick

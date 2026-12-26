@@ -391,6 +391,7 @@ static value run_function(lowering *l, const loc at, const bool line, method *m,
     }
     const expr *there = names_a_place(l, m);
     if (there) return read_there(l, at, m, self, given, there);
+    if (says_shows(l, at, m)) return lost(l);
     calls(l, m, true, false);
     lents lends = {0};
     sb out = {0};

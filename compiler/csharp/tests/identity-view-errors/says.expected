@@ -1,1 +1,2 @@
-PCS0543 `Flash` >> put those statements directly inside the lambda.
+PCS0543 `Heal` changes simulation state (`hp += 1`, Guard.cs line 18), so it can't run inside `View(...)`. Call it before the `View`.
+PCS0543 `Heal` changes simulation state (`hp += 1`, Guard.cs line 18), so this machine's code can't run it. Hand on a [Command] that calls it instead.

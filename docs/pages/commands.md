@@ -687,8 +687,8 @@ so a delayed click from a previous round can't match a new one.
 :::
 
 :::unity
-- Plain C# that writes a match field (PCS0506): make the write a `[Command]` and call it there, or make the field
-  `[Local]` if only this machine needs it.
+- Plain C# that writes a match field, or that calls a helper which does (PCS0506, at the call): make the write a
+  `[Command]` and call it there, or make the field `[Local]` if only this machine needs it.
 :::
 
 :::godot

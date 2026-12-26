@@ -1,0 +1,2 @@
+player.gd:15:9 `flash` uses `$Sprite` (line 27)
+shop.gd:7:33 `refill` changes `gold` (player.gd line 19)

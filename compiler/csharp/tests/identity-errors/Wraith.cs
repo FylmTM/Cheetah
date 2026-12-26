@@ -59,13 +59,20 @@ public class Wraith : SimulatedIdentity
     void LateUpdate()
     {
         if (Alive > 3) UnityEngine.Debug.Log("many"); // expect: PCS0533
+        UnityEngine.Debug.Log(Counted());
     }
 
-    // A helper nothing calls yet (one kept for a class to come): plain C# until the simulation's code calls it
+    // A helper the engine's code calls: what it reads is empty there too
     protected int Counted()
     {
         int n = 0;
         foreach (var each in All) n += each.count; // expect: PCS0533
         return n;
+    }
+
+    // ...and one nothing calls yet is said nothing of
+    protected int CountedLater()
+    {
+        return All.Count;
     }
 }

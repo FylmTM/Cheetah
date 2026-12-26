@@ -53,8 +53,14 @@ namespace PurrNet.Cheetah.CSharp
             // The Input System's actions: no wrap makes them the simulation's (InputActionWords)
             if (InputActionWords(node, m, $"`{brief}` reaches") is string actions)
                 return actions;
+            // In a helper that changes the match too, the two are what is wrong; and a helper that is the engine's is said
+            // where it is called, with what it uses (Identity.Helpers)
+            if (BothSides(f) is Helper both)
+                return Mixes(f.Method, node, m, ChangesCause(both)) + UnityAnimatorWords(node, m) + TurnedFieldWords(node, m);
+            if (EngineAsked(node, m) is (Helper engines, var called))
+                return CallsEngine(engines, node, called, false);
             string asked = Brief(FirstAsked(node, m));
-            string who = Who(node, m) == "Unity" ? (IsGodotHost ? "Godot's objects" : "Unity's objects") : "plain C#";
+            string who = EngineWho(node, m);
             string wrapped = node is ExpressionStatementSyntax statement ? $"View(() => {Brief(statement.Expression)});"
                 : node is ExpressionSyntax body ? $"View(() => {Brief(body)})"
                 : "View(() => { ... });";

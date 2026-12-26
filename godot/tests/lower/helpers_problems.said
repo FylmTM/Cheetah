@@ -1,0 +1,11 @@
+13:26 `refill` changes `gold` (line 53), and this code is this machine's. Call it from a simulated handler, or send a command that does.
+15:26 Send it: `Simulated.send_command(buy, [...])`.
+19:2 `flash` uses `_label` (line 33), which is this machine's, so simulated code can't call it. To show it from here, write `Simulated.view(func(): flash())`.
+20:2 `shows` uses `_label` (line 33)
+22:10 Work it out from simulated fields, or send it to the match with a command.
+23:25 `Simulated.view` can't call `refill`, which changes `gold` (line 53). Call it before the view.
+24:2 `_show_gold` starts with `_`, so it is this machine's
+48:2 `flash` uses `_label` (line 33)
+64:2 `mixed` changes `gold` (line 63), so it is simulated code, and `_label` is this machine's. Put this line in `Simulated.view(func(): ...)` or in a function of its own.
+68:2 `mixed_too` changes `gold` (line 53), so it is simulated code, and `$Panel` is this machine's.
+77:2 `refills` changes `gold` (line 53)

@@ -242,7 +242,9 @@ public class Makes : SimulatedIdentity
     }
 
     // A method taken as what an object is made with, called from plain C#, changes the simulation on this machine
-    public void Rearm(Shield worn) => worn.Arm(5); // expect: PCS0506
+    // (nothing calls it, so nothing is said of it; and at the line the engine calls it from)
+    public void Rearm(Shield worn) => worn.Arm(5);
+    void OnMouseDown() => Rearm(null); // expect: PCS0506
 
     // Unity's own object is no part of what the simulation makes
     [Simulate]

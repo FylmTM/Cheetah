@@ -48,8 +48,11 @@ public class Mine : SimulatedIdentity
     void OnMouseDown() { Destroy(this); } // expect: PCS0532
     // A click is what this machine asks for: a [Command]
     void OnMouseUp() { charge = 1; } // expect: PCS0506
-    public void Defuse() { Destroy(other.gameObject); } // expect: PCS0532
-    public void Clear() { Destroy(other); } // expect: PCS0532
+    // ...and in a helper, where the engine's code calls it
+    public void Defuse() { Destroy(other.gameObject); }
+    public void Clear() { Destroy(other); }
+    void OnMouseEnter() { Defuse(); } // expect: PCS0506
+    void OnMouseExit() { Clear(); } // expect: PCS0506
     // Unity's own object destroyed in plain C# is Unity's business
     public void Hush() { Destroy(sound); }
 

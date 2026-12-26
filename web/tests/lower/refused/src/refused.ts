@@ -120,6 +120,8 @@ export class Crate extends Simulated {
 
     @command async badAsyncCmd(sender: Sender) {} // expect: PTS0004
 
+    @simulate awaits() { this.badAwait(); }
+
     async badAwait() {
         await Promise.resolve(1); // expect: PTS0002
     }

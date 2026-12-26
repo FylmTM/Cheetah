@@ -139,19 +139,25 @@ let passed = 0;
     passed++;
 }
 
-// Test 5: A method that changes the match and that nothing calls
+// Test 5: A helper method, with no mark: nothing where it's valid, called or not, and an error where the match meets the page
 {
-    const dir = join(web, "tests", "lower", "unmarked");
-    const file = norm(join(dir, "src", "game.ts"));
-    const { service } = createPluginService(dir);
-    const purr = service.getSemanticDiagnostics(file).filter((d) => d.source === "purr");
-    const expected = readFileSync(file, "utf8").split("// expect: PTS0015").length - 1;
-    assert.equal(purr.length, expected, `expected ${expected} errors, got ${purr.length}`);
-    for (const d of purr) {
-        assert.equal(d.category, ts.DiagnosticCategory.Error, "expected DiagnosticCategory.Error");
-        assert.equal(d.code, 90015);
-    }
-    console.log("ok: a method nothing calls (unmarked/src/game.ts) is an error in the editor");
+    const linesOf = (fixture) => {
+        const dir = join(web, "tests", "lower", fixture);
+        const file = norm(join(dir, "src", "game.ts"));
+        const { service } = createPluginService(dir);
+        const purr = service.getSemanticDiagnostics(file).filter((d) => d.source === "purr");
+        const sourceFile = service.getProgram().getSourceFile(file);
+        const expected = readFileSync(file, "utf8").split("\n").flatMap((line, at) => {
+            const code = /\/\/ expect: PTS(\d{4})/.exec(line)?.[1];
+            return code ? [`${at + 1}:9${code}`] : [];
+        });
+        return [purr.map((d) => `${sourceFile.getLineAndCharacterOfPosition(d.start).line + 1}:${d.code}`).sort(), expected.sort()];
+    };
+    for (const fixture of ["helpers", "unmarked"]) assert.deepEqual(linesOf(fixture)[0], [], `${fixture}/src/game.ts has no error`);
+    const [got, expected] = linesOf("helpers-refused");
+    assert.ok(expected.length > 0);
+    assert.deepEqual(got, expected);
+    console.log("ok: a helper method is an error in the editor only where the match meets the page");
     passed++;
 }
 

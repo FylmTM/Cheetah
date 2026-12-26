@@ -20,6 +20,11 @@ public partial class BadBody : SimulatedRigidBody3D
     [View] static void Push(BadBody body) { body.ApplyCentralImpulse(Vector3.Up); } // expect: PCS0553
 }
 
+public partial class PhysicsScreen : Node
+{
+    public override void _Ready() => PhysicsHud.Show(null, null);
+}
+
 public static class PhysicsHud
 {
     public static void Show(BadBody ball, RigidBody3D native)

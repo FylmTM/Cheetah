@@ -139,6 +139,12 @@ typedef struct call_made {
     bool here, by_class;
 } call_made;
 
+// ...and one with no mark, whether or not it's the match's in the end
+typedef struct helped {
+    struct method *to;
+    loc at;
+} helped;
+
 typedef struct behavior_tree behavior_tree; // trees.inc
 
 typedef struct method {
@@ -183,7 +189,17 @@ typedef struct method {
     stmt *body;
     bool reached, parsed;
     bool shown;       // Its writes were looked for (mark_shown)
-    str unrun;        // The state machine or behavior tree that runs it, where nothing runs that
+    // Of one with no mark (find_helpers)
+    bool helper;               // Simulated code calls it
+    bool sims;                 // ...and it changes the match
+    bool said_mixed;           // Its error is said: it does both
+    bool changes_looked;       // Whether it changes the match was looked for (changes_here)
+    bool shows_bare;           // `shows` is a field with no UPROPERTY
+    loc changes_at, shows_at;  // Where it first changes the match, and has what's this machine's. No line for neither
+    const char *changes_what;  // "Gold"
+    str shows;                 // "Shine"
+    const struct method *shows_by; // The helper it calls that has it, NULL where its own line does
+    VEC(helped) helped;        // What its lines call that has no mark
     bool no_entity;   // Its Purr names its entity's components alone, never the entity
     needs needs;
     VEC(call_made) calls;       // What its lines call
