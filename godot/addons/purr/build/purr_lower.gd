@@ -696,7 +696,8 @@ static func _escape(s: String) -> String:
 # A simulated class: its component, its statics, its signals
 
 const TYPES := {"int": "int", "float": "float", "bool": "bool", "String": "string", "Vector2": "float2",
-	"Vector3": "float3", "Vector4": "float4", "Vector2i": "int2", "Vector3i": "int3", "Quaternion": "quaternion", "Color": "Color"}
+	"Vector3": "float3", "Vector4": "float4", "Vector2i": "int2", "Vector3i": "int3", "Quaternion": "quaternion", "Color": "Color",
+	"Rect2": "Godot.Rect2", "Rect2i": "Godot.Rect2i", "AABB": "Godot.AABB"}
 ## Packed*Array types accepted as Purr List<T>, and the corresponding GDScript array types
 const PACKED_ARRAYS := {
 	"PackedInt32Array": ["List<int>", "Array[int]"],
@@ -4792,7 +4793,8 @@ static func _carried_at(n: Dictionary, at: String, turn: String) -> String:
 
 
 ## What a view call takes: values a `[Shown]` event carries and the runner hands a function as Godot's own
-const VIEW_CALL_TYPES := ["int", "float", "bool", "String", "Vector2", "Vector3", "Vector4", "Vector2i", "Vector3i", "Quaternion", "Color", "Entity", "PlayerID"]
+const VIEW_CALL_TYPES := ["int", "float", "bool", "String", "Vector2", "Vector3", "Vector4", "Vector2i", "Vector3i", "Quaternion", "Color",
+	"Rect2", "Rect2i", "AABB", "Entity", "PlayerID"]
 
 
 # `Simulated.view_call(_play_hit)` / `Simulated.view_call_verified(_play_death)` at the top of `_ready()`: a local
@@ -5014,6 +5016,7 @@ static func _value(v) -> String:
 		TYPE_VECTOR3I: return "int3(%d, %d, %d)" % [v.x, v.y, v.z]
 		TYPE_QUATERNION: return _quat(v)
 		TYPE_COLOR: return "Color(%s, %s, %s, %s)" % [_float(v.r), _float(v.g), _float(v.b), _float(v.a)]
+		TYPE_RECT2, TYPE_RECT2I, TYPE_AABB: return PurrLowerRects.literal(v)
 		TYPE_ARRAY:
 			var items := PackedStringArray()
 			for x in v:

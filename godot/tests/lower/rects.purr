@@ -1,0 +1,156 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+const Godot.Rect2 Plot_BOUNDS = Godot.Rect2 { position = float2(0, 0), size = float2(100, 50) };
+const Godot.AABB Plot_ROOM = Godot.AABB { position = float3(0, 0, 0), size = float3(4, 3, 6) };
+const List<Godot.Rect2i> Plot_ZONES = [Godot.Rect2i { position = int2(0, 0), size = int2(4, 4) }, Godot.Rect2i { position = int2(4, 0), size = int2(2, 8) }];
+
+component Plot
+{
+    List<int> said;
+    Godot.Rect2 area = Godot.Rect2 { position = float2(2, 3), size = float2(10, 6) };
+    Godot.Rect2i cells;
+    Godot.AABB box = Godot.AABB { position = float3(1, 0, 1), size = float3(2, 2, 2) };
+    List<Godot.Rect2> spots = [Godot.Rect2 { position = float2(0, 0), size = float2(1, 1) }, Godot.Rect2 { position = float2(5, 5), size = float2(2, 3) }];
+    Map<string, Godot.Rect2i> rooms = ["hall": Godot.Rect2i { position = int2(0, 0), size = int2(9, 3) }];
+}
+
+singleton PlotStatics
+{
+    Godot.Rect2i claimed = Godot.Rect2i { position = int2(1, 1), size = int2(3, 3) };
+}
+
+[Tick]
+system Plot__step(mut Plot plot, mut PlotStatics plotStatics)
+{
+    if (!(plot.said.count == 0))
+    {
+        return;
+    }
+    plot.said.Add(int(Godot.End(plot.area).x) * 100 + int(Godot.End(plot.area).y));
+    plot.said.Add(Plot_yes(Godot.HasPoint(plot.area, float2(2, 3))) * 10 + Plot_yes(Godot.HasPoint(plot.area, Godot.End(plot.area))));
+    plot.said.Add(Plot_yes(Godot.HasPoint(plot.box, plot.box.position)) * 10 + Plot_yes(Godot.HasPoint(plot.box, Godot.End(plot.box))));
+    plot.said.Add(int(Godot.Center(plot.area).x * 10.0) + int(Godot.RectArea(plot.area)));
+    plot.area.position += float2(1, 1);
+    plot.area.size.x = 4;
+    plot.said.Add(Plot_flat(plot.area));
+    plot.area.size = float2(20, 20) - plot.area.position;
+    plot.said.Add(Plot_flat(plot.area));
+    plot.area.size.x = plot.area.position.x + plot.area.size.x - (5.0) - plot.area.position.x;
+    plot.said.Add(Plot_flat(plot.area));
+    plot.spots[1].position.x = 8.0;
+    plot.spots[1].size = float2(1, 1);
+    plot.said.Add(Plot_flat(plot.spots[1]) + plot.spots.count);
+    plot.rooms["hall"].size.y = 5;
+    plot.said.Add(Plot_whole(plot.rooms["hall"]));
+    plot.rooms["den"] = Godot.Rect2i { position = int2(9, 0), size = int2(2, 2) };
+    foreach (var name__entry in plot.rooms)
+    {
+        plot.said.Add(Plot_whole(plot.rooms[name__entry.key]));
+    }
+    plotStatics.claimed.position.x += 1;
+    plot.said.Add(Plot_whole(plotStatics.claimed));
+    plot.cells = Godot.Rect2i { position = int2(1, 2), size = int2(3, 5) };
+    plot.said.Add(Plot_whole(plot.cells) + Godot.RectArea(plot.cells));
+    mut Godot.Rect2 mine = plot.area;
+    mine.position = float2(0, 0);
+    plot.said.Add(Plot_flat(mine) * 2 + Plot_flat(plot.area));
+    plot.said.Add(Plot_flat(Plot_wider(plot.area, 2.0)) + Plot_flat(plot.area));
+    mut Godot.Rect2 a = Godot.Rect2 { position = float2(0, 0), size = float2(4, 4) };
+    Godot.Rect2 b = Godot.Rect2 { position = float2(4, 0), size = float2(4, 4) };
+    plot.said.Add(Plot_yes(Godot.Intersects(a, b)) * 10 + Plot_yes(Godot.Intersects(a, b, true)));
+    plot.said.Add(Plot_yes(Godot.Encloses(a, Godot.Rect2 { position = float2(1, 1), size = float2(3, 3) })) * 10 + Plot_yes(Godot.Encloses(a, b)));
+    plot.said.Add(Plot_flat(Godot.Intersection(a, Godot.Rect2 { position = float2(2, 1), size = float2(9, 9) })) + Plot_flat(Godot.Intersection(a, b)));
+    plot.said.Add(Plot_flat(Godot.Merge(a, b)));
+    plot.said.Add(Plot_flat(Godot.Expand(a, float2(-1, 6))));
+    plot.said.Add(Plot_flat(Godot.Grow(a, 1.5)) + Plot_flat(Godot.GrowEach(a, 1, 2, 3, 4)));
+    plot.said.Add(Plot_flat(Godot.GrowSide(a, 2, 2)) + Plot_flat(Godot.GrowSide(a, 1, 1)));
+    plot.said.Add(Plot_flat(Godot.Upright(Godot.Rect2 { position = float2(4, 4), size = float2(-3, -2) })) + Plot_yes(Godot.HasArea(Godot.Rect2 { position = float2(0, 0), size = float2(-1, 1) })));
+    plot.said.Add(Plot_yes(a == Godot.Rect2 { position = float2(0, 0), size = float2(4, 4) }) * 100 + Plot_yes(a != b) * 10 + Plot_yes(Godot.IsEqualApprox(a, b)));
+    plot.said.Add(Plot_yes((Godot.FindFrom_Godot_Rect2(plot.spots, Godot.Rect2 { position = float2(0, 0), size = float2(1, 1) }, 0) >= 0)) * 10 + Godot.FindFrom_Godot_Rect2(plot.spots, Godot.Rect2 { position = float2(8, 5), size = float2(1, 1) }, 0));
+    plot.said.Add(Plot_flat(Godot.RectOf(plot.cells)) + Plot_whole(Godot.RectIntOf(Godot.Rect2 { position = float2(1.7, -1.7), size = float2(3.9, 2.2) })) + Plot_flat(Godot.Rect2 { }));
+    mut Godot.Rect2i c = Godot.Rect2i { position = int2(0, 0), size = int2(5, 3) };
+    plot.said.Add(Godot.Center(c).x * 10 + Godot.Center(c).y);
+    plot.said.Add(Plot_whole(Godot.Merge(c, plot.cells)) + Plot_whole(Godot.Intersection(c, plot.cells)) + Plot_yes(Godot.Intersects(c, plot.cells)));
+    plot.said.Add(Plot_whole(Godot.Grow(c, 1)) + Plot_whole(Godot.Expand(c, int2(7, 7))) + Plot_whole(Godot.GrowEach(c, 1, 0, 1, 0)));
+    plot.said.Add(Plot_yes(Godot.HasPoint(c, int2(4, 2))) * 10 + Plot_yes(Godot.HasPoint(c, int2(5, 2))));
+    plot.said.Add(Plot_whole(Godot.Upright(Godot.Rect2i { position = int2(3, 3), size = int2(-2, -1) })) + Plot_yes(Godot.Encloses(c, Godot.Rect2i { position = int2(1, 1), size = int2(1, 1) })) + Plot_yes(Godot.HasArea(c)));
+    Godot.AABB d = Godot.AABB { position = float3(3, 0, 0), size = float3(2, 5, 1) };
+    plot.said.Add(Plot_yes(Godot.Intersects(plot.box, d)) * 10 + Plot_yes(Godot.Intersects(plot.box, Godot.AABB { position = float3(2, 1, 2), size = float3(1, 1, 1) })));
+    plot.said.Add(Plot_solid(Godot.Intersection(plot.box, Godot.AABB { position = float3(2, 1, 2), size = float3(4, 4, 4) })) + Plot_solid(Godot.Intersection(plot.box, d)));
+    plot.said.Add(Plot_solid(Godot.Merge(plot.box, d)));
+    plot.said.Add(Plot_solid(Godot.Expand(plot.box, float3(0, 4, 1))) + Plot_solid(Godot.Grow(plot.box, 1)));
+    plot.said.Add(Plot_yes(Godot.Encloses(Plot_ROOM, plot.box)) * 10 + Plot_yes(Godot.Encloses(plot.box, Plot_ROOM)));
+    plot.said.Add(int(Godot.Volume(d)) * 100 + Plot_yes(Godot.HasVolume(d)) * 10 + Plot_yes(Godot.HasSurface(Godot.AABB { position = float3(0, 0, 0), size = float3(0, 1, 0) })));
+    plot.said.Add(Godot.LongestAxis(d) * 100 + Godot.ShortestAxis(d) * 10 + int(Godot.LongestSize(d) + Godot.ShortestSize(d)));
+    plot.said.Add(int(Godot.AxisOf(Godot.LongestAxis(d)).y * 10.0 + Godot.AxisOf(Godot.ShortestAxis(d)).z));
+    for (mut int i = 0; i < 8; i++)
+    {
+        plot.said.Add(int(Godot.Endpoint(d, i).x * 100.0 + Godot.Endpoint(d, i).y * 10.0 + Godot.Endpoint(d, i).z));
+    }
+    plot.said.Add(int(Godot.Support(d, float3(1, -1, 1)).x * 100.0 + Godot.Support(d, float3(1, -1, 1)).z));
+    plot.said.Add(Plot_solid(Godot.Upright(Godot.AABB { position = float3(2, 2, 2), size = float3(-1, -2, 1) })) + int(Godot.Center(plot.box).x * 10.0));
+    plot.box.size = float3(9, 9, 9) - plot.box.position;
+    plot.box.size.y = plot.box.position.y + plot.box.size.y - (2.0) - plot.box.position.y;
+    plot.said.Add(Plot_solid(plot.box) + Plot_yes(plot.box == Godot.AABB { position = plot.box.position, size = plot.box.size }));
+    plot.said.Add(int(Godot.End(Plot_BOUNDS).x) + Plot_yes(Godot.HasPoint(Plot_BOUNDS, float2(99, 49))) + Plot_yes(Godot.HasPoint(Plot_ROOM, float3(4, 3, 6))));
+    foreach (var zone in Plot_ZONES)
+    {
+        plot.said.Add(Plot_whole(zone));
+    }
+}
+
+int Plot_flat(Godot.Rect2 r)
+{
+    return int(r.position.x * 10.0) * 1000 + int(r.position.y * 10.0) * 100 + int(r.size.x * 10.0) * 10 + int(r.size.y * 10.0);
+}
+
+int Plot_whole(Godot.Rect2i r)
+{
+    return r.position.x * 1000 + r.position.y * 100 + r.size.x * 10 + r.size.y;
+}
+
+int Plot_solid(Godot.AABB b)
+{
+    return int((b.position.x * 100.0 + b.position.y * 10.0 + b.position.z) * 1000.0 + b.size.x * 100.0 + b.size.y * 10.0 + b.size.z);
+}
+
+int Plot_yes(bool answer)
+{
+    return (answer ? 1 : 0);
+}
+
+Godot.Rect2 Plot_wider(Godot.Rect2 r__given, float by)
+{
+    mut Godot.Rect2 r = r__given;
+    r.size.x += by;
+    return r;
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// What the scripts call of Godot's nodes, on another entity
+namespace Godot
+{
+    int FindFrom_Godot_Rect2(List<Godot.Rect2> list, Godot.Rect2 what, int from)
+    {
+        if (from < 0) return -1;
+        for (mut int i = from; i < list.count; i++) if (list[i] == what) return i;
+        return -1;
+    }
+}

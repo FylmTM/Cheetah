@@ -1101,7 +1101,7 @@ static func _literal_type(e: Dictionary) -> String:
 		"str": return "String"
 		"unary": return _literal_type(e.e)
 		"call":
-			if e.callee.k == "name" and e.callee.id in ["Vector2", "Vector3", "Vector2i", "Vector3i", "Quaternion", "Color", "int", "float", "str"]:
+			if e.callee.k == "name" and e.callee.id in ["Vector2", "Vector3", "Vector2i", "Vector3i", "Quaternion", "Color", "Rect2", "Rect2i", "AABB", "int", "float", "str"]:
 				return "String" if e.callee.id == "str" else e.callee.id
 		"attr":
 			if e.obj.k == "name" and e.obj.id in ["Vector2", "Vector3"]:
