@@ -12206,7 +12206,7 @@ static void gen_header(gen *g)
             const decl *d = side ? prog->singletons.items[i] : prog->components.items[i];
             if (!decl_corrects(d)) continue;
             const char *name = type_cname(d);
-            sb_printf(o, "typedef struct purr_correction_%s { %s error; uint32_t snaps; bool valid; } purr_correction_%s;\n", name, name, name);
+            sb_printf(o, "typedef struct purr_correction_%s { %s error; uint32_t snaps; float age; bool valid; } purr_correction_%s;\n", name, name, name);
         }
     }
     if (program_corrects(prog)) sb_put(o, "\n");
@@ -15033,9 +15033,23 @@ static void gen_correction_state(gen *g)
     const program *prog = g->prog;
     if (!program_corrects(prog)) return;
     sb *o = &g->c;
-    // Halved over and over, what's left is never nothing till a float has no smaller one, 11 seconds after a jump of
-    // some units, and an entity with something left is written each frame. It's over where nobody could see it.
+    // Errors made one after another only halve, and what's left is never nothing till a float has no smaller one, while
+    // an entity with something left is written each frame. It's over where nobody could see it.
     sb_put(o, "#define PURR_CORRECTION_OVER 1e-6f // A millionth of a unit, or of a turn's sine\n\n");
+    // Halved forever, an error's last few centimetres took longer to go than all the rest, and others seemed to glide to
+    // a stop. A share of the error, not a speed, so it is the same for a turn as for a place, and in a world of any size.
+    sb_put(o, "// How much is left of an error, `age` half-lives after it last changed: it halves over the first, and then goes\n"
+              "// at the speed it has there, half of what it began with, till it's over (at 2.44)\n"
+              "PURR_HELPER float purr_correction_left(const float age)\n{\n"
+              "    if (age <= 1.0f) return purr_exp_f(-age * 0.6931471805599453f);\n"
+              "    const float left = 0.5f - 0.34657359027997264f * (age - 1.0f);\n"
+              "    return left > 0.0f ? left : 0.0f;\n}\n\n"
+              "// What to keep of one `step` half-lives on. `halving`: what is kept in the first, the same for all\n"
+              "PURR_HELPER float purr_correction_keep(float *age, const float step, const float halving)\n{\n"
+              "    const float was = *age;\n    *age += step;\n"
+              "    if (*age <= 1.0f) return halving;\n"
+              "    const float left = purr_correction_left(*age);\n"
+              "    return left > 0.0f ? left / purr_correction_left(was) : 0.0f;\n}\n\n");
     for (int side = 0; side < 2; side++) {
         const int count = side ? prog->singletons.count : prog->components.count;
         for (int i = 0; i < count; i++) {
@@ -15109,7 +15123,8 @@ static void gen_correction_state(gen *g)
     }
     sb_put(o, "}\n\nvoid purr_local_age_views(purr_local *l, float seconds, float half_life)\n{\n"
               "    if (!(seconds > 0.0f) || !purr_is_finite_f(seconds)) return;\n"
-              "    const float keep = half_life > 0.0f ? purr_exp_f(-seconds * (0.6931471805599453f / half_life)) : 0.0f;\n");
+              "    const float step = half_life > 0.0f ? seconds / half_life : 4.0f; // (Past the end of any)\n"
+              "    const float halving = purr_correction_left(step);\n");
     for (int side = 0; side < 2; side++) {
         const int count = side ? prog->singletons.count : prog->components.count;
         for (int i = 0; i < count; i++) {
@@ -15117,12 +15132,12 @@ static void gen_correction_state(gen *g)
             if (!decl_corrects(d)) continue;
             const char *n = type_cname(d);
             if (side) sb_printf(o, "    if (l->purr_correction_%s.valid) {\n        purr_correction_%s *s = &l->purr_correction_%s;\n"
-                                  "        purr_correction_decay_%s(&s->error, keep);\n"
+                                  "        purr_correction_decay_%s(&s->error, purr_correction_keep(&s->age, step, halving));\n"
                                   "        if (purr_correction_empty_%s(&s->error)) memset(s, 0, sizeof *s);\n    }\n", n, n, n, n, n);
             else sb_printf(o, "    {\n        purr_attached *a = &l->purr_corrections_%s;\n"
                               "        for (uint32_t row = a->rows.count; row-- > 0;) {\n"
                               "            purr_correction_%s *s = purr_attached_cell(a, &purr_columns_correction_%s, row);\n"
-                              "            purr_correction_decay_%s(&s->error, keep);\n"
+                              "            purr_correction_decay_%s(&s->error, purr_correction_keep(&s->age, step, halving));\n"
                               "            if (purr_correction_empty_%s(&s->error)) purr_attached_remove(a, &purr_columns_correction_%s, row);\n"
                               "        }\n    }\n", n, n, n, n, n, n);
         }
@@ -15188,8 +15203,10 @@ static void gen_correction_state(gen *g)
                              "                purr_blend_%s(&old_value, before_previous ? &before_previous->%s : NULL, c->alpha);\n"
                              "                purr_blend_%s(&new_value, after_previous ? &after_previous->%s : NULL, c->alpha);\n            }\n", n, n, n, n);
                 if (d->snapped) sb_printf(o, "            if (s->valid && s->snaps != (uint32_t)after->%s.purr_snaps) memset(s, 0, sizeof *s);\n", n);
-                sb_printf(o, "            purr_correction_accumulate_%s(&s->error, &old_value, &new_value);\n"
-                             "            s->valid = !purr_correction_empty_%s(&s->error);\n", n, n);
+                sb_printf(o, "            const %s had = s->error;\n"
+                             "            purr_correction_accumulate_%s(&s->error, &old_value, &new_value);\n"
+                             "            if (memcmp(&had, &s->error, sizeof had)) s->age = 0.0f;\n"
+                             "            s->valid = !purr_correction_empty_%s(&s->error);\n", n, n, n);
                 if (d->snapped) sb_printf(o, "            s->snaps = (uint32_t)after->%s.purr_snaps;\n", n);
                 sb_put(o, "        }\n    }\n");
             } else {
@@ -15274,7 +15291,10 @@ static void gen_correction_state(gen *g)
                              "                if (s->snaps == snaps) value = *s;\n"
                              "                else { purr_attached_remove(a, &purr_columns_correction_%s, row); row = PURR_ATTACHED_NONE; }\n"
                              "            }\n"
+                             // Fades from now on, unless only what isn't eased was guessed wrong
+                             "            const %s had = value.error;\n"
                              "            purr_correction_accumulate_%s(&value.error, &old_value, &new_value);\n"
+                             "            if (memcmp(&had, &value.error, sizeof had)) value.age = 0.0f;\n"
                              "            if (purr_correction_empty_%s(&value.error)) {\n"
                              "                if (row != PURR_ATTACHED_NONE) purr_attached_remove(a, &purr_columns_correction_%s, row);\n"
                              "            } else {\n"
@@ -15288,7 +15308,7 @@ static void gen_correction_state(gen *g)
                           sharded(g) && predicts_near(g) ? "purr_has_purr_ghost(after, e) || purr_has_purr_far(after, e) || purr_has_purr_far(before, e) || "
                           : sharded(g) ? "purr_has_purr_ghost(after, e) || "
                           : predicts_near(g) ? "purr_has_purr_far(after, e) || purr_has_purr_far(before, e) || " : "",
-                          n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n);
+                          n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n);
             }
         }
     }

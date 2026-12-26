@@ -1053,7 +1053,8 @@ purr_view_worlds purr_client_view(const purr_client *c);
 // After drawing purr_client_view, record its timestamp. This alone copies no
 // worlds: old endpoints are kept only if a later replay replaces them.
 void purr_client_mark_presented(purr_client *c);
-// How long half of what a correction moved takes to ease out of what views draw, in seconds, as things are now.
+// How long half of what a correction moved takes to ease out of what views draw, in seconds, as things are now. The
+// rest goes at the speed it has by then, so all of it is gone in 2.44 of these.
 // Another player that changes its velocity by dv is guessed wrong by dv times how far
 // ahead of the server this machine runs. Eased out with that same time as its time constant, what is drawn goes at most
 // dv faster than the match has it, whatever the speeds and the network are: shorter is a jolt, longer lags for nothing.

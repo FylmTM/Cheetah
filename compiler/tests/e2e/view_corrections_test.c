@@ -378,6 +378,65 @@ PURR_TEST(corrections_double_errors_remain_private_and_reset_on_replacement)
     free(a); free(b);
 }
 
+// Half is gone in a half-life, and the rest at the speed it has by then: it ends, in as many frames as it's drawn in
+PURR_TEST(corrections_end_at_a_steady_speed_at_any_frame_rate)
+{
+    static const int rates[] = {30, 60, 144, 1000};
+    for (int r = 0; r < 4; r++) {
+        start(); scalar(&before, 20); scalar(&after, 10);
+        Body turned = purr_get_Body(&before, BODY);
+        turned.state.pose.rotation = purr_axisangle_q(purr_f3(0, 1, 0), 0.8f);
+        purr_set_Body(&before, BODY, turned);
+        turned = purr_get_Body(&after, BODY);
+        turned.state.pose.rotation = purr_identity_q();
+        purr_set_Body(&after, BODY, turned);
+        correct_on(&local, 1);
+        const float seconds = 1.0f / (float)rates[r];
+        float at = 0, was = 10, fastest = 0;
+        while (at < 0.25f) {
+            purr_local_age_views(&local, seconds, 0.075f);
+            at += seconds;
+            frame_on(&local, &after, NULL, &after, 1);
+            const float left = local.Observed.first.pose.scalar - 10;
+            const float lives = at / 0.075f;
+            const float line = 0.5f - 0.34657359f * (lives - 1);
+            const float share = lives <= 1 ? purr_exp_f(-0.69314718f * lives) : line > 0 ? line : 0;
+            PURR_CHECK(purr_abs_f(left - 10 * share) < 0.002f);
+            PURR_CHECK(purr_abs_f(purr_dot_q(local.Observed.first.pose.rotation, purr_axisangle_q(purr_f3(0, 1, 0), 0.8f * share))) > 0.9999f);
+            if (was - left > fastest) fastest = was - left;
+            was = left;
+        }
+        PURR_CHECK(fastest <= 10 * 0.69314718f * seconds / 0.075f + 0.001f); // Never faster than it began
+        PURR_CHECK(was == 0);
+        PURR_CHECK(local.purr_corrections_Body.rows.count == 0 && !local.purr_correction_Camera.valid);
+    }
+}
+
+// Another wrong guess on the way starts what's left over; one of a field that isn't eased doesn't
+PURR_TEST(corrections_start_over_only_when_what_they_ease_changes)
+{
+    start(); scalar(&before, 18); scalar(&after, 10);
+    correct_on(&local, 1);
+    purr_local_age_views(&local, 0.1125f, 0.075f); // One and a half half-lives
+    const float left = 0.5f - 0.34657359f * 0.5f;
+    purr_world_copy(&before, &after);
+    Body b = purr_get_Body(&after, BODY);
+    b.state.pose.ordinary += 3;
+    purr_set_Body(&after, BODY, b);
+    correct_on(&local, 1);
+    purr_local_age_views(&local, 0.0375f, 0.075f);
+    frame_on(&local, &after, NULL, &after, 1);
+    PURR_CHECK(near(local.Observed.first.pose.scalar, 10 + 8 * (left - 0.34657359f * 0.5f)));
+    PURR_CHECK(near(local.Observed.center.x, 10 + 8 * (left - 0.34657359f * 0.5f)));
+    purr_world_copy(&before, &after);
+    scalar(&before, 11);
+    correct_on(&local, 1);
+    const float now = 8 * (left - 0.34657359f * 0.5f) + 1;
+    purr_local_age_views(&local, 0.075f, 0.075f);
+    frame_on(&local, &after, NULL, &after, 1);
+    PURR_CHECK(near(local.Observed.first.pose.scalar, 10 + now * 0.5f));
+}
+
 PURR_TEST(corrections_age_between_frames_without_changing_frame_time_or_randomness)
 {
     start(); scalar(&before, 20); scalar(&after, 10);

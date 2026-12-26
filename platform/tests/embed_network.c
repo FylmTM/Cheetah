@@ -755,8 +755,9 @@ PURR_TEST(embed_network_corrections_are_as_soft_as_the_program_says)
     const double usual = drawn_off(-1.0f); // A new match program's own: the last one's 0 went with it
     PURR_CHECK(usual > 1.0);
     PURR_CHECK(drawn_off(1.0f) == usual);
-    const double soft = drawn_off(2.0f), softer = drawn_off(4.0f);
-    PURR_CHECK(soft > usual * 1.2 && softer > soft * 1.1);
+    const double sharp = drawn_off(0.5f), soft = drawn_off(2.0f), softer = drawn_off(4.0f);
+    PURR_CHECK(usual > sharp * 1.2 && soft > usual * 1.2);
+    PURR_CHECK(softer > soft); // (Not by much: the player turns round again before either is over)
 
     char network[] = "--network", bytes[] = "0";
     char *argv[] = {program, network, bytes};
