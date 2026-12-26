@@ -74,6 +74,11 @@ namespace PurrNet.Cheetah.CSharp
                     Refuse(line, part, "PGC0009", scene);
                     return line;
                 }
+                if (part is InvocationExpressionSyntax nodeCall && GodotNodeChangeHere(nodeCall, m.GetSymbolInfo(nodeCall).Symbol as IMethodSymbol, m, "`View(...)`", "simulated code, outside the `View`") is string changed)
+                {
+                    Refuse(line, part, "PCS0553", changed);
+                    return line;
+                }
                 if ((part is InvocationExpressionSyntax || part is AssignmentExpressionSyntax)
                     && UnityChange(part, m, "`View(...)`", "simulated code, outside the `View`") is string unity)
                 {

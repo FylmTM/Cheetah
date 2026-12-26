@@ -32,3 +32,7 @@ PCS0506 `Position` is the match's, and `_Process`, which runs on this machine on
 PCS0506 `LinearVelocity` is the match's >> [Simulate], [On<T>] or [Command]
 PGC0003 `Scale` of a physics body >> give it a collision shape of each size
 PGC0003 `Scale` of a physics body >> put it under a SimulatedIdentity and scale that
+PCS0553 `QueueFree()` frees a simulated node (`BadTree`), which a [View] can't do >> [Simulate], [On<T>] or [Command]
+PCS0553 `Other?.QueueFree()` frees a simulated node >> [Simulate]
+PCS0553 `AddSibling(crate)` adds a simulated node (`BadSlides`), which a [View] can't do >> [Command] method, or use a scene with no simulated class
+PCS0553 `QueueFree()` frees a simulated node (`BadTree`), which `View(...)` can't do >> outside the `View`

@@ -229,9 +229,7 @@ namespace PurrNet.Cheetah.CSharp
                 var place = Strip(target);
                 if (!(m.GetSymbolInfo(place).Symbol is IPropertySymbol { IsStatic: false } set) || !IsGodot(set.ContainingType)) continue;
                 var on = place is MemberAccessExpressionSyntax through ? Strip(through.Expression) : null;
-                if (on != null && !(on is ThisExpressionSyntax)
-                    && !(m.GetSymbolInfo(on).Symbol is ISymbol held && (held is IFieldSymbol or IPropertySymbol) && !held.IsStatic
-                        && (IsIdentity(held.ContainingType) && FieldKind(held) != "local" || held.GetAttributes().Any(a => a.AttributeClass?.Name == "ExportAttribute"))))
+                if (on != null && !(on is ThisExpressionSyntax) && !IsGodotMatchField(on, m))
                     continue;
                 var node = on == null || on is ThisExpressionSyntax ? method.ContainingType : m.GetTypeInfo(on).Type;
                 if (!IsIdentity(node) || method.IsStatic && on == null) continue;
@@ -243,6 +241,48 @@ namespace PurrNet.Cheetah.CSharp
                     Report(target, "PCS0506", $"`{place}` is the match's, and {(MovedToPlain(method) ? ViewKind(method) : $"`{name}`, which runs on this machine only,")} can't change it. Set it in a [Simulate], [On<T>] or [Command] method."
                         + (GodotSaid.ContainsKey(set.Name) || set.Name.Contains("Velocity") || set.Name.StartsWith("Collision", StringComparison.Ordinal) ? "" : $" To move only what this machine shows, move a child node of `{(on == null ? "this" : on.ToString())}`."));
             }
+        }
+
+        // Whether plain code names a node of the match's by a field: a simulated class's that isn't [Local], or one set in
+        // the Inspector
+        bool IsGodotMatchField(ExpressionSyntax on, CachedModel m) =>
+            m.GetSymbolInfo(on).Symbol is ISymbol held && (held is IFieldSymbol or IPropertySymbol) && !held.IsStatic
+            && (IsIdentity(held.ContainingType) && FieldKind(held) != "local" || held.GetAttributes().Any(a => a.AttributeClass?.Name == "ExportAttribute"));
+
+        // What a view, `View(...)` or a local handler is told of a simulated node it frees or adds, or null where `call`
+        // does neither: the match makes the freed one again, and never has the added one. A node with no simulated class
+        // is this machine's own, and so is one a [Local] field holds (a preview)
+        string GodotNodeChangeHere(InvocationExpressionSyntax call, IMethodSymbol method, CachedModel m, string view, string simulation = "a [Simulate], [On<T>] or [Command] method")
+        {
+            if (method == null || !IsGodot(method.ContainingType))
+                return null;
+            bool simulated(ITypeSymbol type) => IsIdentity(type) || IsIdentityBase(type);
+            bool local(ISymbol held) => held is IFieldSymbol or IPropertySymbol && IsLocalMember(held);
+            if (method.Name is "QueueFree" or "Free")
+            {
+                var on = ReceiverOf(Strip(call.Expression)) is ExpressionSyntax named ? Strip(named) : null;
+                bool self = on == null || on is ThisExpressionSyntax or BaseExpressionSyntax;
+                var node = self ? m.GetEnclosingSymbol(call.SpanStart)?.ContainingType : m.GetTypeInfo(on).Type;
+                if (!simulated(node))
+                    return null;
+                var held = self ? null : m.GetSymbolInfo(on).Symbol;
+                // (The match is done with a node whose Destroyed or Hidden it hears)
+                if (self ? call.FirstAncestorOrSelf<MethodDeclarationSyntax>() is MethodDeclarationSyntax within && m.GetDeclaredSymbol(within) is IMethodSymbol heard
+                        && Has(heard, "On") && OnEventType(heard) is INamedTypeSymbol { Name: "Destroyed" or "Hidden" } gone && IsPurrApi(gone)
+                    : local(held) || !IsGodotMatchField(on, m) && !(held is IParameterSymbol { ContainingSymbol: IMethodSymbol { MethodKind: MethodKind.Ordinary } }))
+                    return null;
+                string freed = Brief(Strip(call.Expression) is MemberBindingExpressionSyntax ? call.FirstAncestorOrSelf<ConditionalAccessExpressionSyntax>() : call);
+                return $"`{freed}` frees a simulated node (`{node.Name}`), which {view} can't do. Call `QueueFree()` in {simulation}.";
+            }
+            if (method.Name is "AddSibling" or "AddChild" && call.ArgumentList.Arguments.FirstOrDefault(a => ParameterOf(a, method)?.Ordinal == 0) is ArgumentSyntax given)
+            {
+                var added = Strip(given.Expression);
+                var node = m.GetTypeInfo(added).Type;
+                // (`AddChild(preview = Scene.Instantiate<Item>())` too)
+                if (simulated(node) && !local(m.GetSymbolInfo(added is AssignmentExpressionSyntax set ? Strip(set.Left) : added).Symbol))
+                    return $"`{Brief(call)}` adds a simulated node (`{node.Name}`), which {view} can't do. Add it in {simulation}, or use a scene with no simulated class.";
+            }
+            return null;
         }
 
         // A command that ordinary code calls and the build's interceptors can't name (Generator.GodotCommands.cs)

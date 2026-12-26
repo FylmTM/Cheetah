@@ -478,6 +478,11 @@ namespace PurrNet.Cheetah.CSharp
                     Report(node, "PGC0009", scene);
                     return false;
                 }
+                if (node is InvocationExpressionSyntax nodeCall && GodotNodeChangeHere(nodeCall, model.GetSymbolInfo(nodeCall).Symbol as IMethodSymbol, model, kind) is string changed)
+                {
+                    Report(node, "PCS0553", changed);
+                    return false;
+                }
                 if ((node is InvocationExpressionSyntax || node is AssignmentExpressionSyntax) && UnityChange(node, model, kind) is string unity)
                 {
                     Report(node, "PCS0553", unity);
