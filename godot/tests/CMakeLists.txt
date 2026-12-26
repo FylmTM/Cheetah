@@ -71,6 +71,8 @@
 #   purr_godot_vehicles, purr_godot_csharp_vehicles: a VehicleBody3D and its VehicleWheel3D nodes (vehicles/) in the
 #     match, held to the same scene on Godot's own (twin_vehicles.gd): off, a turn and the brakes; a car code makes, and a
 #     plain one, in both languages
+#   purr_godot_pedals, purr_godot_csharp_pedals: a PurrCar (pedals/) driven by its car's code and by another node's, as
+#     fast as its Inspector says, in both languages
 #   purr_godot_bench_tick: what the demo's (3D) frame costs in the runner, printed (bench_tick.gd), never failed on
 #   purr_godot_exports: the demo exported by Godot for this system and for Linux, and both players run and compared
 #     (export_players.mjs), where the configure names Godot's export templates (-DPURR_GODOT_TEMPLATES=<folder>)
@@ -243,6 +245,10 @@ if(PURR_TEST_INSTALLATION)
         COMMAND ${purr_godot_run} -DMODE=vehicles "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/vehicles" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
     set_tests_properties(purr_godot_vehicles PROPERTIES TIMEOUT 600 LABELS godot)
+    add_test(NAME purr_godot_pedals
+        COMMAND ${purr_godot_run} -DMODE=pedals "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
+            "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/pedals" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
+    set_tests_properties(purr_godot_pedals PROPERTIES TIMEOUT 600 LABELS godot)
     add_test(NAME purr_godot_linked2d
         COMMAND ${purr_godot_run} -DMODE=linked2d "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/linked2d" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
@@ -339,6 +345,10 @@ if(PURR_GODOT_DOTNET AND PURR_TEST_INSTALLATION)
         COMMAND ${purr_godot_csharp_run} -DMODE=vehicles_csharp
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/vehicles_csharp" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
     set_tests_properties(purr_godot_csharp_vehicles PROPERTIES TIMEOUT 600 LABELS "godot;godot-csharp")
+    add_test(NAME purr_godot_csharp_pedals
+        COMMAND ${purr_godot_csharp_run} -DMODE=pedals_csharp
+            "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/pedals_csharp" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
+    set_tests_properties(purr_godot_csharp_pedals PROPERTIES TIMEOUT 600 LABELS "godot;godot-csharp")
     foreach(rig shapes shapes2d carried carried2d)
         add_test(NAME purr_godot_csharp_${rig}
             COMMAND ${purr_godot_csharp_run} -DMODE=${rig}_csharp

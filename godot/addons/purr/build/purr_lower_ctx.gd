@@ -2535,6 +2535,8 @@ func _other_assign(s: Dictionary, pad: String, out: Array) -> bool:
 		if not (renamed.has(id) or locals.has(id) or (not info.is_empty() and lower.declaring(info.name, "fields", id) != "")):
 			return false
 		o = _name(holder, false)
+		if _own_pedals(holder):
+			return false
 	# Its place, `other.global_position = v`: its body's or its Transform's, set through the World
 	var places := {"global_position": "PositionOf", "position": "LocalPositionOf", "quaternion": "RotationOf"}
 	var flat_node: bool = o[1].begins_with("Entity") and _flat_node(o[1])
@@ -2769,6 +2771,9 @@ func _name(e: Dictionary, target: bool) -> Array:
 	if not info.is_empty() and info.get("animators", {}).has(id):
 		lower.uses_animator = true
 		return ["anim", "PurrAnimator"]
+	if target and _own_pedals(e):
+		err(e, "PGD0128", "`%s` is the PurrCar right under this node, so it can't become another. Keep another car's in a field of its own: `var other: PurrCar`." % id)
+		return ["", ""]
 	if not info.is_empty() and info.fields.has(id):
 		needs.comp = 2 if target else maxi(needs.comp, 1)
 		_made_after(info.fields[id], e)
@@ -3227,9 +3232,22 @@ func _input_call(e: Dictionary, own: String, text: String, name: String) -> Arra
 	return ["%s_%s(%s)" % [given.name, name, ", ".join(texts)], lower.ret_ctx_type(given.name, name, f.ret) if f.ret != "" else "void"]
 
 
+# Whether `e` is a field that holds the PurrCar right under this node, `@onready var car: PurrCar = $PurrCar`: its fields
+# are on this node's own entity, so they're read and set as an ancestor's are, with no look through the World
+func _own_pedals(e: Dictionary) -> bool:
+	if e.k != "name" or info.is_empty() or locals.has(e.id) or renamed.has(e.id) or sys_params.has(e.id):
+		return false
+	var owner := lower.declaring(info.name, "fields", e.id)
+	return owner != "" and PurrLowerVehicle.holds_own_pedals(lower._classes[owner].fields[e.id])
+
+
 func _attr(e: Dictionary, target: bool) -> Array:
 	var obj: Dictionary = e.obj
 	var name: String = e.name
+	if _own_pedals(obj) and lower._classes[PurrLowerVehicle.PEDALS].fields.has(name):
+		var cls := PurrLowerVehicle.PEDALS
+		needs.parents[cls] = 2 if target else maxi(needs.parents.get(cls, 0), 1)
+		return ["%s.%s" % [PurrLower._comp_name(cls), name], lower.field_ctx_type(lower._classes[cls].fields[name], cls)]
 	if obj.k == "name" and (str(locals.get(obj.id, "")).begins_with("Input:") or (obj.id == "self" and input_self != "")):
 		var held := _name(obj, false)
 		return _input_field(e, held[1].trim_prefix("Input:"), held[0], name, target) if held[0] != "" else held

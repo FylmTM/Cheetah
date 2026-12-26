@@ -1,0 +1,127 @@
+scene Main { }
+
+component Truck
+{
+    float Fastest;
+}
+
+event(EarlySpawned) Truck_Setup(with Main)
+{
+    Spawn(Truck, PurrNet.Cheetah.PurrCar { TopSpeed = 20.0 }, Box3D.Body, Vehicles.Vehicle);
+    Spawn(Valet);
+}
+
+[Tick]
+system Truck_Drive(mut Truck truck, mut PurrNet.Cheetah.PurrCar car, Devices devices)
+{
+    car.Throttle = (Godot.Actions.ui_up.Strength(devices) - Godot.Actions.ui_down.Strength(devices));
+    car.Steer = (Godot.Actions.ui_right.Strength(devices) - Godot.Actions.ui_left.Strength(devices));
+    car.Brake = Godot.Actions.ui_accept.Held(devices) ? 1.0 : 0.0;
+    car.Handbrake = Godot.Actions.ui_cancel.Held(devices);
+    truck.Fastest = Math.Max(truck.Fastest, car.Speed);
+}
+
+component Valet
+{
+    Entity<PurrNet.Cheetah.PurrCar> Car;
+}
+
+[Tick]
+system Valet_Step(Valet valet, query (with PurrNet.Cheetah.PurrCar) everyPurrCar, mut World world)
+{
+    if (!world.Has<PurrNet.Cheetah.PurrCar>(valet.Car)) return;
+    world.Edit<PurrNet.Cheetah.PurrCar>(valet.Car, Car)
+    {
+        Car.TopSpeed = 5.0;
+        Car.Throttle = Car.Speed < 4.0 ? 0.5 : 0.0;
+    }
+    foreach (var one in everyPurrCar)
+    {
+        world.Edit<PurrNet.Cheetah.PurrCar>(one.entity, purrCar)
+        {
+            purrCar.Downforce += 0.1;
+        }
+    }
+}
+
+namespace PurrNet.Cheetah
+{
+    [Before(Box3D.PhysicsStages.Step)]
+    component PurrCar
+    {
+        float TopSpeed = 40;
+        float ReverseSpeed = 10;
+        float Acceleration = 8;
+        float Braking = 12;
+        float SteerAngle = 35;
+        float SteerAngleAtTopSpeed = 8;
+        float SteerSpeed = 150;
+        float AntiRoll = 0.5;
+        float Downforce;
+        float Throttle;
+        float Steer;
+        float Brake;
+        bool Handbrake;
+        float Speed;
+    }
+}
+
+// The project's InputMap action "ui_accept", as Godot's Input reads it
+namespace Godot.Actions.ui_accept
+{
+    bool Held(Devices devices) { return devices.keyboard.enter.pressed || devices.keyboard.numpadEnter.pressed || devices.keyboard.space.pressed || devices.gamepad.buttonSouth.pressed; }
+    bool Down(Devices devices) { return devices.keyboard.enter.down || devices.keyboard.numpadEnter.down || devices.keyboard.space.down || devices.gamepad.buttonSouth.down; }
+    bool Up(Devices devices) { return devices.keyboard.enter.up || devices.keyboard.numpadEnter.up || devices.keyboard.space.up || devices.gamepad.buttonSouth.up; }
+    float Strength(Devices devices) { return Held(devices) ? 1.0 : 0.0; }
+    float Raw(Devices devices) { return devices.keyboard.enter.pressed || devices.keyboard.numpadEnter.pressed || devices.keyboard.space.pressed || devices.gamepad.buttonSouth.pressed ? 1.0 : 0.0; }
+}
+
+// The project's InputMap action "ui_cancel", as Godot's Input reads it
+namespace Godot.Actions.ui_cancel
+{
+    bool Held(Devices devices) { return devices.keyboard.escape.pressed || devices.gamepad.buttonEast.pressed; }
+    bool Down(Devices devices) { return devices.keyboard.escape.down || devices.gamepad.buttonEast.down; }
+    bool Up(Devices devices) { return devices.keyboard.escape.up || devices.gamepad.buttonEast.up; }
+    float Strength(Devices devices) { return Held(devices) ? 1.0 : 0.0; }
+    float Raw(Devices devices) { return devices.keyboard.escape.pressed || devices.gamepad.buttonEast.pressed ? 1.0 : 0.0; }
+}
+
+// The project's InputMap action "ui_down", as Godot's Input reads it
+namespace Godot.Actions.ui_down
+{
+    bool Held(Devices devices) { return devices.keyboard.downArrow.pressed || devices.gamepad.dpad.down.pressed || Godot.AxisHeld(-devices.gamepad.leftStick.y, 0.5); }
+    bool Down(Devices devices) { return devices.keyboard.downArrow.down || devices.gamepad.dpad.down.down; }
+    bool Up(Devices devices) { return devices.keyboard.downArrow.up || devices.gamepad.dpad.down.up; }
+    float Strength(Devices devices) { return Math.Max(devices.keyboard.downArrow.pressed || devices.gamepad.dpad.down.pressed ? 1.0 : 0.0, Godot.Axis(-devices.gamepad.leftStick.y, 0.5)); }
+    float Raw(Devices devices) { return Math.Max(devices.keyboard.downArrow.pressed || devices.gamepad.dpad.down.pressed ? 1.0 : 0.0, Math.Clamp(-devices.gamepad.leftStick.y, 0.0, 1.0)); }
+}
+
+// The project's InputMap action "ui_left", as Godot's Input reads it
+namespace Godot.Actions.ui_left
+{
+    bool Held(Devices devices) { return devices.keyboard.leftArrow.pressed || devices.gamepad.dpad.left.pressed || Godot.AxisHeld(-devices.gamepad.leftStick.x, 0.5); }
+    bool Down(Devices devices) { return devices.keyboard.leftArrow.down || devices.gamepad.dpad.left.down; }
+    bool Up(Devices devices) { return devices.keyboard.leftArrow.up || devices.gamepad.dpad.left.up; }
+    float Strength(Devices devices) { return Math.Max(devices.keyboard.leftArrow.pressed || devices.gamepad.dpad.left.pressed ? 1.0 : 0.0, Godot.Axis(-devices.gamepad.leftStick.x, 0.5)); }
+    float Raw(Devices devices) { return Math.Max(devices.keyboard.leftArrow.pressed || devices.gamepad.dpad.left.pressed ? 1.0 : 0.0, Math.Clamp(-devices.gamepad.leftStick.x, 0.0, 1.0)); }
+}
+
+// The project's InputMap action "ui_right", as Godot's Input reads it
+namespace Godot.Actions.ui_right
+{
+    bool Held(Devices devices) { return devices.keyboard.rightArrow.pressed || devices.gamepad.dpad.right.pressed || Godot.AxisHeld(devices.gamepad.leftStick.x, 0.5); }
+    bool Down(Devices devices) { return devices.keyboard.rightArrow.down || devices.gamepad.dpad.right.down; }
+    bool Up(Devices devices) { return devices.keyboard.rightArrow.up || devices.gamepad.dpad.right.up; }
+    float Strength(Devices devices) { return Math.Max(devices.keyboard.rightArrow.pressed || devices.gamepad.dpad.right.pressed ? 1.0 : 0.0, Godot.Axis(devices.gamepad.leftStick.x, 0.5)); }
+    float Raw(Devices devices) { return Math.Max(devices.keyboard.rightArrow.pressed || devices.gamepad.dpad.right.pressed ? 1.0 : 0.0, Math.Clamp(devices.gamepad.leftStick.x, 0.0, 1.0)); }
+}
+
+// The project's InputMap action "ui_up", as Godot's Input reads it
+namespace Godot.Actions.ui_up
+{
+    bool Held(Devices devices) { return devices.keyboard.upArrow.pressed || devices.gamepad.dpad.up.pressed || Godot.AxisHeld(devices.gamepad.leftStick.y, 0.5); }
+    bool Down(Devices devices) { return devices.keyboard.upArrow.down || devices.gamepad.dpad.up.down; }
+    bool Up(Devices devices) { return devices.keyboard.upArrow.up || devices.gamepad.dpad.up.up; }
+    float Strength(Devices devices) { return Math.Max(devices.keyboard.upArrow.pressed || devices.gamepad.dpad.up.pressed ? 1.0 : 0.0, Godot.Axis(devices.gamepad.leftStick.y, 0.5)); }
+    float Raw(Devices devices) { return Math.Max(devices.keyboard.upArrow.pressed || devices.gamepad.dpad.up.pressed ? 1.0 : 0.0, Math.Clamp(devices.gamepad.leftStick.y, 0.0, 1.0)); }
+}

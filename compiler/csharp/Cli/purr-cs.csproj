@@ -24,6 +24,8 @@
     <!-- Compiled into a test's C# when it is run as plain C# (PlainRun.cs), not into purr-cs -->
     <Compile Remove="Plain/**" />
     <EmbeddedResource Include="Plain/UnityMath.cs" LogicalName="UnityMath.cs" />
+    <!-- The Godot addon's own simulated class, for a game that names it (Program.cs, PurrCar) -->
+    <EmbeddedResource Include="../../../godot/addons/purr/csharp/PurrCar.cs" LogicalName="PurrCar.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Lowering/PurrNet.Cheetah.CSharp.csproj" />

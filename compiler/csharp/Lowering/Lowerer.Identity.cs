@@ -356,7 +356,8 @@ namespace PurrNet.Cheetah.CSharp
             }
 
             Declare(symbol, syntax, syntax.Identifier);
-            string header = PassedAttributes(symbol) + "component " + symbol.Name;
+            // What code tells the addon's PurrCar counts in that tick, as what it tells the car itself does
+            string header = (IsPurrCar(symbol) ? "[Before(Box3D.PhysicsStages.Step)]\n" : "") + PassedAttributes(symbol) + "component " + symbol.Name;
             // The properties with code that are the component's own (Identity.Properties)
             var computed = OwnProperties(symbol);
             // ...and the counts a class that cancels or stops by a name keeps (Identity.Stops)
