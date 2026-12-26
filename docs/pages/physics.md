@@ -1650,6 +1650,46 @@ is never made a trigger, as in Unity.
 
 **Refused, PCS0533:** a set inside another expression, or `&=`: set it whole,
 `GetComponent<Collider>().enabled = false;`.
+
+## A collider's size
+
+Your code resizes a collider as in Unity: a `BoxCollider`'s `size` and `center`, a `SphereCollider`'s `radius` and
+`center`, a `CapsuleCollider`'s `height`, `radius`, `center` and `direction`. Read or set them, `+=` and `*=` too, on your
+object's own collider or another's. What it touches follows from the next step.
+
+```csharp unity
+public class Croucher : SimulatedIdentity
+{
+    public bool crouched;
+    CapsuleCollider body;
+    void Awake() { body = GetComponent<CapsuleCollider>(); } // kept: every use of `body` is your object's own collider
+
+    [Command, WithOwnership]
+    public void Crouch(bool down)
+    {
+        if (down == crouched)
+            return;
+        crouched = down;
+        body.height = down ? 1f : 2f;
+        body.center += new Vector3(0, down ? -0.5f : 0.5f, 0); // the feet stay where they are
+    }
+}
+```
+
+The object's scale sizes it as in Unity. Unity's own collider follows it with the runner's **Physics Mirror** on
+([What Unity sees](#what-unity-sees-of-the-simulations-objects)). The body
+keeps its mass; its center of mass and how it turns follow its colliders' new size. A size that is not a number changes
+nothing. A body that grows into another is pushed out of it, so ask what's above before standing up (`Physics.CheckSphere`).
+
+Resize your object's own collider where you can, as here. Code that resizes one a field, a list or a query names could
+resize any, so every collider of the game is then kept ready for it, which costs a little at every tick.
+
+Two things differ from Unity. A `Rigidbody` asleep on a floor stays sunk in it when its collider grows, until something
+wakes it; the simulation's is pushed out in the next step. And on an object scaled unevenly, Unity sizes a capsule anew
+only as its `height` or `radius` is set, not its `direction`; the simulation does for each.
+
+**Refused:** another member of a collider, as a `MeshCollider`'s `sharedMesh` (PCS0510), and a set inside another expression
+(PCS0533): give it a statement of its own.
 :::
 
 :::godot godot-csharp
@@ -1744,8 +1784,66 @@ other shapes'. Its **Mass** stays the body's.
 A shape your code names is a part of its body, kept apart, which costs a little at every tick. One no code names costs
 nothing more.
 
-**Refused (PGD0121, in C# PGC0012):** a shape's size, place or anything but `disabled` set by simulated code. Give the
-body two shapes and swap which one is on.
+## A collider's size
+
+Your code resizes a shape as in Godot, and moves it on its body: the `size` of a box or a rectangle; the `radius` of a
+sphere, a circle, a capsule or a cylinder; the `height` of those last two; a segment's `a` and `b`; and the node's own
+`position`. Read or set them, one axis alone too. What it touches follows from the next step.
+
+```gdscript godot file=croucher.gd
+class_name Croucher
+extends SimulatedCharacterBody3D
+
+@onready var body: CollisionShape3D = $Body   # a CapsuleShape3D, 2 m tall
+var crouched := false
+
+
+func _ready() -> void:
+	Simulated.on(tick, _step)
+	Simulated.command(crouch).with_ownership()
+
+
+func crouch(down: bool) -> void:
+	if down == crouched:
+		return
+	crouched = down
+	body.shape.height = 1.0 if down else 2.0
+	body.position.y += -0.5 if down else 0.5   # the feet stay where they are
+
+
+func _step(_delta: float) -> void:
+	move_and_slide()
+```
+
+```csharp godot-csharp file=Croucher.cs
+public partial class Croucher : SimulatedCharacterBody3D
+{
+    [Export] public CollisionShape3D Body;       // a CapsuleShape3D, 2 m tall
+    public bool Crouched;
+
+    [Command, WithOwnership]
+    public void Crouch(bool down)
+    {
+        if (down == Crouched)
+            return;
+        Crouched = down;
+        ((CapsuleShape3D)Body.Shape).Height = down ? 1f : 2f;
+        Body.Position += new Vector3(0, down ? -0.5f : 0.5f, 0);   // the feet stay where they are
+    }
+
+    [Simulate]
+    void Step()
+    {
+        MoveAndSlide();
+    }
+}
+```
+
+**A shape resource is shared, as in Godot**: resizing it resizes every node that has the same one, so each copy of a
+scene crouches together. Tick **Resource > Local to Scene** on the shape, and each copy has its own.
+
+**Refused (PGD0121, in C# PGC0012):** anything else of a shape set by simulated code, as a polygon's points or another
+resource in `shape`. Give the body two shapes and swap which one is on.
 :::
 
 :::web
@@ -1789,6 +1887,36 @@ export class Alarm extends Simulated {
 A collider that is off, or a trigger, weighs nothing while another of the body's is on: the body's center of mass, how
 it turns, and its mass where you gave none are those of its solid colliders. A `CharacterController` has its own
 `enabled`.
+
+## A collider's size
+
+Simulated code reads and sets a collider's `size`, `radius`, `height`, `offset` and `rotation`, and a hull's or a mesh's
+`scale`, of the entity's own or another's. What it touches follows from the next step.
+
+```ts web
+import { command, defineEntity, Physics3D, Simulated, Vec3, withOwnership } from "@purrnet/cheetah";
+
+export class Croucher extends Simulated {
+    crouched = false;
+
+    @command @withOwnership
+    crouch(down: boolean, body: Physics3D.CapsuleCollider) {
+        if (down === this.crouched) return;
+        this.crouched = down;
+        body.height = down ? 1 : 2;
+        body.offset = body.offset.add(new Vec3(0, down ? -0.5 : 0.5, 0)); // the feet stay where they are
+    }
+}
+
+export const Sneak = defineEntity({
+    croucher: Croucher,
+    physics: new Physics3D.Body({ lockRotationX: true, lockRotationZ: true }),
+    body: new Physics3D.CapsuleCollider({ radius: 0.4, height: 2 }),
+});
+```
+
+A `Vec3` is set whole: `box.size = new Vec3(1, 2, 1)`, not `box.size.y = 2`. A body with no `mass` of its own weighs what its
+colliders do at their new size.
 :::
 
 :::unreal
@@ -1850,6 +1978,41 @@ Body's **Mass** if the Actor should keep its mass. For the whole Actor at once, 
 
 A component your code names is kept apart, which costs a little at every tick. One no code names costs nothing more. What
 a component meets stays the Actor's: `Body->SetCollisionResponseToChannel`.
+
+## A collider's size
+
+Your code resizes a collision component as in Unreal, `SetBoxExtent`, `SetSphereRadius`, `SetCapsuleSize`,
+`SetCapsuleRadius` and `SetCapsuleHalfHeight`, and moves it on its Actor with `SetRelativeLocation` and
+`AddRelativeLocation`. The getters read them back, scaled and unscaled. What it touches follows from the next step.
+
+```cpp unreal
+#include "Components/CapsuleComponent.h"
+
+UCLASS()
+class ACroucher : public ASimulatedActor
+{
+	GENERATED_BODY()
+public:
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UCapsuleComponent> Pill;   // attached to the Actor's root
+	UPROPERTY() bool bCrouched = false;
+
+	COMMAND(WithOwnership) void Crouch(bool bDown)
+	{
+		if (bDown == bCrouched) return;
+		bCrouched = bDown;
+		Pill->SetCapsuleHalfHeight(bDown ? 45.f : 90.f);
+		Pill->AddRelativeLocation(FVector(0, 0, bDown ? -45 : 45));   // the feet stay where they are
+	}
+};
+```
+
+In a Blueprint: drag the component into **Simulated Tick**'s graph and use its **Set Box Extent**, **Set Sphere Radius**,
+**Set Capsule Size**, **Set Relative Location** and the others.
+
+The Actor's scale sizes it as in Unreal, what's attached to a component goes with it when it moves, and the components
+show the match's size on every machine. A character that walks by its capsule crouches with
+`Match::SetCapsuleHalfHeight` ([A character](#a-character)). Set the Purr Body's **Mass** if a resized Actor should keep its
+weight. An Actor's root isn't moved on itself: `SetActorLocation` moves the Actor.
 :::
 
 ## Touches
@@ -2784,7 +2947,7 @@ of Unity's own, on it or above it, has none of its colliders touched, whatever t
   a plain script's `body.ClosestPointOnBounds(p)` gives back `p`. Simulated code's are the match's and unchanged.
 - **Under Off, scenery the simulation turns off stays on for Unity**: a `Collider` your simulated code turns off
   (`GetComponent<Collider>().enabled = false;`) still stops a `Rigidbody` of Unity's own. With the mirror on, each of
-  Unity's colliders is off, or a trigger, as the match's is, so a plain `Physics.Raycast` finds what the simulation's does.
+  Unity's colliders is off, a trigger, or as big, as the match's is, so a plain `Physics.Raycast` finds what the simulation's does.
 - **With the mirror on, a simulated body's colliders are static colliders to Unity**, moved by their Transform each
   frame: a `Rigidbody` of Unity's own resting on one isn't woken or carried along as it moves, and a moved static
   collider costs Unity's physics more than a kinematic body's would.

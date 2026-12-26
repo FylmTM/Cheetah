@@ -338,6 +338,41 @@ Body's **Mass** if the Actor should keep its mass. For the whole Actor at once, 
 A component your code names is kept apart, which costs a little at every tick. One no code names costs nothing more. What
 a component meets stays the Actor's: `Body->SetCollisionResponseToChannel`.
 
+## A collider's size
+
+Your code resizes a collision component as in Unreal, `SetBoxExtent`, `SetSphereRadius`, `SetCapsuleSize`,
+`SetCapsuleRadius` and `SetCapsuleHalfHeight`, and moves it on its Actor with `SetRelativeLocation` and
+`AddRelativeLocation`. The getters read them back, scaled and unscaled. What it touches follows from the next step.
+
+```cpp
+#include "Components/CapsuleComponent.h"
+
+UCLASS()
+class ACroucher : public ASimulatedActor
+{
+	GENERATED_BODY()
+public:
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UCapsuleComponent> Pill;   // attached to the Actor's root
+	UPROPERTY() bool bCrouched = false;
+
+	COMMAND(WithOwnership) void Crouch(bool bDown)
+	{
+		if (bDown == bCrouched) return;
+		bCrouched = bDown;
+		Pill->SetCapsuleHalfHeight(bDown ? 45.f : 90.f);
+		Pill->AddRelativeLocation(FVector(0, 0, bDown ? -45 : 45));   // the feet stay where they are
+	}
+};
+```
+
+In a Blueprint: drag the component into **Simulated Tick**'s graph and use its **Set Box Extent**, **Set Sphere Radius**,
+**Set Capsule Size**, **Set Relative Location** and the others.
+
+The Actor's scale sizes it as in Unreal, what's attached to a component goes with it when it moves, and the components
+show the match's size on every machine. A character that walks by its capsule crouches with
+`Match::SetCapsuleHalfHeight` ([A character](#a-character)). Set the Purr Body's **Mass** if a resized Actor should keep its
+weight. An Actor's root isn't moved on itself: `SetActorLocation` moves the Actor.
+
 ## Touches
 
 The match reports when two colliders start and stop touching. A trigger's touch is marked as a trigger's. A touch is heard in simulated

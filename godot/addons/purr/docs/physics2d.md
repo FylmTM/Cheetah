@@ -145,7 +145,8 @@ A 2D body's **Collision Layer** and **Collision Mask** are read and set as in [3
 `collision_mask`, `set_collision_layer_value` and `set_collision_mask_value` (in C# `CollisionLayer` and the others).
 
 One `CollisionShape2D` or `CollisionPolygon2D` goes off and on by its `disabled`, as in 3D
-([A collider turned off](physics.md)).
+([A collider turned off](physics.md)), and a shape is resized and moved by its `shape.size`, `shape.radius` and
+`position` ([A collider's size](physics.md)).
 
 ## Touches
 

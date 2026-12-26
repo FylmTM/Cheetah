@@ -337,8 +337,42 @@ other shapes'. Its **Mass** stays the body's.
 A shape your code names is a part of its body, kept apart, which costs a little at every tick. One no code names costs
 nothing more.
 
-**Refused (PGD0121, in C# PGC0012):** a shape's size, place or anything but `disabled` set by simulated code. Give the
-body two shapes and swap which one is on.
+## A collider's size
+
+Your code resizes a shape as in Godot, and moves it on its body: the `size` of a box or a rectangle; the `radius` of a
+sphere, a circle, a capsule or a cylinder; the `height` of those last two; a segment's `a` and `b`; and the node's own
+`position`. Read or set them, one axis alone too. What it touches follows from the next step.
+
+```gdscript
+class_name Croucher
+extends SimulatedCharacterBody3D
+
+@onready var body: CollisionShape3D = $Body   # a CapsuleShape3D, 2 m tall
+var crouched := false
+
+
+func _ready() -> void:
+	Simulated.on(tick, _step)
+	Simulated.command(crouch).with_ownership()
+
+
+func crouch(down: bool) -> void:
+	if down == crouched:
+		return
+	crouched = down
+	body.shape.height = 1.0 if down else 2.0
+	body.position.y += -0.5 if down else 0.5   # the feet stay where they are
+
+
+func _step(_delta: float) -> void:
+	move_and_slide()
+```
+
+**A shape resource is shared, as in Godot**: resizing it resizes every node that has the same one, so each copy of a
+scene crouches together. Tick **Resource > Local to Scene** on the shape, and each copy has its own.
+
+**Refused (PGD0121, in C# PGC0012):** anything else of a shape set by simulated code, as a polygon's points or another
+resource in `shape`. Give the body two shapes and swap which one is on.
 
 ## Touches
 
