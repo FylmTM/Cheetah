@@ -437,7 +437,8 @@ static func _worker_plan(script: Script, method: StringName) -> Array:
 
 const _VALUE_TYPES := {"bool": TYPE_BOOL, "int": TYPE_INT, "float": TYPE_FLOAT, "String": TYPE_STRING,
 	"Vector2": TYPE_VECTOR2, "Vector2i": TYPE_VECTOR2I, "Vector3": TYPE_VECTOR3, "Vector3i": TYPE_VECTOR3I,
-	"Vector4": TYPE_VECTOR4, "Quaternion": TYPE_QUATERNION, "Color": TYPE_COLOR}
+	"Vector4": TYPE_VECTOR4, "Quaternion": TYPE_QUATERNION, "Color": TYPE_COLOR, "Rect2": TYPE_RECT2,
+	"Rect2i": TYPE_RECT2I, "AABB": TYPE_AABB}
 
 
 # What the game is to hand a list back as (PurrRunner.work_start), by the type the worker's function says it returns:
@@ -657,5 +658,5 @@ static func _native_library() -> String:
 		return "libpurr_game.so"
 	var beside := OS.get_executable_path().get_base_dir()
 	if OS.has_feature("macos"):
-		beside = beside.get_base_dir().path_join("Frameworks")
+		beside = beside.get_base_dir().path_join("Resources")
 	return beside.path_join("purr/game" + suffix)

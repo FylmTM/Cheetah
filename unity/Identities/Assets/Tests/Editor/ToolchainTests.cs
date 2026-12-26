@@ -3,6 +3,7 @@
 // one that can't be made says why and what to do, and Play is refused with those words. The source is the server every
 // engine's fetch is held to, on this machine.
 
+#pragma warning disable SYSLIB0014 // A WebClient asks and waits, and every Unity has it
 using System;
 using System.Collections.Generic;
 using System.IO;

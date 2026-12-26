@@ -386,6 +386,7 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	_cur_class = ""
 	_action_map = actions
 	var parsed := []
+	var texts := {}   # class: its script's text
 	# Pre-scan class names, extends and `_ready` simulated bindings so child scripts parse overridden simulated funcs
 	var pre_name := {}
 	var pre_ext := {}
@@ -422,9 +423,7 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 		for e in c.errors:
 			errors.append(e)
 		if c.errors.is_empty():
-			_escape_locals(c, s.text)
-			for d in c.classes:
-				_escape_locals(d, s.text)
+			texts[c.name] = s.text
 			parsed.append(c)
 	# Stop before declaring/lowering if any script failed to parse, so one parse error doesn't drop a class from
 	# `_classes` and cascade into misleading unknown-class errors in other scripts.
@@ -437,6 +436,11 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	for c in parsed:
 		if c.get("extends_path", "") != "" and by_file.has(c.extends_path):
 			c.extends = by_file[c.extends_path].name
+	if not PurrLowerFunctions.new().prepare(self, parsed):
+		return false
+	for c in parsed:
+		for holder in [c] + c.classes:
+			_escape_locals(holder, texts[c.name])
 	data = PurrLowerData.new()
 	var stateless := parsed.filter(func(c): return c.extends in ["SimulatedInput", "SimulatedSystem"])
 	if not data.prepare(self, parsed.filter(func(c): return not c in stateless), stateless):
@@ -651,7 +655,7 @@ func host_names() -> Dictionary:
 		for cls: String in holder:
 			var info: Dictionary = holder[cls]
 			for f: Dictionary in info.funcs + info.get("copies", {}).values():
-				names["%s_%s" % [cls, f.name]] = "%s.%s" % [cls, f.get("property", f.name)]
+				names["%s_%s" % [cls, f.name]] = "%s.%s" % [cls, f.get("inside", f.get("property", f.name))]
 			for b: Dictionary in info.bindings:
 				var said := "%s.%s" % [cls, b.fn]
 				if b.has("sys_name"):
@@ -697,7 +701,8 @@ static func _escape(s: String) -> String:
 # A simulated class: its component, its statics, its signals
 
 const TYPES := {"int": "int", "float": "float", "bool": "bool", "String": "string", "Vector2": "float2",
-	"Vector3": "float3", "Vector4": "float4", "Vector2i": "int2", "Vector3i": "int3", "Quaternion": "quaternion", "Color": "Color"}
+	"Vector3": "float3", "Vector4": "float4", "Vector2i": "int2", "Vector3i": "int3", "Quaternion": "quaternion", "Color": "Color",
+	"Rect2": "Godot.Rect2", "Rect2i": "Godot.Rect2i", "AABB": "Godot.AABB"}
 ## Packed*Array types accepted as Purr List<T>, and the corresponding GDScript array types
 const PACKED_ARRAYS := {
 	"PackedInt32Array": ["List<int>", "Array[int]"],
@@ -4802,7 +4807,8 @@ static func _carried_at(n: Dictionary, at: String, turn: String) -> String:
 
 
 ## What a view call takes: values a `[Shown]` event carries and the runner hands a function as Godot's own
-const VIEW_CALL_TYPES := ["int", "float", "bool", "String", "Vector2", "Vector3", "Vector4", "Vector2i", "Vector3i", "Quaternion", "Color", "Entity", "PlayerID"]
+const VIEW_CALL_TYPES := ["int", "float", "bool", "String", "Vector2", "Vector3", "Vector4", "Vector2i", "Vector3i", "Quaternion", "Color",
+	"Rect2", "Rect2i", "AABB", "Entity", "PlayerID"]
 
 
 # `Simulated.view_call(_play_hit)` / `Simulated.view_call_verified(_play_death)` at the top of `_ready()`: a local
@@ -5024,6 +5030,7 @@ static func _value(v) -> String:
 		TYPE_VECTOR3I: return "int3(%d, %d, %d)" % [v.x, v.y, v.z]
 		TYPE_QUATERNION: return _quat(v)
 		TYPE_COLOR: return "Color(%s, %s, %s, %s)" % [_float(v.r), _float(v.g), _float(v.b), _float(v.a)]
+		TYPE_RECT2, TYPE_RECT2I, TYPE_AABB: return PurrLowerRects.literal(v)
 		TYPE_ARRAY:
 			var items := PackedStringArray()
 			for x in v:

@@ -47,10 +47,11 @@ func _process(_delta: float) -> void:
 	var none: Tile = await Simulated.worker(highest, [] as Array[Tile])
 	var raised: Array[Tile] = await Simulated.worker(DataLand.raised, piece.tiles, top)
 	var down: int = await Simulated.worker(count_down, 5)
+	var all: AABB = await Simulated.worker(around, [AABB(Vector3.ZERO, Vector3.ONE), AABB(Vector3(3, 4, 5), Vector3.ONE)] as Array[AABB])
 	piece.raise(1.0)   # an object of this script's, with its functions
-	_said = "size %d, heights %s, tiles %s, marks %s, by_id %s, best %s, top %s, none %s, raised %s, down %d" % [from.size,
+	_said = "size %d, heights %s, tiles %s, marks %s, by_id %s, best %s, top %s, none %s, raised %s, down %d, around %s" % [from.size,
 		piece.heights, piece.tiles.map(func(t: Tile) -> float: return t.height), piece.tiles[3].marks,
-		piece.by_id.keys(), piece.best.height, top.height, none, raised.map(func(t: Tile) -> float: return t.height), down]
+		piece.by_id.keys(), piece.best.height, top.height, none, raised.map(func(t: Tile) -> float: return t.height), down, all]
 
 
 func build(from: Order) -> Piece:
@@ -84,6 +85,13 @@ static func raised(tiles: Array[Tile], by: Tile) -> Array[Tile]:
 	for t in tiles:
 		t.height += by.height
 	return tiles
+
+
+func around(boxes: Array[AABB]) -> AABB:
+	var all := boxes[0]
+	for box in boxes:
+		all = all.merge(box)
+	return all
 
 
 func count_down(times: int) -> int:

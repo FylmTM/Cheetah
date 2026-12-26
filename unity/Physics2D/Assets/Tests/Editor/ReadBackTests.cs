@@ -44,7 +44,9 @@ namespace Yard2D.EditorTests
                     foreach (var (_, field) in group)
                     {
                         Assert.IsNull(serialized.FindProperty(field.Name), $"{group.Key.Name}.{field.Name} is no serialized property, so no Inspector draws it");
+#pragma warning disable SYSLIB0050 // [NonSerialized] is asked for, and nothing is serialized
                         Assert.IsTrue(field.IsNotSerialized, $"...as it is [NonSerialized]");
+#pragma warning restore SYSLIB0050
                     }
                 }
                 finally

@@ -240,8 +240,9 @@ The field is mutable match state.
 
 ## The types a field may have
 
-- `int`, `float`, `bool`, `String`, vectors (`Vector2`, `Vector3`, `Vector2i`, `Vector3i`), `Quaternion`, `Color`, and
-  their usual methods.
+- `int`, `float`, `bool`, `String`, vectors (`Vector2`, `Vector3`, `Vector2i`, `Vector3i`), `Quaternion`, `Color`,
+  `Rect2`, `Rect2i`, `AABB`, and their usual methods. `AABB.intersects_ray` and `intersects_segment` are refused
+  (`PGD0022`): cast a [ray](physics.md) instead.
 - Enums: `enum ZoneKind { SAFE, REPAIR = 2, HAZARD }`, as field types, dictionary keys and `match` arms.
   Use `ZoneKind` for a helper that takes or returns a zone. Where the signature says `int`, pass or return
   `int(ZoneKind.REPAIR)` to use its number.

@@ -1,0 +1,17 @@
+// The match of godot/tests/lower/kept.gd's lowered Purr (godot_kept_test.c): one Bench, whose answers a singleton
+// copies for the test to read
+
+singleton Answers
+{
+    List<int> said;
+}
+
+event(EarlySpawned) Start(with Main)
+{
+    Spawn(Bench { });
+}
+
+system Copy(Bench b, mut Answers a)
+{
+    a.said = b.said;
+}

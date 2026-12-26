@@ -1110,7 +1110,7 @@ static func _literal_type(e: Dictionary) -> String:
 		"str": return "String"
 		"unary": return _literal_type(e.e)
 		"call":
-			if e.callee.k == "name" and e.callee.id in ["Vector2", "Vector3", "Vector2i", "Vector3i", "Quaternion", "Color", "int", "float", "str"]:
+			if e.callee.k == "name" and e.callee.id in ["Vector2", "Vector3", "Vector2i", "Vector3i", "Quaternion", "Color", "Rect2", "Rect2i", "AABB", "int", "float", "str"]:
 				return "String" if e.callee.id == "str" else e.callee.id
 		"attr":
 			if e.obj.k == "name" and e.obj.id in ["Vector2", "Vector3"]:
@@ -1121,6 +1121,8 @@ static func _literal_type(e: Dictionary) -> String:
 
 
 func _end_line() -> void:
+	if _i > 0 and _toks[_i - 1].k == "dedent":   # A function on lines of its own ended the statement
+		return
 	var more := _accept(";")
 	var t: Dictionary = _peek()
 	if more and t.k != "newline":
@@ -1616,8 +1618,14 @@ func _lambda(t: Dictionary) -> Dictionary:
 	while not _is(_peek(), ")") and _peek().k != "eof":
 		var p := _expect_ident()
 		var param := {"name": p.text, "type": "", "line": p.line, "col": p.col}
-		if _accept(":"):
-			param.type = _type()
+		if _accept(":="):
+			param["default"] = _expr()
+			param.type = _literal_type(param.default)
+		else:
+			if _accept(":"):
+				param.type = _type()
+			if _accept("="):
+				param["default"] = _expr()
 		params.append(param)
 		if not _accept(","):
 			break
@@ -1627,6 +1635,11 @@ func _lambda(t: Dictionary) -> Dictionary:
 		ret = _type()
 	var colon := _expect(":")
 	var body_start: int = colon.get("end", 0)
+	if _peek().k == "newline" and _peek(1).k == "indent":   # On lines of its own, under `var scaled := func(n: int):`
+		var from := _i
+		var block := _suite()
+		return {"k": "lambda", "params": params, "ret": ret, "toks": _toks.slice(from, _i), "raw": "", "body_start": body_start,
+			"body": block, "line": t.line, "col": t.col}
 	var body_toks := []
 	var d := 0
 	while _peek().k != "eof":
@@ -1650,5 +1663,10 @@ func _lambda(t: Dictionary) -> Dictionary:
 		if _i == end and errors.is_empty():
 			made["value"] = value
 		errors.clear()
+		_i = end
+	if _peek().k == "newline" and not body_toks.is_empty() and errors.is_empty():   # The rest of a line a local is given
+		var end := _i
+		_i = end - body_toks.size()
+		made["body"] = _suite()
 		_i = end
 	return made
