@@ -72,18 +72,20 @@ void CheckEventGraphs(UWorld* World)
 	On.Keep(TEXT("Closing"), Timer);
 	Turns(TEXT("Shield"));
 
-	// A function nothing of the match's calls, so it's this machine's here
+	// A function nothing of the match's calls: it's right, and Event Tick's call of it below isn't
 	On.Graph = Patch;
 	TArray<UK2Node_FunctionEntry*> Entry;
 	Patch->GetNodesOfClass(Entry);
 	On.From(Entry[0]);
 	Good(On.Do(On.Set(TEXT("Drawn"))));
-	Bad(On.Do(On.Set(TEXT("Uses"))), TEXT("Patch is this machine's, and Uses is the match's"));
+	Good(On.Do(On.Set(TEXT("Uses"))));
 	On.Graph = Events;
 
 	UK2Node_CustomEvent* Blink = On.Custom(TEXT("Blink"));
 	Good(On.Do(On.Set(TEXT("Drawn"))));
-	Bad(On.Do(On.Set(TEXT("Health"))), TEXT("Blink is this machine's, and Health is the match's"));
+	Good(On.Do(On.Set(TEXT("Health"))));
+	On.Custom(TEXT("Unused")); // Nothing calls it, and nothing is said of it
+	Good(On.Do(On.Set(TEXT("Health"))));
 
 	On.From(On.Add<UK2Node_MatchEvent>([](UK2Node_MatchEvent* Node) { Node->Hears = EMatchHeard::Shown; Node->bLocal = true; }));
 	Good(On.Do(On.Set(TEXT("Drawn"))));
@@ -108,7 +110,7 @@ void CheckEventGraphs(UWorld* World)
 	Bad(Moves, TEXT("the Actor's place is the match's"));
 	Bad(On.Do(On.Call(ABase::StaticClass(), TEXT("Skip"))), TEXT("what Skip changes is the match's"));
 	Bad(On.Do(Own(TEXT("Close"))), TEXT("what Close changes is the match's"));
-	Good(On.Do(Own(TEXT("Patch"))));
+	Bad(On.Do(Own(TEXT("Patch"))), TEXT("Event Tick is this machine's, and what Patch changes is the match's"));
 	UEdGraphNode* Push = On.Do(On.Call(UPurrBodyComponent::StaticClass(), TEXT("AddForce")));
 	On.Wire(On.Get(TEXT("Body")), TEXT("Body"), Push, TEXT("self"));
 	Bad(Push, TEXT("changes is the match's: it does nothing here"));
@@ -119,7 +121,7 @@ void CheckEventGraphs(UWorld* World)
 	Bad(Shut, TEXT("Closing names a timer of the match's"));
 	UEdGraphNode* Blinks = On.Do(TEXT("K2_SetTimerDelegate")); // Unreal's own timer, for this machine's own event
 	On.Wire(Blink, TEXT("OutputDelegate"), Blinks, TEXT("Delegate"));
-	Good(Blinks);
+	Bad(Blinks, TEXT("what Blink changes is the match's"));
 	On.Keep(TEXT("Blinking"), Blinks);
 	Bad(On.Do(On.Call(AActor::StaticClass(), TEXT("SetLifeSpan"))), TEXT("is the match's to say"));
 	Bad(On.Do(On.Call(AActor::StaticClass(), TEXT("K2_DestroyActor"))), TEXT("is the match's to say"));

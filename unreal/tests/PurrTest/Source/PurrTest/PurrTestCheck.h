@@ -94,6 +94,7 @@ void CheckNodes(class UPurrMatch* Match, class UWorld* World);
 
 /** What a Blueprint's Event Tick may not do to the match, said on its nodes. */
 void CheckEventGraphs(class UWorld* World);
+void CheckPlainGraphs(class UWorld* World);
 
 /** What this machine asks of its match, and Blueprints that only a level it goes to has (PurrSessionTest.cpp). */
 void CheckNextLevels(class UPurrMatch* Match, class UWorld* World);

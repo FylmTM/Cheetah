@@ -7650,6 +7650,12 @@ static void check_outsides(const lowering *l, const int first_library)
         if (d->kind != D_CLASS || d->simulated || d->free || d->space || d->unreals || d->shared || d->row_of || !d->body || d->at.file >= first_library) continue;
         const method m = {.name = d->name, .owner = (decl *)(uintptr_t)d};
         shown_names own = {0};
+        bool graphs = false; // What Blueprints that aren't simulated do, which only touches what the match has
+        for (const tok *t = d->body, *const end = cpp_past(d->body - 1); t < end && !graphs; t++) {
+            if (!(graphs = tok_is(t, event_graph) && tok_is(t + 1, "(") && tok_is(t + 2, ")") && tok_is(t + 3, "{"))) continue;
+            check_shown(l, &(method){.name = t->s, .owner = (decl *)(uintptr_t)d, .from = t + 3});
+        }
+        if (graphs) continue;
         check_outside(l, &m, d->body, cpp_past(d->body - 1), &own);
         const int members = own.count;
         for (int k = 0; k < l->prog.bodies.count; k++) {
@@ -7928,8 +7934,10 @@ bool unreal_lower(source *sources, const int count, const unreal_game *game, unr
         pass(&l, game);
     }
     if (diag_error_count() == had) say_result_unset(&l);
-    if (diag_error_count() == had) check_machines(&l);
-    if (diag_error_count() == had) check_outsides(&l, game->own < count ? sources[game->own].file : INT_MAX);
+    if (diag_error_count() == had) {
+        check_machines(&l);
+        check_outsides(&l, game->own < count ? sources[game->own].file : INT_MAX);
+    }
     if (l.lost && diag_error_count() == had)
         diag_error(l.lost_at.line ? l.lost_at : (loc){1, 1, sources[0].file}, "PUE0000: purr can't read this, and has no error that says why, which is purr's mistake. Write it another way, and please report the line");
     sb map = {0};

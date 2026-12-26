@@ -1,0 +1,16 @@
+Till.h:25:30: error: PUE0006: PurrEventGraph is this machine's, and Coins is the match's, which writes over this
+   25 | 		ATill* It1 = nullptr; It1->Coins = 0;
+      | 		                           ^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Till.h:26:30: error: PUE0006: PurrEventGraph is this machine's, and what Spend changes (Coins) is the match's, which writes over this
+   26 | 		ATill* It2 = nullptr; It2->Spend();
+      | 		                           ^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Till.h:27:30: error: PUE0006: PurrEventGraph is this machine's, and the Actor's place (SetActorLocation) is the match's, which writes over this
+   27 | 		ATill* It3 = nullptr; It3->SetActorLocation();
+      | 		                           ^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Till.h:28:30: error: PUE0006: when an Actor of the match's ends is the match's to say, and PurrEventGraph is this machine's
+   28 | 		ATill* It4 = nullptr; It4->Destroy();
+      | 		                           ^
+      = note: write Destroy() in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
