@@ -30,6 +30,27 @@ namespace Identities.EditorTests
             Assert.AreEqual("C# Assembly-CSharp 1079 ms, C# others x2 500 ms, post-process Assembly-CSharp 362 ms", PurrTimes.Steps(profile));
         }
 
+        // MSBuild's profile, as Unity 7's compile leaves it: a step has no name but its project's, around it on its thread
+        [Test]
+        public void ACompileOfUnity7IsSaidByAssemblyToo()
+        {
+            string Row(int thread, int at, int took, string name, string args = "") =>
+                $"{{ \"pid\": 7948, \"tid\": {thread}, \"ts\": {at}, \"dur\": {took}, \"ph\": \"X\", \"name\": \"{name}\", \"args\": {{{args}}} }}";
+            string Project(string path, string after = " (38)") => $"Project \\\"{path}\\\"{after}";
+            var profile = "[\n" + string.Join(",\n",
+                Row(1, 0, 900, Project("C:\\\\My {game}\\\\Library\\\\Assembly-CSharp.gen.csproj", " (-1) evaluation")),
+                Row(1, 1000, 900000, Project("C:\\\\My {game}\\\\Library\\\\Assembly-CSharp.gen.csproj"), "\"targets\": \"GetTargetFrameworks;Build\""),
+                Row(2, 1000, 700000, Project("/home/me/game/Assets/Secret.Game.gen.csproj"), "\"targets\": \"Build\""),
+                Row(2, 800000, 300000, Project("Main.EntryPoint.csproj"), "\"targets\": \"Publish\""),
+                Row(1, 2000, 500000, "Csc"),
+                Row(1, 502000, 100000, "ILPostProcessingTask"),
+                Row(2, 2000, 400000, "Csc"),
+                Row(2, 800001, 200000, "Csc"),
+                Row(3, 2000, 400000, "Csc"), // In no project
+                Row(1, 700000, 50, "Copy")) + "\n]";
+            Assert.AreEqual("C# others x2 600 ms, C# Assembly-CSharp 500 ms, post-process Assembly-CSharp 100 ms", PurrTimes.Steps(profile));
+        }
+
         [Test]
         public void TheLastFiftyAreKeptInTheOrderTheyStarted()
         {
