@@ -1,0 +1,28 @@
+settings
+{
+    title = "BodyRewind2D";
+    tickRate = 60;
+}
+
+scene Main { }
+
+component Target2D
+{
+    bool Shootable;
+}
+
+event(EarlySpawned) Target2D_Setup(with Main)
+{
+    Spawn(Target2D, Box2D.Body);
+}
+
+event(Spawned) Target2D_Begin(mut Box2D.Body body, with Target2D)
+{
+    body.rewind = true;
+}
+
+[Tick]
+system Target2D_Look(Box2D.Body body, mut Target2D target2D)
+{
+    target2D.Shootable = body.rewind;
+}

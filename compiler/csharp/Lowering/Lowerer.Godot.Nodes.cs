@@ -162,8 +162,9 @@ namespace PurrNet.Cheetah.CSharp
                 }
                 else if (symbol.Name == "Rewind" && self)
                 {
-                    if (IsGodot3DBody(nodeType)) f.GodotBody3D = Max(f.GodotBody3D, Access.Read);
-                    else if (IsGodot2DBody(nodeType)) f.GodotBody2D = Max(f.GodotBody2D, Access.Read);
+                    var acc = IsWritten(node) || IsDeconstructedInto(node) ? Access.Write : Access.Read;
+                    if (IsGodot3DBody(nodeType)) f.GodotBody3D = Max(f.GodotBody3D, acc);
+                    else if (IsGodot2DBody(nodeType)) f.GodotBody2D = Max(f.GodotBody2D, acc);
                 }
                 return;
             }
@@ -238,6 +239,15 @@ namespace PurrNet.Cheetah.CSharp
                 godotHasLayers = true;
                 f.World = Max(f.World, IsWritten(node) ? Access.Write : Access.Read);
             }
+        }
+
+        // `(Rewind, _) = (true, 1);`: a field, so a deconstruction can set it, as it can't a property (Forms.Tuples)
+        static bool IsDeconstructedInto(ExpressionSyntax e)
+        {
+            SyntaxNode at = e;
+            while (at.Parent is ParenthesizedExpressionSyntax || at.Parent is ArgumentSyntax { Parent: TupleExpressionSyntax _ } || at is ArgumentSyntax)
+                at = at.Parent;
+            return at is TupleExpressionSyntax && at.Parent is AssignmentExpressionSyntax set && set.Left == at;
         }
 
         // A character's casts meet what its mask has: its component's too

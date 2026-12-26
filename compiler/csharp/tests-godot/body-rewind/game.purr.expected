@@ -1,0 +1,61 @@
+settings
+{
+    title = "BodyRewind";
+    tickRate = 60;
+}
+
+component Guard
+{
+    int Hits;
+}
+
+event(Spawned) Guard_Begin(mut Box3D.Body body, with Guard)
+{
+    body.rewind = true;
+}
+
+command() Guard_Reset(mut Box3D.Body body, mut Guard guard, with ownership)
+{
+    body.rewind = true;
+    guard.Hits = 0;
+}
+
+scene Main { }
+
+component Target
+{
+    bool Shootable;
+}
+
+event(EarlySpawned) Target_Setup(with Main)
+{
+    Spawn(Target, Box3D.Body);
+    Spawn(Guard, Box3D.Body, Godot.Character3D);
+}
+
+event(Spawned) Target_Begin(mut Box3D.Body body, with Target)
+{
+    body.rewind = true;
+}
+
+command() Target_Dodge(mut Box3D.Body body, with Target, with ownership)
+{
+    Target_Hide();
+}
+
+[Tick]
+system Target_Look(Box3D.Body body, mut Target target)
+{
+    target.Shootable = body.rewind;
+}
+
+[Each]
+event(PlayerJoined) Targets_Join(mut Box3D.Body body, with Target)
+{
+    body.rewind = true;
+}
+
+void Target_Hide() given (mut Box3D.Body body)
+{
+    body.rewind = false;
+}

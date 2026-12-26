@@ -1629,6 +1629,9 @@ namespace PurrNet.Cheetah.CSharp
                         if (IsGodotHost && symbol is IPropertySymbol && IsGodot(symbol.ContainingType)
                             && (SelfEntity(access.Expression, f) || IsGodotEntityNode(symbol.ContainingType)))
                             return;
+                        // (`Rewind` is the body's too, though a field of the simulated base)
+                        if (IsGodotHost && symbol is IFieldSymbol { Name: "Rewind" } && IsGodotNodeBase(symbol.ContainingType) && SelfEntity(access.Expression, f))
+                            return;
                         if (OwnerWritten(f, access, symbol))
                             return;
                         e = Strip(access.Expression);
