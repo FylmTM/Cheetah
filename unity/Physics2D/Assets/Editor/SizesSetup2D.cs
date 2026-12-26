@@ -41,15 +41,11 @@ namespace Yard2D.Editor
                 var crate = Made<BoxCollider2D>("ShapedCrate", new Vector3(x + 30, 0.5f, 0), Vector3.one);
                 crate.size = Vector2.one;
                 crate.gameObject.AddComponent<Rigidbody2D>().mass = 2;
-                if (prefix == "")
+                var kind = 0;
+                foreach (var one in new Collider2D[] { box, ball, pill, crate })
                 {
-                    var its = new GameObject("Shaper").AddComponent<Shaper2D>();
-                    (its.box, its.ball, its.pill, its.crate) = (box, ball, pill, crate);
-                }
-                else
-                {
-                    var theirs = new GameObject("UnityShaper").AddComponent<UnityShaper2D>();
-                    (theirs.box, theirs.ball, theirs.pill, theirs.crate) = (box, ball, pill, crate);
+                    if (prefix == "") one.gameObject.AddComponent<Shaper2D>().kind = kind++;
+                    else one.gameObject.AddComponent<UnityShaper2D>().kind = kind++;
                 }
             }
             Setup.Simulated(scene);
