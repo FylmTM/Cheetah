@@ -30,6 +30,28 @@ namespace Identities.EditorTests
             Assert.AreEqual(to, PurrUpdate.To(from, "0.37.0"));
         }
 
+        // Scripts that don't compile keep the old version's loaded over the new one's files
+        [Test]
+        public void NothingIsBuiltUntilTheUpdatesScriptsLoad()
+        {
+            Assert.IsNull(PurrUpdate.Unloaded);
+            var loaded = PurrUpdate.Loaded;
+            PurrBuild.Changed();
+            Assert.IsTrue(PurrBuild.Stale());
+            PurrUpdate.Loaded = "0.0.1-before";
+            try
+            {
+                Assert.AreEqual(loaded, PurrUpdate.Unloaded);
+                Assert.IsFalse(PurrBuild.Stale());
+                StringAssert.Contains($"PurrNet Cheetah {loaded} loads once every script compiles", PurrBuild.Describe());
+            }
+            finally
+            {
+                PurrUpdate.Loaded = loaded;
+            }
+            Assert.IsTrue(PurrBuild.Stale(), "the build is still owed");
+        }
+
         [TestCase(Url)]
         [TestCase("git+" + Url)]
         [TestCase(Url + "?path=/Cheetah#v0.36.0")]
