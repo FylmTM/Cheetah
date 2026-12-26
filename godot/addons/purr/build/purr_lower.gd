@@ -385,6 +385,7 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	_cur_class = ""
 	_action_map = actions
 	var parsed := []
+	var texts := {}   # class: its script's text
 	# Pre-scan class names, extends and `_ready` simulated bindings so child scripts parse overridden simulated funcs
 	var pre_name := {}
 	var pre_ext := {}
@@ -421,9 +422,7 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 		for e in c.errors:
 			errors.append(e)
 		if c.errors.is_empty():
-			_escape_locals(c, s.text)
-			for d in c.classes:
-				_escape_locals(d, s.text)
+			texts[c.name] = s.text
 			parsed.append(c)
 	# Stop before declaring/lowering if any script failed to parse, so one parse error doesn't drop a class from
 	# `_classes` and cascade into misleading unknown-class errors in other scripts.
@@ -436,6 +435,11 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	for c in parsed:
 		if c.get("extends_path", "") != "" and by_file.has(c.extends_path):
 			c.extends = by_file[c.extends_path].name
+	if not PurrLowerFunctions.new().prepare(self, parsed):
+		return false
+	for c in parsed:
+		for holder in [c] + c.classes:
+			_escape_locals(holder, texts[c.name])
 	data = PurrLowerData.new()
 	var stateless := parsed.filter(func(c): return c.extends in ["SimulatedInput", "SimulatedSystem"])
 	if not data.prepare(self, parsed.filter(func(c): return not c in stateless), stateless):
@@ -650,7 +654,7 @@ func host_names() -> Dictionary:
 		for cls: String in holder:
 			var info: Dictionary = holder[cls]
 			for f: Dictionary in info.funcs + info.get("copies", {}).values():
-				names["%s_%s" % [cls, f.name]] = "%s.%s" % [cls, f.get("property", f.name)]
+				names["%s_%s" % [cls, f.name]] = "%s.%s" % [cls, f.get("inside", f.get("property", f.name))]
 			for b: Dictionary in info.bindings:
 				var said := "%s.%s" % [cls, b.fn]
 				if b.has("sys_name"):

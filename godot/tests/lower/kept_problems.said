@@ -1,0 +1,7 @@
+14:6 `twice.call(...)`
+16:8 give it to `filter`
+17:2 choose with `if`
+19:20 `func(k: int)`
+22:31 `var shown := twice.call(...)`
+24:14 `note.call(seen)`
+27:16 `func(k: int) -> int:`
