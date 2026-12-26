@@ -4,16 +4,14 @@ using UnityEngine;
 
 namespace Yard
 {
-    // Sets the own size of the colliders of its fields as the match goes (the Sizes scene): a box, a ball and a capsule of
+    // Sets the own size of its object's collider as the match goes (the Sizes scene), by `kind`: a box, a ball and a capsule of
     // scaled objects with no body, and the box of a crate that rests on a floor. It asks how high each is by rays down at its
     // middle, 0.7 along x and 0.7 along z, as its twin does Unity's own (UnityShaper)
     public class Shaper : SimulatedIdentity
     {
         public const int Every = 40, Stages = 5, Rays = 3;
 
-        public BoxCollider box, crate;
-        public SphereCollider ball;
-        public CapsuleCollider pill;
+        public int kind;
         public List<float> tops = new List<float>();
         public int ticks;
 
@@ -21,28 +19,33 @@ namespace Yard
         void Shape()
         {
             ticks += 1;
-            if (ticks >= (Stages + 1) * Every || box == null || ball == null || pill == null || crate == null) return;
+            if (ticks >= (Stages + 1) * Every) return;
             var stage = ticks / Every;
             if (ticks % Every == 0)
             {
-                box.size = BoxSize(stage);
-                box.center = BoxCenter(stage);
-                ball.radius = Radius(stage);
-                pill.height = Height(stage);
-                pill.radius = stage == 2 ? 1 : 0.5f;
-                pill.direction = Direction(stage);
-                crate.size = Vector3.one * Crate(stage);
+                if (kind == 0)
+                {
+                    var box = GetComponent<BoxCollider>();
+                    box.size = BoxSize(stage);
+                    box.center = BoxCenter(stage);
+                }
+                else if (kind == 1)
+                    GetComponent<SphereCollider>().radius = Radius(stage);
+                else if (kind == 2)
+                {
+                    // (its direction first: set last, Unity's keeps the scale its size had along the axis before)
+                    var pill = GetComponent<CapsuleCollider>();
+                    pill.direction = Direction(stage);
+                    pill.height = Height(stage);
+                    pill.radius = stage == 2 ? 1 : 0.5f;
+                }
+                else
+                    GetComponent<BoxCollider>().size = Vector3.one * Crate(stage);
             }
             if (ticks % Every != Every - 2) return;
-            Ask(box.transform.position);
-            Ask(ball.transform.position);
-            Ask(pill.transform.position);
-            tops.Add(Top(crate.transform.position));
-        }
-
-        void Ask(Vector3 at)
-        {
+            var at = transform.position;
             tops.Add(Top(at));
+            if (kind == 3) return;
             tops.Add(Top(at + new Vector3(0.7f, 0, 0)));
             tops.Add(Top(at + new Vector3(0, 0, 0.7f)));
         }

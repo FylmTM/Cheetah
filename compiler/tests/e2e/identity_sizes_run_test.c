@@ -74,7 +74,7 @@ PURR_TEST(identity_sizes_run_a_capsule_turned)
     tick_to(12);
     PURR_CHECK(!the_Pill().along && the_Pill().up && the_Pill().direction == 0);
     tick_to(17);
-    PURR_CHECK(!the_Pill().along && !the_Pill().up);
+    PURR_CHECK(!the_Pill().along && the_Pill().up); // -4 is as long as 4, as in Unity
     purr_world_free(&world);
 }
 

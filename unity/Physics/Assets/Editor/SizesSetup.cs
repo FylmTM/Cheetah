@@ -38,15 +38,11 @@ namespace Yard.Editor
                 Made<BoxCollider>("ShapedFloor", new Vector3(x, -0.5f, 30), Vector3.one).size = new Vector3(8, 1, 8);
                 var crate = Made<BoxCollider>("ShapedCrate", new Vector3(x, 0.5f, 30), Vector3.one);
                 crate.gameObject.AddComponent<Rigidbody>().mass = 2;
-                if (prefix == "")
+                var kind = 0;
+                foreach (var one in new Collider[] { box, ball, pill, crate })
                 {
-                    var its = new GameObject("Shaper").AddComponent<Shaper>();
-                    (its.box, its.ball, its.pill, its.crate) = (box, ball, pill, crate);
-                }
-                else
-                {
-                    var theirs = new GameObject("UnityShaper").AddComponent<UnityShaper>();
-                    (theirs.box, theirs.ball, theirs.pill, theirs.crate) = (box, ball, pill, crate);
+                    if (prefix == "") one.gameObject.AddComponent<Shaper>().kind = kind++;
+                    else one.gameObject.AddComponent<UnityShaper>().kind = kind++;
                 }
             }
             Setup.Simulated(scene);

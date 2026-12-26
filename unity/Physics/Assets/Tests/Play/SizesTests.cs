@@ -6,6 +6,7 @@
 #if UNITY_EDITOR
 using System;
 using System.Collections;
+using System.Linq;
 using NUnit.Framework;
 using PurrNet.Cheetah.Unity;
 using UnityEditor.SceneManagement;
@@ -26,7 +27,7 @@ namespace Yard.Tests
         public IEnumerator StartTheMatch()
         {
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode(Scene, new LoadSceneParameters(LoadSceneMode.Single));
-            Assert.IsNotNull(GameObject.Find("Shaper"), "the Sizes scene has the Shaper");
+            Assert.IsNotNull(GameObject.Find("ShapedBox"), "the Sizes scene has the box");
             Runners.Make().physicsMirror = PhysicsMirror.WhenAsked; // (Unity's colliders are told what the match's have)
             runner = Object.FindAnyObjectByType<PurrRunner>();
             Assert.IsTrue(runner.running, "the game started: Library/Purr has the build the run before this one made");
@@ -42,20 +43,23 @@ namespace Yard.Tests
         [UnityTest]
         public IEnumerator CollidersAreAsLargeAsTheirCodeSets()
         {
-            var mine = GameObject.Find("Shaper").GetComponent<Shaper>();
-            var theirs = GameObject.Find("UnityShaper").GetComponent<UnityShaper>();
-            const int each = 3 * Shaper.Rays + 1, asked = (Shaper.Stages + 1) * each;
+            string[] names = { "ShapedBox", "ShapedBall", "ShapedPill", "ShapedCrate" };
+            var mine = names.Select(name => GameObject.Find(name).GetComponent<Shaper>()).ToArray();
+            var theirs = names.Select(name => GameObject.Find("Unity" + name).GetComponent<UnityShaper>()).ToArray();
+            var box = mine[0].GetComponent<BoxCollider>();
+            int Each(int kind) => kind == 3 ? 1 : Shaper.Rays;
+            bool Asked() => Enumerable.Range(0, 4).All(kind => mine[kind].tops.Count >= (Shaper.Stages + 1) * Each(kind) && theirs[kind].tops.Count >= (Shaper.Stages + 1) * Each(kind));
             var started = Time.realtimeSinceStartup;
             var told = 0; // The stages in which Unity's collider of the simulation's box had the box's size
-            for (var last = -1; mine.tops.Count < asked || theirs.tops.Count < asked;)
+            for (var last = -1; !Asked();)
             {
-                if (Time.realtimeSinceStartup - started > 40) Assert.Fail($"Waited 40 seconds for both to be asked: {mine.tops.Count} and {theirs.tops.Count} of {asked}");
-                var stage = mine.ticks / Shaper.Every;
-                if (stage != last && mine.ticks % Shaper.Every > Shaper.Every / 2)
+                if (Time.realtimeSinceStartup - started > 40) Assert.Fail("Waited 40 seconds for all to be asked: " + string.Join(", ", names.Select((name, i) => $"{name} {mine[i].tops.Count} and {theirs[i].tops.Count}")));
+                var stage = mine[0].ticks / Shaper.Every;
+                if (stage != last && mine[0].ticks % Shaper.Every > Shaper.Every / 2)
                 {
                     last = stage;
-                    if (mine.box.size == Shaper.BoxSize(stage)) told++;
-                    else Debug.Log($"[measured] stage {stage}: Unity's box of the simulation's is {mine.box.size}");
+                    if (box.size == Shaper.BoxSize(stage)) told++;
+                    else Debug.Log($"[measured] stage {stage}: Unity's box of the simulation's is {box.size}");
                 }
                 yield return null;
             }
@@ -63,13 +67,16 @@ namespace Yard.Tests
             for (var stage = 0; stage <= Shaper.Stages; stage++)
             {
                 var said = $"[measured] stage {stage}:";
-                for (var i = 0; i < each; i++)
+                for (var kind = 0; kind < 4; kind++)
                 {
-                    var at = stage * each + i;
-                    said += $" {mine.tops[at]:0.000}";
-                    if (Mathf.Abs(mine.tops[at] - theirs.tops[at]) < (i == each - 1 ? 0.03f : 0.01f)) continue;
-                    said += $" (Unity's {theirs.tops[at]:0.000})";
-                    wrong++;
+                    for (var i = 0; i < Each(kind); i++)
+                    {
+                        var (top, its) = (mine[kind].tops[stage * Each(kind) + i], theirs[kind].tops[stage * Each(kind) + i]);
+                        said += $" {top:0.000}";
+                        if (Mathf.Abs(top - its) < (kind == 3 ? 0.03f : 0.01f)) continue;
+                        said += $" (Unity's {its:0.000})";
+                        wrong++;
+                    }
                 }
                 Debug.Log(said);
             }

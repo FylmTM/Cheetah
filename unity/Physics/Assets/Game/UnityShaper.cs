@@ -7,9 +7,7 @@ namespace Yard
     // Unity's own physics. Plain C#, which Unity runs: no simulated class.
     public class UnityShaper : MonoBehaviour
     {
-        public BoxCollider box, crate;
-        public SphereCollider ball;
-        public CapsuleCollider pill;
+        public int kind;
         public List<float> tops = new List<float>();
         public int ticks;
 
@@ -20,24 +18,32 @@ namespace Yard
             var stage = ticks / Shaper.Every;
             if (ticks % Shaper.Every == 0)
             {
-                box.size = Shaper.BoxSize(stage);
-                box.center = Shaper.BoxCenter(stage);
-                ball.radius = Shaper.Radius(stage);
-                pill.height = Shaper.Height(stage);
-                pill.radius = stage == 2 ? 1 : 0.5f;
-                pill.direction = Shaper.Direction(stage);
-                crate.size = Vector3.one * Shaper.Crate(stage);
+                if (kind == 0)
+                {
+                    var box = GetComponent<BoxCollider>();
+                    box.size = Shaper.BoxSize(stage);
+                    box.center = Shaper.BoxCenter(stage);
+                }
+                else if (kind == 1)
+                    GetComponent<SphereCollider>().radius = Shaper.Radius(stage);
+                else if (kind == 2)
+                {
+                    // (its direction first: set last, Unity's keeps the scale its size had along the axis before)
+                    var pill = GetComponent<CapsuleCollider>();
+                    pill.direction = Shaper.Direction(stage);
+                    pill.height = Shaper.Height(stage);
+                    pill.radius = stage == 2 ? 1 : 0.5f;
+                }
+                else
+                {
+                    GetComponent<BoxCollider>().size = Vector3.one * Shaper.Crate(stage);
+                    GetComponent<Rigidbody>().WakeUp(); // (one asleep stays where it was, sunk in the floor)
+                }
             }
             if (ticks % Shaper.Every != Shaper.Every - 2) return;
-            Ask(box.transform.position);
-            Ask(ball.transform.position);
-            Ask(pill.transform.position);
-            tops.Add(Top(crate.transform.position));
-        }
-
-        void Ask(Vector3 at)
-        {
+            var at = transform.position;
             tops.Add(Top(at));
+            if (kind == 3) return;
             tops.Add(Top(at + new Vector3(0.7f, 0, 0)));
             tops.Add(Top(at + new Vector3(0, 0, 0.7f)));
         }
