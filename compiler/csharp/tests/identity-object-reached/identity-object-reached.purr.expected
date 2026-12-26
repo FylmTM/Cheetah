@@ -1,0 +1,75 @@
+component Door
+{
+    Entity byName;
+    Entity byFace;
+    int age;
+    // its object turned off: how often `Open` was stopped
+    int openStops;
+}
+
+[Tick]
+system Door_Tick(mut Door door, without UnityEngine.Inactive)
+{
+    door.age++;
+    if (door.age == 2) Door_Open();
+}
+
+// Unity stops every coroutine of an object turned off
+event(UnityEngine.Disabling) Door_TurnedOff(mut Door of, without UnityEngine.Inactive)
+{
+    of.openStops += 1;
+}
+
+component Hand
+{
+    Entity<Door> door;
+}
+
+[Tick]
+system Hand_Tick(Hand hand, World world, without UnityEngine.Inactive)
+{
+    if (IOpens_has(hand.door, world)) IOpens_Use_any() at hand.door;
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup_Make(with Main)
+{
+    Spawn(Door);
+    Spawn(Hand);
+}
+
+async void Door_Open() given (Door door)
+{
+    var stops = door.openStops;
+    await Wait.Seconds(0.5);
+    if (door.openStops != stops) return;
+    door.byName.Send(UnityEngine.Disabling { });
+    door.byName.Add(UnityEngine.InactiveSelf, UnityEngine.Inactive);
+}
+
+void Door_Use() given (Door door)
+{
+    door.byFace.Send(UnityEngine.Disabling { });
+    door.byFace.Add(UnityEngine.InactiveSelf, UnityEngine.Inactive);
+}
+
+// `IOpens.Use` called for an entity: the body that runs for its class
+void IOpens_Use_any() given (Entity self) = Door: Door_Use;
+
+// Whether the entity is an `IOpens`: whether it has the class that implements it
+bool IOpens_has(Entity self, World world)
+{
+    return world.Has<Door>(self);
+}
+
+// Unity's objects that are off: an entity has InactiveSelf while `activeSelf` is false, and Inactive while
+// `activeInHierarchy` is (what Unity runs no method of); Unawoken while it was never on (Unity sent it no
+// Awake). A turn sends it Enabling or Disabling where Unity's messages hear them
+namespace UnityEngine
+{
+    [Sparse] component InactiveSelf { }
+    component Inactive { }
+    [Sparse] component Unawoken { }
+    event Disabling { }
+}
