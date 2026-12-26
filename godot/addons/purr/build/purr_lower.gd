@@ -178,7 +178,6 @@ var _view_events: Array = []  # [{name, fields: [{name, purr}], file, line}] for
 var _tick_entries: Array = [] # [{cls, fn, sys_name}]: every tick, for `.after(...)`/`.before(...)` of a function or a class
 var _event_entries := {}      # purr_event: [{cls, fn, sys_name}] for event handler ordering
 var _behavior_trees := {}     # "<Class>.<field>": {cls, field, place, run, root, leaves, used, bad, file, line, col}
-var _state_machines := {}     # "<Class>.<field>": {cls, field, key, state, enum, place, run, states, used, bad, file, line, col}
 var _animator_classes := {}       # cls: true (classes that declare a PurrAnimator field and need Animator.Animated)
 var animator_uses := []           # the names scripts use of an animator, as purr checks them (PurrBuildAnimator.write)
 var animator_players := []        # {controller, classes}: the classes of each node that plays one
@@ -483,11 +482,11 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	_input_taken(ordered + system_scripts)
 	_declare_world_signals()
 	_discover_behavior_trees(ordered)
-	_discover_state_machines(ordered)
 	_find_levels(ordered + system_scripts)
 	var everywhere := scene.duplicate()   # the nodes of every scene the match has: the main scene's, and its levels'
 	for k in range(1, levels.size()):
 		everywhere.append_array(levels[k].scene)
+	var spawners := _spawners(scene)   # before the scenes' own physics is looked at: what they spawn may have it
 	for n in everywhere:
 		if n.get("body", {}).size() > 0:
 			physics = true
@@ -533,7 +532,6 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	_signal_events()
 	_plan_copies(ordered)
 	_inherit_bindings(ordered)
-	_check_state_bindings()
 	_index_order_targets(ordered, system_scripts)
 	for c in ordered:
 		if _classes.has(c.name):
@@ -563,7 +561,6 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	_check_early()
 	_input_functions()
 	_emit_behavior_trees()
-	_emit_state_machines()
 	_settle_sides()
 	_emit_by_class()
 	moves = PurrLowerCarried.moves("\n".join(_out))
@@ -588,6 +585,8 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 		_emit(PurrLowerVehicle.driven(), "", 0)
 	if wheels_shown:
 		_emit(PurrLowerVehicle.SHOWN.replace("\r", ""), "", 0)
+	if spawners.any:
+		_emit(PurrLowerSpawner.text(spawners.made), "", 0)
 	_heard_taps()
 	_godot_helpers()
 	_actions()
@@ -713,10 +712,9 @@ func host_names() -> Dictionary:
 	for own in _inputs.values():
 		for f in own.funcs:
 			names["%s_%s" % [own.name, f.name]] = "%s.%s" % [own.name, f.name]
-	# ...and what runs a behavior tree or a state machine, by the variable that holds it
-	for held in [_behavior_trees, _state_machines]:
-		for key: String in held:
-			names[held[key].run] = key + ".run"
+	# ...and what runs a behavior tree, by the variable that holds it
+	for key: String in _behavior_trees:
+		names[_behavior_trees[key].run] = key + ".run"
 	return names
 
 
@@ -1544,7 +1542,7 @@ func _not_in_result(t: String) -> String:
 			return "Dictionary by %s" % g[1]
 		var key := _not_in_result(g[1])
 		return key if key != "" else _not_in_result(g[2])
-	if t.begins_with("Entity") or t in ["PackedScene", "Audience", "VisibilityGroup", "PlayerCamera", "TrackedTransform", "StateMachine"]:
+	if t.begins_with("Entity") or t in ["PackedScene", "Audience", "VisibilityGroup", "PlayerCamera", "TrackedTransform"]:
 		return t
 	return ""
 
@@ -1692,7 +1690,7 @@ func _validate_bindings(c: Dictionary) -> void:
 
 static func _watchable(ftype: String) -> bool:
 	return not (ftype == "String" or ftype.begins_with("Array") or ftype.begins_with("Dictionary") or ftype.begins_with("Packed") \
-			or ftype in ["Geometry.Mesh", "Navigation.NavMesh", "Navigation.Path", "BehaviorTree", "StateMachine", "PurrAnimator"])
+			or ftype in ["Geometry.Mesh", "Navigation.NavMesh", "Navigation.Path", "BehaviorTree", "PurrAnimator"])
 
 
 func _validate_changed_binding(info: Dictionary, c: Dictionary, b: Dictionary, attempted_bound: Dictionary) -> void:
@@ -2434,14 +2432,12 @@ func _class(c: Dictionary) -> void:
 	for sf in c.get("statics", []):
 		if sf.name.begins_with("_") and not sf.get("in_match", false):
 			continue
-		# A tree's and a machine's own state go in the class's component: where the node is in that tree, and which state
-		# it last entered and since when
-		var form_key := "%s.%s" % [c.name, sf.name]
-		var form: Dictionary = _behavior_trees.get(form_key, _state_machines.get(form_key, {}))
+		# A tree's own state goes in the class's component: where the node is in that tree
+		var form: Dictionary = _behavior_trees.get("%s.%s" % [c.name, sf.name], {})
 		if not form.is_empty() and not form.bad:
-			body.append("    %s %s;" % ["BehaviorTrees.Mind" if _behavior_trees.has(form_key) else "StateMachines.Machine", form.place])
+			body.append("    BehaviorTrees.Mind %s;" % form.place)
 			from.append(sf.line)
-		if not form.is_empty() or sf.type in ["BehaviorTree", "StateMachine"] or _is_bt_expr(sf.value) or _is_sm_expr(sf.value):
+		if not form.is_empty() or sf.type == "BehaviorTree" or _is_bt_expr(sf.value):
 			continue   # one that's bad was refused as it was discovered, with what to write
 		var line := _field_decl_line(c, sf, true)
 		if line != "":
@@ -3322,15 +3318,13 @@ func _find_levels(classes: Array) -> void:
 
 # Every function is lowered: says where the match's side and this machine's meet, and takes out what only this machine calls
 func _settle_sides() -> void:
-	for forms: Dictionary in [_behavior_trees, _state_machines]:
-		for form in forms.values():
-			if form.bad or not form.used:
-				continue
-			var at := {"file": form.file, "sites": [], "viewed": []}
-			for m in form.leaves if form.has("leaves") else form.at:
-				var place: Dictionary = form.at.get(m, form) if form.has("at") else form
-				at.sites.append({"key": "%s.%s" % [form.cls, m], "line": place.line, "col": place.get("col", 1)})
-			sides.roots.append(at)
+	for tree: Dictionary in _behavior_trees.values():
+		if tree.bad or not tree.used:
+			continue
+		var at := {"file": tree.file, "sites": [], "viewed": []}
+		for m in tree.leaves:
+			at.sites.append({"key": "%s.%s" % [tree.cls, m], "line": tree.line, "col": tree.get("col", 1)})
+		sides.roots.append(at)
 	var out := sides.settle(self)
 	out.sort_custom(func(a: String, b: String) -> bool: return sides.helpers[a].from > sides.helpers[b].from)
 	for key: String in out:
@@ -3948,7 +3942,7 @@ func _classes_on(n: Dictionary) -> Array:
 # Whether a node is scenery, which nothing moves but a node above it and no code of the match's is on: the runner has
 # nothing to show of it
 static func _still(n: Dictionary) -> bool:
-	return not n.has("wheel") and not n.has("moved") and n.get("class", "") == "" and n.get("components", []).is_empty() and n.body.get("type", "") == "Static"
+	return not n.has("wheel") and not n.has("moved") and not n.has("spawner") and n.get("class", "") == "" and n.get("components", []).is_empty() and n.body.get("type", "") == "Static"
 
 
 # The components of a node's SimulatedComponent children, which go on its entity, with the Inspector's values; each is
@@ -4141,7 +4135,7 @@ func _place_3d(n: Dictionary, position: String, rotation: String) -> Array:
 	var body: Dictionary = n.get("body", {})
 	if body.is_empty():
 		# No class of its own: a plain Node3D is an entity only where it carries components
-		if n.get("class", "") == "" and n.get("components", []).is_empty():
+		if n.get("class", "") == "" and n.get("components", []).is_empty() and not n.has("spawner"):
 			return []
 		return ["Transform { localPosition = %s, localRotation = %s, localScale = %s }" % [position, rotation, _float3(n.scale)]]
 	var settings := body_settings_3d(body)
@@ -4382,7 +4376,7 @@ static func body_settings_2d(body: Dictionary) -> Array:
 func _place_2d(n: Dictionary, position: String, angle: String) -> Array:
 	var body: Dictionary = n.get("body", {})
 	if body.is_empty():
-		if n.get("class", "") == "":
+		if n.get("class", "") == "" and not n.has("spawner"):
 			return []
 		var p2: Vector2 = n.get("position", Vector2.ZERO)
 		var sc2: Vector2 = n.get("scale", Vector2.ONE)
@@ -4848,6 +4842,40 @@ func scene_of(path: String) -> int:
 	if _classes.has(info.get("class", "")):
 		_field_values(info.class, info.get("fields", {}))
 	return i
+
+
+# The player spawners of the match's scenes (PurrLowerSpawner): each given its scene's number, and what is wrong with one
+# said. {any: whether there is one, made: the scenes they spawn, for PurrLowerSpawner.text}
+func _spawners(scene: Array) -> Dictionary:
+	var made := {}
+	var any := false
+	var was := _file
+	for k in maxi(levels.size(), 1):
+		_file = levels[k].path if k > 0 else _scene_file()
+		for n: Dictionary in levels[k].scene if k > 0 else scene:
+			if not n.has("spawner"):
+				continue
+			any = true
+			if n.spawner.path == "":
+				warnings.append({"file": _file, "line": 0, "col": 0, "code": PurrLowerSpawner.CODE, "message": PurrLowerSpawner.empty(n)})
+				continue
+			var number := scene_of(n.spawner.path)
+			var cls: String = _scene_info[number].get("class", "")
+			if not _classes.has(cls):
+				cls = ""
+			var problem := PurrLowerSpawner.problem(n, cls, cls != "" and put_flat(_classes[cls].base))
+			if problem != "":
+				_error(0, 0, PurrLowerSpawner.CODE, problem)
+				continue
+			n.spawner["scene"] = number
+			if not _spawned.has(cls):
+				_spawned[cls] = {"file": _file, "line": 0, "col": 0}
+			var flat_scene := put_flat(_classes[cls].base)
+			var at := "flatPosition, flatRotation" if flat_scene else "position, rotation"
+			made[number] = {"number": number, "flat": flat_scene,
+				"spawn": "return Godot.Scenes.Spawn%s(%d, %s, Godot.Scenes.%s(%d, out _, out _), true, owner);" % [cls, number, at, cls, number]}
+	_file = was
+	return {"any": any, "made": made.values()}
 
 
 # For each class code instantiates: its scenes' values, and the Spawn of each (Godot.Scenes)
@@ -6360,7 +6388,7 @@ func _parse_bt_leaf_lambda(e: Dictionary, bti: Dictionary) -> Dictionary:
 	return {}
 
 
-# A tree or a machine runs the functions of its own script (`used`): an override in a script under it wouldn't run, so
+# A tree runs the functions of its own script (`used`): an override in a script under it wouldn't run, so
 # it's refused. So is a function with the name of its Run, which is one of the class's in the match and would be written
 # twice.
 func _check_form_functions(form: Dictionary, used: Array) -> bool:
@@ -6408,186 +6436,6 @@ func _emit_bt_node(bti: Dictionary, node: Dictionary, pad: String) -> void:
 	_emit(pad + "}", bti.file, node.line)
 
 
-# ---------------------------------------------------------------------------
-# StateMachine declarations: a static var built by `StateMachine.of(func(g): return g.<field>)`
-# and a `.state(value, enter, simulate, exit)` per state, each a lambda that calls a function of the class or `null`
-
-static func _is_sm_expr(e) -> bool:
-	while e is Dictionary and e.get("k", "") == "paren":
-		e = e.e
-	while e is Dictionary and e.get("k", "") == "call" and e.callee.get("k", "") == "attr" and e.callee.name == "state":
-		e = e.callee.obj
-		while e is Dictionary and e.get("k", "") == "paren":
-			e = e.e
-	return e is Dictionary and e.get("k", "") == "call" and e.callee.get("k", "") == "attr" and e.callee.name == "of" \
-		and e.callee.obj.get("k", "") == "name" and e.callee.obj.get("id", "") == "StateMachine"
-
-
-func _discover_state_machines(ordered: Array) -> void:
-	for c in ordered:
-		if not _classes.has(c.name):
-			continue
-		_file = c.file
-		var info: Dictionary = _classes[c.name]
-		for sf in c.get("statics", []):
-			if sf.name.begins_with("_"):
-				continue
-			if sf.type != "StateMachine" and not _is_sm_expr(sf.value):
-				continue
-			info.statics.erase(sf.name)
-			if sf.value == null or not _is_sm_expr(sf.value):
-				_error(sf.line, sf.col, "PGD0101", "Initialize `%s` with `StateMachine.of(func(g): return g.state)` and a `.state(...)` for each state." % sf.name)
-				continue
-			var key := "%s.%s" % [c.name, sf.name]
-			var smi := {
-				"cls": c.name, "field": sf.name, "key": key, "state": "", "enum": "",
-				"place": "purrMachine_" + sf.name, "run": "%s_%s_Run" % [c.name, sf.name], "states": [], "used": false,
-				"file": c.file, "line": sf.line, "col": sf.get("col", 1), "at": {}, "bad": false,
-			}
-			# One refused stays known, so what calls it says nothing more of it
-			smi.bad = not _parse_state_machine(sf.value, smi)
-			_state_machines[key] = smi
-
-
-# A state's function is one only states run: a signal's handler, a command or a worker is refused (bindings are known
-# after the machines are, so this comes after _inherit_bindings)
-func _check_state_bindings() -> void:
-	for key in _state_machines:
-		var smi: Dictionary = _state_machines[key]
-		if smi.bad:
-			continue
-		var info: Dictionary = _classes[smi.cls]
-		for mname in smi.at:
-			var fn := {}
-			for f in info.funcs:
-				if f.name == mname:
-					fn = f
-			if info.bound_sim.has(mname) or info.bound_local.has(mname) or fn.get("rpc", false) or (not fn.is_empty() and is_worker(fn, smi.cls)):
-				var file := _file
-				_file = smi.file
-				_error(smi.at[mname].line, smi.at[mname].col, "PGD0101", "`%s` is bound already (a signal's handler, a command, a worker): a state's function is one only states run. Move what both need to a function of its own, and call it from both." % mname)
-				_file = file
-				smi.bad = true
-
-
-# The chain from its last `.state(...)` back to `StateMachine.of(...)`
-func _parse_state_machine(e: Dictionary, smi: Dictionary) -> bool:
-	var calls := []
-	while e.k == "paren":
-		e = e.e
-	while e.k == "call" and e.callee.k == "attr" and e.callee.name == "state":
-		calls.push_front(e)
-		e = e.callee.obj
-		while e.k == "paren":
-			e = e.e
-	var cls: String = smi.cls
-	var info: Dictionary = _classes[cls]
-	# `StateMachine.of(func(g): return g.mode)`: the enum field that holds the state
-	var field := ""
-	if e.args.size() == 1 and e.args[0].k == "lambda" and e.args[0].params.size() == 1:
-		var lam: Dictionary = e.args[0]
-		var toks: Array = lam.toks
-		var i := 1 if not toks.is_empty() and toks[0].k == "kw" and toks[0].text == "return" else 0
-		if toks.size() == i + 3 and toks[i].k == "ident" and toks[i].text == lam.params[0].name \
-				and toks[i + 1].k == "op" and toks[i + 1].text == "." and toks[i + 2].k == "ident":
-			field = toks[i + 2].text
-	if field == "":
-		_error(e.line, e.col, "PGD0101", "`StateMachine.of` takes the field that holds the state: `StateMachine.of(func(g): return g.mode)`.")
-		return false
-	if not info.fields.has(field):
-		var above := declaring(cls, "fields", field)
-		if above != "" and above != cls:
-			_error(e.line, e.col, "PGD0101", "`%s` is %s's: declare `%s` on %s, where `%s` is declared. Its run works for the scripts under it too." % [field, above, smi.field, above, field])
-		else:
-			_error(e.line, e.col, "PGD0101", "`%s` isn't a field of %s. Declare `var %s: <Enum> = ...` on %s and pass it to `StateMachine.of`." % [field, cls, field, cls])
-		return false
-	var enum_key := resolve_enum(str(info.fields[field].type), cls)
-	if enum_key == "":
-		_error(e.line, e.col, "PGD0101", "`%s` must be typed as an enum of the game's, like `var %s: Mode = Mode.IDLE`, to hold a state." % [field, field])
-		return false
-	smi.state = field
-	smi.enum = enum_key
-	for c in calls:
-		var args: Array = c.args
-		if args.is_empty() or args.size() > 4:
-			_error(c.line, c.col, "PGD0101", "`.state` takes the state and up to three functions: `.state(%s.<VALUE>, enter, simulate, exit)`, `null` for one it hasn't." % _enums[enum_key].name)
-			return false
-		var member := _sm_member(args[0], enum_key)
-		if member == "":
-			_error(args[0].line, args[0].col, "PGD0101", "A state is a value of `%s`, like `%s.%s`." % [_enums[enum_key].name, _enums[enum_key].name, _enums[enum_key].order[0].name])
-			return false
-		var methods := ["", "", ""]
-		for k in range(1, args.size()):
-			var m: Variant = _sm_method(args[k], smi)
-			if m == null:
-				return false
-			methods[k - 1] = m
-		smi.states.append({"member": member, "line": args[0].line, "enter": methods[0], "simulate": methods[1], "exit": methods[2]})
-	return _check_form_functions(smi, smi.at.keys())
-
-
-# `Mode.CHASE` (or `Guard.Mode.CHASE`): the member's name, or "" when it isn't one of the enum's
-func _sm_member(e: Dictionary, enum_key: String) -> String:
-	if e.k != "attr" or not _enums[enum_key].members.has(e.name):
-		return ""
-	var en: String = _enums[enum_key].name
-	if e.obj.k == "name" and e.obj.id == en:
-		return e.name
-	if e.obj.k == "attr" and e.obj.name == en and e.obj.obj.k == "name" and e.obj.obj.id == _enums[enum_key].owner:
-		return e.name
-	return ""
-
-
-# A state's function: `null` (""), or `func(g): g.method()` (its name); null after saying what's wrong
-func _sm_method(e: Dictionary, smi: Dictionary):
-	if e.k == "null":
-		return ""
-	if e.k == "lambda" and e.params.size() == 1:
-		var toks: Array = e.toks
-		var p: String = e.params[0].name
-		var i := 1 if not toks.is_empty() and toks[0].k == "kw" and toks[0].text == "return" else 0
-		if toks.size() == i + 5 and toks[i].k == "ident" and toks[i].text == p and toks[i + 1].k == "op" and toks[i + 1].text == "." \
-				and toks[i + 2].k == "ident" and toks[i + 3].k == "op" and toks[i + 3].text == "(" \
-				and toks[i + 4].k == "op" and toks[i + 4].text == ")":
-			var mname: String = toks[i + 2].text
-			var info: Dictionary = _classes[smi.cls]
-			var fn := {}
-			for f in info.funcs:
-				if f.name == mname:
-					fn = f
-			var above := ""
-			for a in info.chain:
-				if fn.is_empty() and a != smi.cls and _classes[a].funcs.any(func(f): return f.name == mname):
-					above = a
-			if fn.is_empty() and above != "":
-				_error(e.line, e.col, "PGD0101", "`%s` is %s's: declare the machine on %s, where `%s` is declared, or give %s a function of its own for the state." % [mname, above, above, mname, smi.cls])
-				return null
-			smi.at[mname] = {"line": e.line, "col": e.col}   # where it's named, for _check_state_bindings
-			if fn.is_empty() or not fn.read or not fn.params.is_empty() or mname.begins_with("_"):
-				_error(e.line, e.col, "PGD0101", "`%s.%s()` can't be a state's function. It must be a simulated function of %s with no parameters whose name doesn't start with `_`." % [smi.cls, mname, smi.cls])
-				return null
-			return mname
-	_error(e.line, e.col, "PGD0101", "A state's function is `null` or a lambda that calls a function of %s with no arguments, like `func(g): g.chase()`." % smi.cls)
-	return null
-
-
-# A call of a state's function or of a tree's leaf, from the machine's or the tree's Run
+# A call of a tree's leaf, from the tree's Run
 func _form_call(form: Dictionary, m: String) -> String:
 	return "%s_%s()" % [form.cls, m]
-
-
-func _emit_state_machines() -> void:
-	for key in _state_machines:
-		var smi: Dictionary = _state_machines[key]
-		if smi.bad or not smi.used:
-			continue
-		var comp := _comp_name(smi.cls)
-		_emit("\nvoid %s() given (mut %s %s, Time time)\n{\n    machine (%s.%s, %s.%s, time.tick)\n    {" % [smi.run, smi.cls, comp,
-			comp, smi.place, comp, smi.state], smi.file, smi.line)
-		for s in smi.states:
-			var parts := ["        case %s.%s:" % [_enums[smi.enum].purr, s.member]]
-			for part in ["enter", "simulate", "exit"]:
-				if s[part] != "":
-					parts.append("%s %s;" % [part, _form_call(smi, s[part])])
-			_emit(" ".join(parts), smi.file, s.line)
-		_emit("    }\n}", smi.file, smi.line)

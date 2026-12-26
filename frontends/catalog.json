@@ -277,9 +277,9 @@
     {
       "id": "state-machines",
       "tier": 3,
-      "title": "State machines (StateMachines)",
-      "sharedCore": "packages/statemachines",
-      "notes": "An enum field is the state; each state's enter, simulate and exit run at the machine's run, its last entered state kept in the match."
+      "title": "State machines",
+      "sharedCore": "compiler/csharp/Lowering, packages/statemachines (Unreal's node)",
+      "notes": "Plain code: an enum and a switch, or in C# a class for each state. Unreal has a State Machine node in Blueprint."
     },
     {
       "id": "editor-integration",

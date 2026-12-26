@@ -14,7 +14,9 @@ store a flag in the match and set it when you create the objects. A checkpoint k
 alongside those objects.
 
 In Unity, the **Player Spawner** component does this without code: give it a player prefab and, if you like, spawn
-points. To do more than that, write your own.
+points. In Godot, add a **PurrPlayerSpawner3D** node (**PurrPlayerSpawner2D** in a 2D game) to the main scene and drag
+the player's `.tscn` into its **Player Scene**. Its **Spawn Points** can be `Marker3D` nodes. To do more than that,
+write your own.
 
 Hear each player join, make their object, and give it to them. A player who comes back, or who joins a match loaded
 from a checkpoint, may still have theirs ([A player who comes back](events.md#a-player-who-comes-back)), so look for it

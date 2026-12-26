@@ -781,8 +781,6 @@ namespace PurrNet.Cheetah.CSharp
                 return chunkCall;
             if (BehaviorTreeCall(call, method) is string btCall)
                 return btCall;
-            if (StateMachineCall(call, method) is string smCall)
-                return smCall;
             var library = LibraryCall(call, method);
             if (library != null)
                 return library;

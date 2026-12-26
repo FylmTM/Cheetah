@@ -1,5 +1,5 @@
 // Methods with no mark that nothing calls: nothing is said of one, and the match's program hasn't it.
-import { BehaviorStatus, BehaviorTree, command, Events, onChanged, local, Match, MatchEvent, on, Physics3D, simulate, Simulated, StateMachine, Vec3, view, type i32, type Sender } from "@purrnet/cheetah";
+import { BehaviorStatus, BehaviorTree, command, Events, onChanged, local, Match, MatchEvent, on, Physics3D, simulate, Simulated, Vec3, view, type i32, type Sender } from "@purrnet/cheetah";
 
 export class Ping extends MatchEvent {
     size: i32 = 1;
@@ -75,19 +75,14 @@ export class Hot extends Drifter {
     override react() { this.heat += 3; }
 }
 
-enum Mode { Idle, Walk }
-
-/** A machine that runs, and a machine and a tree that nothing runs: nothing is said of those either. */
+/** A tree that runs, and one that nothing runs: nothing is said of that either. */
 export class Walker extends Simulated {
-    mode: Mode = Mode.Idle;
     steps: i32 = 0;
-    static readonly runs = StateMachine.of<Walker, Mode>(w => w.mode).state(Mode.Walk, { simulate: w => w.walk() });
-    static readonly stands = StateMachine.of<Walker, Mode>(w => w.mode).state(Mode.Walk, { enter: w => w.halt() });
+    static readonly runs: BehaviorTree<Walker> = BehaviorTree.selector<Walker>(w => w.walk());
     static readonly mind: BehaviorTree<Walker> = BehaviorTree.selector<Walker>(w => w.think());
 
     @simulate tick() { Walker.runs.run(this); }
-    walk() { this.steps++; }
-    halt() { this.steps = 0; }
+    walk(): BehaviorStatus { this.steps++; return BehaviorStatus.Success; }
     think(): BehaviorStatus { this.steps--; return BehaviorStatus.Success; }
 }
 

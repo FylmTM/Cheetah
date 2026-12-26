@@ -450,7 +450,9 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 		return godot_json
 
 	# Resolve PackedScenes referenced by manifest["scenes"] in exact index order (GodotScene { scene = idx }).
-	var manifest_scenes: Array = manifest.get("scenes", [])
+	var manifest_scenes: Array = manifest.get("scenes", []).duplicate()
+	# ...and after them those the player spawners make, each by its path in place of a field's name
+	_spawner_scenes(scene_nodes, manifest_scenes, export_scenes)
 	var resolved_scenes := []   # [{path, class, body, scale, fields, flat}]
 	var inspected_paths := {}
 	# The scenes a path worked out as the game runs may change to: any level of the project
@@ -477,6 +479,9 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 			if level_root != null:
 				var its := {}
 				_collect_exports_from_node(level_root, by_path, by_name, its)
+				var level_nodes := []
+				_build().new()._walk(level_root, level_root, _simulated(level_root, by_path, by_name), level_nodes)
+				_spawner_scenes(level_nodes, manifest_scenes, export_scenes)
 				_build().free_instance(level_root)
 				for key: String in its:
 					if not key.begins_with("?") and not export_scenes.has(key):
@@ -576,6 +581,12 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 	for k in range(1, levels.size()):
 		PurrLowerCarried.settle(levels[k].nodes + levels[k].fixed, {}, moves, _classes_on, _paths_held)
 
+	var spawned := _spawners(scene_nodes, main_path, manifest_scenes, resolved_scenes)
+	for k in range(1, levels.size()):
+		spawned.merge(_spawners(levels[k].nodes, levels[k].path, manifest_scenes, resolved_scenes))
+	for made in resolved_scenes:
+		_build().misplaced_spawners(made.nodes + [made.root], made.path, diagnostics)
+
 	# Build godot.json nodes list with stable hashes matching GodotSource { node = id }.
 	var path_to_index := {}
 	for n in scene_nodes:
@@ -653,7 +664,7 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 
 	# Emit scene.purr beside game.purr.
 	var before_emit := _errors()
-	var scene_purr := _emit_scene_purr(game_text, scene_nodes, fixed_nodes, joint_nodes, resolved_scenes, heard_events, phys_mode, levels)
+	var scene_purr := _emit_scene_purr(game_text, scene_nodes, fixed_nodes, joint_nodes, resolved_scenes, heard_events, phys_mode, levels, spawned)
 	if _errors() == before_emit:
 		var unwritten := PurrBuild.write_meshes(_mesh_files, scene_purr_path.get_base_dir())
 		if unwritten == "":
@@ -662,6 +673,60 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 			diagnostics.append({"file": "", "line": 0, "col": 0, "severity": "error", "code": "", "message": unwritten, "notes": []})
 	_mesh_files.clear()
 	return godot_json
+
+
+# The scenes the player spawners among a scene's nodes make, added to those the game's code does (`scenes`), each by its
+# own path, which `export_scenes` then has as it has a field's
+static func _spawner_scenes(nodes: Array, scenes: Array, export_scenes: Dictionary) -> void:
+	for n: Dictionary in nodes:
+		var path: String = n.get("spawner", {}).get("path", "")
+		if path != "" and not scenes.has(path):
+			scenes.append(path)
+			export_scenes[path] = path
+
+
+# Gives each player spawner of a scene the number of the scene it makes, and says what is wrong with one, as a GDScript
+# game's are (PurrLower._spawners); {number: whether one makes it}
+func _spawners(nodes: Array, file: String, scenes: Array, resolved: Array) -> Dictionary:
+	var made := {}
+	for n: Dictionary in nodes:
+		if not n.has("spawner"):
+			continue
+		var said := {"file": file, "line": 0, "col": 0, "severity": "error", "code": PurrLowerSpawner.CODE, "message": "", "notes": []}
+		if n.spawner.path == "":
+			said.severity = "warning"
+			said.message = PurrLowerSpawner.empty(n)
+		else:
+			var path: String = n.spawner.path
+			for i in resolved.size():
+				if resolved[i].path == path and str(scenes[i]) == path:
+					said.message = PurrLowerSpawner.problem(n, str(resolved[i].root.get("class", "")), resolved[i].flat)
+					if said.message == "":
+						n.spawner["scene"] = i
+						made[i] = true
+					break
+		if said.message != "":
+			diagnostics.append(said)
+	return made
+
+
+# What spawns a scene for a player spawner: its root as the code that makes one spawns it (Lowerer.Godot.Nodes.cs,
+# GodotSpawnStatements); the rest of it follows by its GodotScene, as theirs does
+static func _spawned_root(i: int, s: Dictionary) -> String:
+	var parts := _values({"chain_comps": s.root.get("chain_comps", []), "animator": s.root.get("animator", false), "animator_desc": s.root.get("animator_desc", {})})
+	var type: String = s.body.get("type", "")
+	if type != "" and s.typed_body:
+		var still: String = "type = %s.BodyType.Static, " % ("Box2D" if s.flat else "Box3D") if type == "Static" else ""
+		parts.append(("Box2D.Body { %sposition = flatPosition, angle = flatRotation }" if s.flat else "Box3D.Body { %sposition = position, rotation = rotation }") % still)
+		if s.body.has("vehicle"):
+			parts.append("Vehicles.Vehicle")
+		if type == "Character":
+			parts.append("Godot.Character2D" if s.flat else "Godot.Character3D")
+	else:
+		parts.append("Transform { localPosition = position, localRotation = rotation }")
+	parts.append("GodotScene { scene = %d }" % i)
+	parts.append("Owner { player = owner }")
+	return "return Spawn(%s);" % ", ".join(parts)
 
 
 # The game's text with each scene change named in the code made a level's number (SceneLoads.To), set by
@@ -1104,7 +1169,7 @@ static func _simulated(node: Node, by_path: Dictionary, by_name: Dictionary, int
 
 
 func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array, joint_nodes: Array,
-		resolved_scenes: Array, heard_events: Array, phys_mode: String, levels: Array = []) -> String:
+		resolved_scenes: Array, heard_events: Array, phys_mode: String, levels: Array = [], spawned := {}) -> String:
 	_mesh_fields.clear()
 	_mesh_files.clear()
 	_shapes_sized = PurrLowerShape.sizes(game_text)
@@ -1260,6 +1325,11 @@ func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array,
 		out.append("")
 	if RegEx.create_from_string("(?m)^\\s*component PurrCar\\b").search(game_text) != null:
 		out.append(PurrLowerVehicle.driven(true).strip_edges())
+		out.append("")
+	var has_spawner := func(s: Dictionary) -> bool: return s.nodes.any(func(n: Dictionary) -> bool: return n.has("spawner"))
+	if has_spawner.call({"nodes": scene_nodes}) or levels.any(has_spawner):
+		out.append(PurrLowerSpawner.text(spawned.keys().map(func(i: int) -> Dictionary:
+			return {"number": i, "flat": resolved_scenes[i].flat, "spawn": _spawned_root(i, resolved_scenes[i])})))
 		out.append("")
 
 	# Embed local event hooks so Purr delivers lifecycle & [On<T>, Local] events to PurrRunner.

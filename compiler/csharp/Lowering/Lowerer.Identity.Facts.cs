@@ -715,7 +715,6 @@ namespace PurrNet.Cheetah.CSharp
             // Run reaches leaves through the field initializer. Both the generator and full lowering
             // need those call edges before Learn visits a caller, including helpers below each leaf.
             DiscoverBehaviorTrees();
-            DiscoverStateMachines();
             helpersKnown = !porting; // (Identity.Helpers)
             var entries = new List<Facts>();
             foreach (var tree in GameTrees())
@@ -1193,7 +1192,6 @@ namespace PurrNet.Cheetah.CSharp
             GodotLearnCall(f, call, original);
             ChunksNoteCall(f, call, original);
             BehaviorTreeNoteCall(f, call, original, f.Model);
-            StateMachineNoteCall(f, call, original, f.Model);
             if (IsPurrMeshCollider(original.ContainingType) && (original.Name == "Set" || original.Name == "Clear"))
             {
                 usesPurrMeshCollider = true;

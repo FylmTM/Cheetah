@@ -32,6 +32,8 @@ const godot = {
     PurrChunkViewer: 'PurrChunkViewer',
     PurrJoint3D: 'PurrJoint3D',
     PurrMeshCollider: 'PurrMeshCollider',
+    PurrPlayerSpawner2D: 'PlayerSpawner',
+    PurrPlayerSpawner3D: 'PlayerSpawner',
     PurrRunner: 'PurrRunner',
     SimulatedAnimatableBody2D: 'SimulatedAnimatableBody2D',
     SimulatedAnimatableBody3D: 'SimulatedAnimatableBody3D',

@@ -9,6 +9,7 @@
 //   *.purr           what the project shares with its C++, each beside the *.purr.h purr writes of it
 // The plugin's README and the arena (unreal/Demo) are lowered too, as they are.
 //   node compiler/unreal/tests/run.mjs --purr <purr> --purrc <purrc> --installed <purr or ""> --work <folder> [--update] [--only <name>,<name>]
+// PURR_UNREAL_SHARD=<i>/<n>: every n-th folder from the i-th, for a machine of its own; what isn't a folder's takes seconds, and every one checks it
 import { spawn, spawnSync } from "node:child_process";
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
@@ -166,7 +167,9 @@ async function lower(name) {
     console.log(`ok   ${name}`);
 }
 // Several at once, as each waits on programs of its own: a quarter of the machine, which others test on too
-const left = readdirSync(here, { withFileTypes: true }).filter((entry) => entry.isDirectory() && (!only || only.includes(entry.name))).map((entry) => entry.name);
+const [shard, shards] = (process.env.PURR_UNREAL_SHARD || "1/1").split("/").map(Number);
+if (!(shard >= 1 && shard <= shards)) throw new Error("PURR_UNREAL_SHARD is <i>/<n>, i from 1 to n");
+const left = readdirSync(here, { withFileTypes: true }).filter((entry) => entry.isDirectory() && (!only || only.includes(entry.name))).map((entry) => entry.name).sort().filter((_, i) => i % shards === shard - 1);
 await Promise.all(Array.from({ length: Math.max(1, Math.floor(availableParallelism() / 4)) }, async () => {
     while (left.length) await lower(left.shift());
 }));

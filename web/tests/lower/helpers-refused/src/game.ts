@@ -1,6 +1,6 @@
 // Where a helper method's error is: at the line where the match's work and the page's meet, and once.
 import * as THREE from "three";
-import { BehaviorStatus, BehaviorTree, command, local, on, Events, simulate, Simulated, StateMachine, view, View, type i32, type Sender } from "@purrnet/cheetah";
+import { BehaviorStatus, BehaviorTree, command, local, on, Events, simulate, Simulated, view, View, type i32, type Sender } from "@purrnet/cheetah";
 import { heal } from "./page.js";
 
 const scene = new THREE.Scene();
@@ -89,17 +89,11 @@ export class Under extends Base {
     override react() { this.seen = 1; }
 }
 
-enum Mode { Idle, Walk }
-
 export class Walker extends Simulated {
-    mode: Mode = Mode.Idle;
     @local steps = 0;
-    static readonly legs = StateMachine.of<Walker, Mode>(w => w.mode)
-        .state(Mode.Walk, { simulate: w => w.walk() }); // expect: PTS0007 includes: can't call walk: it uses steps, a @local field (game.ts:100), which belongs to the page. Call it in View(() => ...) from a method the match runs.
-    static readonly mind: BehaviorTree<Walker> = BehaviorTree.selector<Walker>(w => w.think()); // expect: PTS0007 includes: can't call think
-    walk() { this.steps++; }
+    static readonly mind: BehaviorTree<Walker> = BehaviorTree.selector<Walker>(w => w.think()); // expect: PTS0007 includes: can't call think: it uses steps, a @local field (game.ts:95), which belongs to the page. Call it in View(() => ...) from a method the match runs.
     think(): BehaviorStatus { this.steps++; return BehaviorStatus.Success; }
-    @simulate tick() { Walker.legs.run(this); Walker.mind.run(this); }
+    @simulate tick() { Walker.mind.run(this); }
 }
 
 export const onHeal = heal;

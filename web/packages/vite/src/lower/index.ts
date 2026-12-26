@@ -692,9 +692,8 @@ class Writer {
         out.line(0, `${cls.kind === "simulated" ? "component" : cls.kind} ${cls.name}`, cls.node.name ?? cls.node);
         out.line(0, "{", null);
         for (const field of cls.fields) this.field(field, cls.kind !== "input");
-        // Where the entity is in each of the class's trees, and which state of each machine it last entered and since when
+        // Where the entity is in each of the class's trees
         for (const bt of cls.behaviorTrees) out.line(1, `BehaviorTrees.Mind ${bt.place};`, bt.node.name);
-        for (const sm of cls.stateMachines) out.line(1, `StateMachines.Machine ${sm.place};`, sm.node.name);
         const sample = cls.methods.find(m => m.kind === "sample");
         if (sample) {
             if (cls.fields.length) out.blank();
@@ -1213,8 +1212,7 @@ class Writer {
     }
 
     /**
-     * Each behavior tree and state machine run in the match: `<Class>_<name>_Run`, a `tree` or a `machine` statement over
-     * the class's hidden field.
+     * Each behavior tree run in the match: `<Class>_<name>_Run`, a `tree` statement over the class's hidden field.
      */
     private writeForms(): void {
         const out = this.out;
@@ -1245,22 +1243,6 @@ class Writer {
                 out.line(1, `return purrSelf.${bt.place}.last;`, origin);
                 out.line(0, "}", null);
             }
-            for (const sm of cls.stateMachines) {
-                if (!sm.used) continue;
-                const origin = sm.node.name;
-                out.blank();
-                out.name(sm.run, `${cls.name}.${sm.name}.run`, origin);
-                out.line(0, `void ${sm.run}() ${given}`, origin);
-                out.line(0, "{", null);
-                out.line(1, `machine (purrSelf.${sm.place}, purrSelf.${sm.field}, purrTime.tick)`, origin);
-                out.line(1, "{", null);
-                for (const s of sm.states) {
-                    const parts = (["enter", "simulate", "exit"] as const).filter(part => s[part]).map(part => ` ${part} ${call(s[part]!)};`);
-                    out.line(2, `case ${sm.enumName}.${s.member}:${parts.join("")}`, s.node);
-                }
-                out.line(1, "}", null);
-                out.line(0, "}", null);
-            }
         }
     }
 
@@ -1287,14 +1269,6 @@ class Writer {
                     this.problems.push(problemAt("PTS0007", node,
                         `Match.${key} only works in simulated code. Use it in @simulate. To show its value, ${fix}.`));
                 }
-            }
-            if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)
-                && ["run", "restart", "ticksIn"].includes(node.expression.name.text)
-                && ownName(this.checker, this.checker.getTypeAtLocation(node.expression.expression).getSymbol()) === "StateMachine") {
-                const what = node.expression.name.text;
-                this.problems.push(problemAt("PTS0007", node, what === "ticksIn"
-                    ? `${method.name} can't read ticksIn: only the match keeps it. Copy it to a field in @simulate, and read the field here.`
-                    : `${what} changes the state in the match, which ${method.name} can't change. Call it in @simulate.`));
             }
             const write = ts.isBinaryExpression(node) && node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment
                 && node.operatorToken.kind <= ts.SyntaxKind.LastAssignment ? node.left

@@ -5,8 +5,8 @@
 #
 #   unity-image.sh purr                       a purr built and installed in build/purr, packed as build/purr.tar.gz:
 #                                             built in the image, so it runs on the image's C library
-#   unity-image.sh test <project> <editor>    Unity activated with the organization's license, unity/tests/run.mjs
-#                                             run on unity/<project>, and the seat given back
+#   unity-image.sh test <project> <editor> [<part>]  Unity activated with the organization's license, unity/tests/run.mjs
+#                                             run on unity/<project> (its --part of the tests), and the seat given back
 #   unity-image.sh player <project> <editor>  the same with unity/tests/players.mjs: the project's Linux player, built,
 #                                             run on a screen nobody sees, and held to the editor's match
 #   unity-image.sh install <editor> <from> <to>  the package as a release gives it, in a new project
@@ -88,14 +88,14 @@ ready() {
 }
 
 test_project() {
-    local project=$1 editor=$2
+    local project=$1 editor=$2 part=${3:-}
     ready "$editor"
     # Identities rebuilds the game repeatedly in EditMode. On slower hosts the
     # last scene tests can still be running at 60 minutes. The job caps all launches at 120.
     local limit=3600
     if [[ "$project" == Identities ]]; then limit=5400; fi
     node unity/tests/run.mjs --editor "/opt/editors/$editor/Editor/Unity" --purr "$PWD/build/purr/bin/purr" \
-        --purrnet "$PWD/build/PurrNet/Assets/PurrNet" --project "unity/$project" --work "$PWD/build/unity-work" --limit "$limit"
+        --purrnet "$PWD/build/PurrNet/Assets/PurrNet" --project "unity/$project" --work "$PWD/build/unity-work" --limit "$limit" ${part:+--part "$part"}
 }
 
 test_player() {
@@ -129,8 +129,8 @@ test_install() {
 
 case "${1:-}" in
     purr) purr ;;
-    test) test_project "$2" "$3" ;;
+    test) test_project "$2" "$3" "${4:-}" ;;
     player) test_player "$2" "$3" ;;
     install) test_install "$2" "$3" "$4" ;;
-    *) echo "unity-image.sh purr | test <project> <editor> | player <project> <editor> | install <editor> <from> <to>" >&2; exit 2 ;;
+    *) echo "unity-image.sh purr | test <project> <editor> [<part>] | player <project> <editor> | install <editor> <from> <to>" >&2; exit 2 ;;
 esac

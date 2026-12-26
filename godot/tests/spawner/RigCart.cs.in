@@ -1,0 +1,13 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// cart.gd in C#
+public partial class RigCart : SimulatedRigidBody3D
+{
+    public int Steps;
+
+    [Simulate]
+    void Step() => Steps++;
+
+    public bool Mine() => IsOwner;
+}

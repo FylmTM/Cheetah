@@ -3,7 +3,7 @@
 # console executable (on Windows the _console.exe beside the editor, whose output a test reads):
 #   cmake --preset release "-DPURR_GODOT=<Godot console executable>" [-DPURR_TEST_INSTALLATION=<folder>]
 #   purr_godot_lower: the lowering of GDScript to Purr against its fixtures (lower/), and Godot's 2D physics nodes and
-#     cars made in scenes (physics2d_cases.gd, vehicles_cases.gd, mesh_cases.gd, shapes_cases.gd, carried_cases.gd, plain_scripts_cases.gd), with Godot alone; Simulated.worker and Simulated.start_worker where no game
+#     cars made in scenes (physics2d_cases.gd, vehicles_cases.gd, spawner_cases.gd, mesh_cases.gd, shapes_cases.gd, carried_cases.gd, plain_scripts_cases.gd), with Godot alone; Simulated.worker and Simulated.start_worker where no game
 #     runs (workers_plain.gd), and what the packages say to a script outside simulated code (plain_calls.gd)
 #   purr_godot_first_open: a project opened in the editor for the first time with no purr on the machine: the addon
 #     fetches its purr, with no crash and no script error (first_open.mjs)
@@ -73,6 +73,8 @@
 #     plain one, in both languages
 #   purr_godot_pedals, purr_godot_csharp_pedals: a PurrCar (pedals/) driven by its car's code and by another node's, as
 #     fast as its Inspector says, in both languages
+#   purr_godot_spawner, purr_godot_csharp_spawner: the player spawners (spawner/) on two machines, one of which leaves and
+#     comes back, in both languages
 #   purr_godot_bench_tick: what the demo's (3D) frame costs in the runner, printed (bench_tick.gd), never failed on
 #   purr_godot_exports: the demo exported by Godot for this system and for Linux, and both players run and compared
 #     (export_players.mjs), where the configure names Godot's export templates (-DPURR_GODOT_TEMPLATES=<folder>)
@@ -249,6 +251,10 @@ if(PURR_TEST_INSTALLATION)
         COMMAND ${purr_godot_run} -DMODE=pedals "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/pedals" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
     set_tests_properties(purr_godot_pedals PROPERTIES TIMEOUT 600 LABELS godot)
+    add_test(NAME purr_godot_spawner
+        COMMAND ${purr_godot_run} -DMODE=spawner "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
+            "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/spawner" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
+    set_tests_properties(purr_godot_spawner PROPERTIES TIMEOUT 600 LABELS godot)
     add_test(NAME purr_godot_linked2d
         COMMAND ${purr_godot_run} -DMODE=linked2d "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/linked2d" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
@@ -349,6 +355,10 @@ if(PURR_GODOT_DOTNET AND PURR_TEST_INSTALLATION)
         COMMAND ${purr_godot_csharp_run} -DMODE=pedals_csharp
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/pedals_csharp" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
     set_tests_properties(purr_godot_csharp_pedals PROPERTIES TIMEOUT 600 LABELS "godot;godot-csharp")
+    add_test(NAME purr_godot_csharp_spawner
+        COMMAND ${purr_godot_csharp_run} -DMODE=spawner_csharp
+            "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/spawner_csharp" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
+    set_tests_properties(purr_godot_csharp_spawner PROPERTIES TIMEOUT 600 LABELS "godot;godot-csharp")
     foreach(rig shapes shapes2d carried carried2d)
         add_test(NAME purr_godot_csharp_${rig}
             COMMAND ${purr_godot_csharp_run} -DMODE=${rig}_csharp

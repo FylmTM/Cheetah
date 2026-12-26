@@ -38,6 +38,7 @@ func _initialize() -> void:
 	_exported_parents()
 	_cars()
 	_pedals()
+	_player_spawners()
 	_frozen_root()
 	_plain_roots()
 	_plain_places()
@@ -1087,6 +1088,43 @@ func _pedals() -> void:
 		and said[0].begins_with("PGD0128 Car/PurrCar and Car/Other are on the same car") and said[1].begins_with("PGD0128 Post/PurrCar drives the VehicleBody3D it is right under, and Post isn't one.")
 		and said[2].begins_with("PGD0128 Plain/PurrCar is a GDScript PurrCar, which C# can't drive. Attach res://addons/purr/csharp/PurrCar.cs"), "\n".join(said))
 	root.free()
+
+
+# The addon's player spawners (spawner_cases.gd has where each puts the players): the scenes they make come after those the
+# code does, each root made as code makes one, in the main scene and in a level; and what is wrong with one is said
+func _player_spawners() -> void:
+	var root := Node2D.new()
+	var spawner := Node2D.new()
+	spawner.name = "Spawner"
+	spawner.set_script(load("res://addons/purr/runtime/purr_player_spawner_2d.gd"))
+	root.add_child(spawner)
+	var bake := PurrBuildCSharp.new()
+	var nodes := []
+	bake._read_scene(root, {}, {}, [], nodes, [], [], {})
+	root.free()
+	_check("a player spawner with no Player Scene is an entity, and a warning", bake._spawners(nodes, "res://main.tscn", [], []).is_empty()
+		and bake.diagnostics.size() == 1 and bake.diagnostics[0].severity == "warning" and bake.diagnostics[0].message.begins_with("Spawner has no Player Scene"), str(bake.diagnostics))
+	nodes[0].spawner.path = "res://bug.tscn"
+	var scenes := ["Player.BulletScene"]
+	var exports := {}
+	bake._spawner_scenes(nodes + nodes, scenes, exports)
+	_check("its scene comes after those the code makes, once", scenes == ["Player.BulletScene", "res://bug.tscn"] and exports == {"res://bug.tscn": "res://bug.tscn"}, str(scenes))
+	var bug := {"path": "res://bug.tscn", "class": "Bug", "flat": true, "typed_body": true, "scale": Vector2.ONE, "nodes": [], "fixed": [], "joints": [], "shape_parts": {},
+		"body": {"type": "Character", "shapes": []}, "root": {"class": "Bug", "chain_comps": [{"class": "Bug", "fields": {"Mark": "3"}, "links": {}, "scenes": {}, "requires": []}]}}
+	var made := bug.merged({"path": "res://bullet.tscn", "body": {}}, true)
+	var numbers := bake._spawners(nodes, "res://main.tscn", scenes, [made, bug])
+	var code := bake._emit_scene_purr("", [], [], [], [made, bug], [], "none", [{"path": "res://main.tscn", "nodes": []},
+		{"path": "res://level.tscn", "nodes": nodes, "fixed": [], "joints": []}], numbers)
+	_check("a level's spawner makes a 2D character as code does", numbers == {1: true} and code.contains("GodotPlayerSpawner { scene = 1 }") and code.contains(
+		"return Spawn(Bug { Mark = 3 }, Box2D.Body { position = flatPosition, angle = flatRotation }, Godot.Character2D, GodotScene { scene = 1 }, Owner { player = owner });"), code)
+	var car := PurrBuildCSharp._spawned_root(4, bug.merged({"flat": false, "body": {"type": "Dynamic", "vehicle": {}}}, true))
+	_check("a car", car.contains("Box3D.Body { position = position, rotation = rotation }, Vehicles.Vehicle, GodotScene { scene = 4 }"), car)
+	var plain := PurrBuildCSharp._spawned_root(4, bug.merged({"flat": false, "typed_body": false}, true))
+	_check("a body whose class is a plain node's", plain.contains("}, Transform { localPosition = position, localRotation = rotation }, GodotScene"), plain)
+	bug.root = {}
+	bake._spawners(nodes, "res://main.tscn", scenes, [made, bug])
+	_check("a scene with no simulated class on its root refused", bake.diagnostics[-1].severity == "error"
+		and bake.diagnostics[-1].message.begins_with("Spawner spawns res://bug.tscn, whose root has no simulated script."), str(bake.diagnostics))
 
 
 # A scene code makes whose root is a RigidBody3D frozen Static, with a simulated node under it: its class gives it its

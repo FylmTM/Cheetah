@@ -845,7 +845,7 @@ func _level_scenes(simulated_in: Callable) -> Array:
 			_walk(root, root, simulated, some)
 			diagnostics.resize(said)   # a stray component is said when the level is read for the build, not here too
 		free_instance(root)
-		if plain and some.any(func(n: Dictionary) -> bool: return n.get("class", "") != "" or not n.get("components", []).is_empty()):
+		if plain and some.any(func(n: Dictionary) -> bool: return n.get("class", "") != "" or n.has("spawner") or not n.get("components", []).is_empty()):
 			out.append(path)
 	return out
 
@@ -917,8 +917,19 @@ func _scene_root(path: String, simulated: Dictionary) -> Dictionary:
 		from_root(root, nested)
 		d["nested"] = nested
 		_record_unresolved_links(packed, [d] + nested)
+		misplaced_spawners([d] + nested, path, diagnostics)
 	free_instance(root)
 	return d
+
+
+## Says each player spawner among the nodes of a scene code makes, `path`, in `said` (GDScript's builds and C#'s)
+static func misplaced_spawners(nodes: Array, path: String, said: Array) -> void:
+	for n: Dictionary in nodes:
+		if n.has("spawner"):
+			var problem := {"file": path, "line": 0, "col": 0, "severity": "error", "code": PurrLowerSpawner.CODE,
+				"message": PurrLowerSpawner.misplaced(n, path), "notes": []}
+			if not said.has(problem):
+				said.append(problem)
 
 
 ## What is under a scene's root (nodes and joints as `describe` says them), put from the root's own place and turn, which
@@ -1039,7 +1050,8 @@ static func _describe(root: Node, node: Node, simulated: Dictionary) -> Dictiona
 			cls = PurrGDParser._pascal(script.resource_path.get_file().get_basename())
 	var body := _body(node)
 	var comps := _child_components(root, node, simulated)
-	if cls == "" and comps.is_empty() and body.get("type", "") in ["", "Area"]:
+	var spawner := PurrLowerSpawner.is_spawner(node)
+	if cls == "" and comps.is_empty() and body.get("type", "") in ["", "Area"] and not spawner:
 		return {}
 	var bone := PurrBuildAnimator.on_bone(root, node)
 	if not bone.is_empty() and body.type == "Static":   # It moves, so what it touches is to feel it
@@ -1047,11 +1059,13 @@ static func _describe(root: Node, node: Node, simulated: Dictionary) -> Dictiona
 	var t := _world_of(root, node as Node3D)
 	# A simulated node under another, itself not a body: its entity is the other's child, and moves with it (under a
 	# body too, whose Transform follows the body: PurrLower._scene)
-	var parent := simulated_above(root, node, simulated) if cls != "" and body.is_empty() else ""
+	var parent := simulated_above(root, node, simulated) if (cls != "" or spawner) and body.is_empty() else ""
 	var d := {"path": str(root.get_path_to(node)), "class": cls, "fields": fields, "parent": parent, "position": t.origin,
 		"rotation": t.basis.get_rotation_quaternion(), "scale": t.basis.get_scale(), "body": body, "links": links(root, fields)}
 	if not comps.is_empty():
 		d["components"] = comps
+	if spawner:
+		d["spawner"] = PurrLowerSpawner.describe(node, t, func(n: Node3D) -> Transform3D: return _world_of(root, n))
 	if not bone.is_empty():
 		d["bone"] = bone
 	else:

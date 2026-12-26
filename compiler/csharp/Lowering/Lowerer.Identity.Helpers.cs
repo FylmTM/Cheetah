@@ -629,7 +629,7 @@ namespace PurrNet.Cheetah.CSharp
             plain.Said = HeldBack(checks);
             foreach (var said in plain.Said)
             {
-                if (said.Id == "PCS0506" || said.Id == "PCS0532" || said.Id == StateMachineError)
+                if (said.Id == "PCS0506" || said.Id == "PCS0532")
                     plain.Changes ??= PlainCause(said);
                 else if (said.IsHint || said.Id == "PCS0507" || said.Id == "PGC0008") // What nobody could call, and what only the Inspector knows
                     Report(said.Location, said.Id, said.Message, said.Summary);
@@ -729,7 +729,7 @@ namespace PurrNet.Cheetah.CSharp
             // What is wrong only where plain C# runs it (a list it finds empty, an object it turns)
             foreach (var body in said.Where(b => reached.Contains(b) || NamedInView(b.Method)))
                 foreach (var one in body.Said)
-                    if (!one.IsHint && one.Id != "PCS0506" && one.Id != "PCS0532" && one.Id != StateMachineError && one.Id != "PCS0507" && one.Id != "PGC0008")
+                    if (!one.IsHint && one.Id != "PCS0506" && one.Id != "PCS0532" && one.Id != "PCS0507" && one.Id != "PGC0008")
                         Report(one.Location, one.Id, one.Message, one.Summary);
         }
 

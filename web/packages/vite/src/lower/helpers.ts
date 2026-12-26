@@ -240,9 +240,6 @@ export class Helpers {
                     under.push(...[...n.children].reverse());
                 }
             }
-            for (const sm of cls.stateMachines) for (const s of sm.states) {
-                for (const method of [s.enter, s.simulate, s.exit]) if (method) yield { method, node: callIn(s.node, method.name) };
-            }
         }
     }
 
@@ -530,15 +527,4 @@ function isValue(n: ts.Identifier): boolean {
     if (ts.isPropertyAssignment(p) || ts.isBindingElement(p) || ts.isParameter(p) || ts.isVariableDeclaration(p)) return p.initializer === n;
     return !(ts.isMethodDeclaration(p) || ts.isPropertyDeclaration(p) || ts.isFunctionDeclaration(p) || ts.isFunctionExpression(p)
         || ts.isClassDeclaration(p) || ts.isLabeledStatement(p) || ts.isBreakOrContinueStatement(p) || ts.isQualifiedName(p));
-}
-
-/** Where `name` is called in a state's options: `w => w.name()`. */
-function callIn(node: ts.Node, name: string): ts.Node {
-    let found: ts.Node | undefined;
-    const visit = (n: ts.Node): void => {
-        if (ts.isPropertyAccessExpression(n) && n.name.text === name && ts.isCallExpression(n.parent)) found ??= n.parent;
-        if (!found) ts.forEachChild(n, visit);
-    };
-    visit(node);
-    return found ?? node;
 }

@@ -173,7 +173,7 @@ namespace PurrNet.Cheetah.CSharp
             string called = node.AncestorsAndSelf().OfType<MethodDeclarationSyntax>().FirstOrDefault()?.Identifier.ValueText ?? "";
             if (Array.Exists(raises, r => declared.Code && declared.Name.EndsWith(r, StringComparison.Ordinal) && !called.EndsWith(r, StringComparison.Ordinal)))
                 return null;
-            // What a field's initializer says to run (a behavior tree, a state machine): the field, and its Run
+            // What a field's initializer says to run (a behavior tree): the field, and its Run
             if (node is VariableDeclaratorSyntax field && field.Parent?.Parent is FieldDeclarationSyntax && field.Parent.Parent.Parent is BaseTypeDeclarationSyntax holder
                 && declared.Name.StartsWith(holder.Identifier.ValueText + "_" + field.Identifier.ValueText + "_", StringComparison.Ordinal))
                 return (Whole(holder, ".", true) + "." + field.Identifier.ValueText + (declared.Name.EndsWith("_Run", StringComparison.Ordinal) ? ".Run" : ""), field.Identifier);

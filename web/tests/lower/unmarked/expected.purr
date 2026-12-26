@@ -30,14 +30,12 @@ component Hot
 {
 }
 
-/// A machine that runs, and a machine and a tree that nothing runs: nothing is said of those either.
+/// A tree that runs, and one that nothing runs: nothing is said of that either.
 component Walker
 {
-    Mode mode = Mode.Idle;
     int steps;
+    BehaviorTrees.Mind purrTree_runs;
     BehaviorTrees.Mind purrTree_mind;
-    StateMachines.Machine purrMachine_runs;
-    StateMachines.Machine purrMachine_stands;
 }
 
 component Starter
@@ -106,14 +104,10 @@ system Walker_tick(mut Walker purrSelf)
     Walker_runs_Run();
 }
 
-void Walker_walk() given (mut Walker purrSelf)
+BehaviorTrees.Status Walker_walk() given (mut Walker purrSelf)
 {
     purrSelf.steps += 1;
-}
-
-void Walker_halt() given (mut Walker purrSelf)
-{
-    purrSelf.steps = 0;
+    return BehaviorTrees.Status.Success;
 }
 
 BehaviorTrees.Status Walker_think() given (mut Walker purrSelf)
@@ -141,16 +135,14 @@ system Starter_step(mut Starter purrSelf, Time purrTime, query (with Drifter) pu
     }
 }
 
-void Walker_runs_Run() given (mut Walker purrSelf, Time purrTime)
+BehaviorTrees.Status Walker_runs_Run() given (mut Walker purrSelf, Time purrTime)
 {
-    machine (purrSelf.purrMachine_runs, purrSelf.mode, purrTime.tick)
+    tree (purrSelf.purrTree_runs, purrTime.tick)
     {
-        case Mode.Walk: simulate Walker_walk();
+        Selector
+        {
+            Walker_walk();
+        }
     }
-}
-
-enum Mode
-{
-    Idle = 0,
-    Walk = 1
+    return purrSelf.purrTree_runs.last;
 }

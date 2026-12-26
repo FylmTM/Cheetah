@@ -58,7 +58,7 @@ namespace Identities.Tests
         public IEnumerator EachStateEntersSimulatesAndLeavesInTheMatch()
         {
             Assert.AreEqual(Sentry.Mode.Idle, sentry.mode, "the Sentry starts Idle");
-            yield return Until(() => sentry.raised == 1, 30, "the Sentry to enter Alert in its 31st tick");
+            yield return Until(() => sentry.raised == 1, 30, "the Sentry to enter Alert in its 30th tick");
             Assert.AreEqual(0, sentry.lowered, "Alert isn't left yet");
             yield return Until(() => sentry.shots > 0, 30, "the Sentry to fire after 30 ticks of Alert");
             Assert.AreEqual(1, sentry.lowered, "leaving Alert ran its exit once, before Fire's first shot");

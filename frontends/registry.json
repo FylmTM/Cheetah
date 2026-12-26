@@ -165,7 +165,7 @@
         },
         "state-machines": {
           "status": "done",
-          "tests": ["compiler/csharp/tests/state-machines", "purrc_e2e_state_machines_run", "purr_statemachines"]
+          "tests": ["compiler/csharp/tests/data-states", "purrc_e2e_data_states", "purr_docs_unity"]
         },
         "editor-integration": {
           "status": "done",
@@ -399,7 +399,7 @@
         },
         "state-machines": {
           "status": "done",
-          "tests": ["purr_godot_lower", "purr_statemachines"]
+          "tests": ["purr_docs_godot"]
         },
         "editor-integration": {
           "status": "done",
@@ -710,7 +710,7 @@
         },
         "state-machines": {
           "status": "done",
-          "tests": ["web/tests/lower.mjs", "purr_statemachines"]
+          "tests": ["purr_docs_web"]
         },
         "editor-integration": {
           "status": "done",
@@ -925,7 +925,7 @@
         },
         "state-machines": {
           "status": "done",
-          "tests": ["purr_godot_csharp_lower", "purr_statemachines"]
+          "tests": ["purr_docs_godot_csharp"]
         },
         "editor-integration": {
           "status": "done",
@@ -1070,7 +1070,7 @@
         "geometry": { "status": "done", "tests": ["purr_unreal_lower", "purr_geometry", "purr_unreal_editor"], "reason": "FMatchMesh is made, stood on and drawn, and FMatchNavMesh finds paths over it, in C++ and Blueprint." },
         "chunks": { "status": "done", "tests": ["purr_unreal_lower", "purr_chunks", "purr_unreal_editor", "purr_unreal_demo"], "reason": "Chunks, their events and the Purr Chunk Viewer, in C++ and Blueprint, with what is in each shown to the players near it alone." },
         "behavior-trees": { "status": "done", "tests": ["purr_unreal_lower", "purr_behaviortrees", "purr_unreal_editor"], "reason": "TBehaviorTree in simulated C++, with every node of the package." },
-        "state-machines": { "status": "done", "tests": ["purr_unreal_lower", "purr_unreal_editor", "purr_statemachines"], "reason": "TStateMachine in simulated C++ and the State Machine node in Blueprint." },
+        "state-machines": { "status": "done", "tests": ["purr_unreal_lower", "purr_unreal_editor", "purr_statemachines", "purrc_e2e_state_machines_run"], "reason": "An enum in simulated C++, and the State Machine node in Blueprint." },
         "editor-integration": { "status": "done", "tests": ["purr_unreal_editor", "purr_unreal_bridge"], "reason": "Play builds and runs the match, the PurrNet Packages window installs the plugin, the Match, Profiler and Schedule windows say what a match does, the Outliner and the Details what it takes of an Actor, Make Simulated gives one a body, and New C++ Class writes a simulated class." },
         "player-export": { "status": "partial", "tests": ["purr_unreal_package"], "reason": "Windows and Linux packages with a match for each level; Mac is written for and not run; no Android, iOS or consoles." },
         "hot-reload": { "status": "done", "tests": ["purr_unreal_editor", "purr_unreal_shared_play"] },

@@ -1,0 +1,22 @@
+// A match whose every tick comes out otherwise on a player's machine than there (visibility_behind_test.c): something
+// nobody is shown pushes a stone everybody sees, as a crate in a chunk no player has leans on one they have.
+
+settings { maxPlayers = 4; tickRate = 60; }
+
+component Stone { int at; }
+component Push { int by; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Stone { });
+    Spawn(Push { by = 1 }, Visibility { group = Visibility.CreateGroup(Audience.None) });
+}
+
+system Turn(mut Push push) { push.by = push.by % 7 + 1; }
+
+system Lean(mut Stone stone, query (Push push) pushes)
+{
+    foreach (var row in pushes) stone.at += row.push.by;
+}

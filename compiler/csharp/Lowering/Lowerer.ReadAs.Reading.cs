@@ -106,9 +106,7 @@ namespace PurrNet.Cheetah.CSharp
             Take(broadcasts, basis.broadcasts);
             Take(targetedSends, basis.targetedSends);
             Take(behaviorTrees, basis.behaviorTrees);
-            Take(stateMachines, basis.stateMachines);
             behaviorTreesDiscovered = basis.behaviorTreesDiscovered;
-            stateMachinesDiscovered = basis.stateMachinesDiscovered;
             wiredPairs = basis.wiredPairs;
             return reached;
         }
