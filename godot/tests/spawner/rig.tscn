@@ -1,0 +1,25 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://addons/purr/runtime/purr_player_spawner_3d.gd" id="spawner"]
+[ext_resource type="PackedScene" path="res://tests/spawner/walker.tscn" id="walker"]
+[ext_resource type="PackedScene" path="res://tests/spawner/cart.tscn" id="cart"]
+
+[node name="Rig" type="Node3D"]
+
+[node name="Walkers" type="Node3D" parent="." node_paths=PackedStringArray("spawn_points")]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 10, 0, 0)
+script = ExtResource("spawner")
+player_scene = ExtResource("walker")
+spawn_points = [NodePath("A"), NodePath("../B")]
+
+[node name="A" type="Marker3D" parent="Walkers"]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 0, 1, -5)
+
+[node name="B" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -20, 2, 4)
+
+[node name="Carts" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 30, -40)
+script = ExtResource("spawner")
+player_scene = ExtResource("cart")
+despawn_on_leave = false
