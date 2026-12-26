@@ -8,6 +8,8 @@
 # and installs clang's own headers into the package, where purr's clang looks
 # for them (lib/clang/<major>, next to bin/).
 
+include("${CMAKE_CURRENT_LIST_DIR}/Download.cmake")
+
 set(PURR_LLVM_VERSION 23.1.2)
 string(REGEX MATCH "^[0-9]+" _purr_llvm_major "${PURR_LLVM_VERSION}")
 set(PURR_LLVM_ROOT "" CACHE PATH "An unpacked LLVM ${PURR_LLVM_VERSION} with its static libraries (default: downloaded)")
@@ -33,12 +35,8 @@ if(NOT PURR_LLVM_ROOT)
         endif()
         set(_purr_llvm_file "${_purr_llvm_dir}/${_purr_llvm_name}.tar.zst")
         message(STATUS "Downloading LLVM ${PURR_LLVM_VERSION} (about 1 GB, once)")
-        file(DOWNLOAD "https://github.com/llvm/llvm-project/releases/download/llvmorg-${PURR_LLVM_VERSION}/${_purr_llvm_name}.tar.zst"
-            "${_purr_llvm_file}" EXPECTED_HASH SHA256=${_purr_llvm_hash} STATUS status)
-        list(GET status 0 code)
-        if(NOT code EQUAL 0)
-            message(FATAL_ERROR "Downloading LLVM failed: ${status}")
-        endif()
+        purr_download("https://github.com/llvm/llvm-project/releases/download/llvmorg-${PURR_LLVM_VERSION}/${_purr_llvm_name}.tar.zst"
+            "${_purr_llvm_file}" ${_purr_llvm_hash})
         # purr needs the headers, the static libraries and clang's own headers:
         # a small part of the archive, which unpacks to several gigabytes.
         file(REMOVE_RECURSE "${_purr_llvm_root}")
@@ -215,13 +213,7 @@ while(_purr_llvm_licenses)
     list(POP_FRONT _purr_llvm_licenses _purr_name _purr_path _purr_hash)
     get_filename_component(_purr_file "${_purr_path}" NAME)
     set(_purr_local "${_purr_llvm_license_dir}/${_purr_name}/${_purr_file}")
-    # A file that's there with this hash isn't downloaded again.
-    file(DOWNLOAD "https://raw.githubusercontent.com/llvm/llvm-project/llvmorg-${PURR_LLVM_VERSION}/${_purr_path}"
-        "${_purr_local}" EXPECTED_HASH SHA256=${_purr_hash} STATUS _purr_status)
-    list(GET _purr_status 0 _purr_code)
-    if(NOT _purr_code EQUAL 0)
-        message(FATAL_ERROR "Downloading LLVM's ${_purr_path} failed: ${_purr_status}")
-    endif()
+    purr_download("https://raw.githubusercontent.com/llvm/llvm-project/llvmorg-${PURR_LLVM_VERSION}/${_purr_path}" "${_purr_local}" ${_purr_hash})
     install(FILES "${_purr_local}" DESTINATION "licenses/${_purr_name}" COMPONENT purr)
 endwhile()
 

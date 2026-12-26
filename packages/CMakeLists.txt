@@ -461,6 +461,13 @@ target_include_directories(purr_box2d_switched PRIVATE "${PROJECT_SOURCE_DIR}/te
 target_link_libraries(purr_box2d_switched PRIVATE purr_box2d)
 add_test(NAME purr_box2d_switched COMMAND purr_box2d_switched)
 
+# A part turned off on its own, and with its body (box2d/test/parts_off_test.c)
+purr_add_game(purr_box2d_parts_off SOURCES box2d/bridge.c box2d/test/parts_off.purr NAME parts_off PACKAGES Box2D box2d/box2d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/parts_off_test.c)
+target_include_directories(purr_box2d_parts_off PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box2d_parts_off PRIVATE purr_box2d)
+add_test(NAME purr_box2d_parts_off COMMAND purr_box2d_parts_off)
+
 # Each kind of collider turned off and on by its own `off` (box2d/test/shapes_off_test.c)
 purr_add_game(purr_box2d_shapes_off SOURCES box2d/bridge.c box2d/test/shapes_off.purr NAME shapes_off PACKAGES Box2D box2d/box2d.purr
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/shapes_off_test.c)
@@ -893,6 +900,14 @@ target_link_libraries(purr_box3d_switched PRIVATE purr_box3d)
 add_test(NAME purr_box3d_switched COMMAND purr_box3d_switched)
 set_tests_properties(purr_box3d_switched PROPERTIES TIMEOUT 120)
 
+# A part turned off on its own, and with its body (box3d/test/parts_off_test.c)
+purr_add_game(purr_box3d_parts_off SOURCES box3d/bridge.c box3d/test/parts_off.purr NAME parts_off PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/parts_off_test.c)
+target_include_directories(purr_box3d_parts_off PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_parts_off PRIVATE purr_box3d)
+add_test(NAME purr_box3d_parts_off COMMAND purr_box3d_parts_off)
+set_tests_properties(purr_box3d_parts_off PROPERTIES TIMEOUT 120)
+
 # Each kind of collider turned off and on by its own `off` (box3d/test/shapes_off_test.c)
 purr_add_game(purr_box3d_shapes_off SOURCES box3d/bridge.c box3d/test/shapes_off.purr NAME shapes_off PACKAGES Box3D box3d/box3d.purr
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/shapes_off_test.c)
@@ -1052,6 +1067,12 @@ target_include_directories(purr_box3d_resized PRIVATE "${PROJECT_SOURCE_DIR}/tes
 target_link_libraries(purr_box3d_resized PRIVATE purr_box3d)
 add_test(NAME purr_box3d_resized COMMAND purr_box3d_resized)
 set_tests_properties(purr_box3d_resized PROPERTIES TIMEOUT 120)
+
+purr_add_game(purr_box3d_sweeps SOURCES box3d/bridge.c box3d/test/sweeps.purr NAME sweeps PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/sweeps_test.c)
+target_include_directories(purr_box3d_sweeps PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_sweeps PRIVATE purr_box3d)
+add_test(NAME purr_box3d_sweeps COMMAND purr_box3d_sweeps)
 
 purr_add_game(purr_box3d_explosions SOURCES box3d/bridge.c box3d/test/explosions.purr NAME explosions PACKAGES Box3D box3d/box3d.purr
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/explosions_test.c)
@@ -1260,6 +1281,17 @@ foreach(dimension 2 3)
     target_link_libraries(purr_box${dimension}d_unity_moved PRIVATE purr_box${dimension}d)
     add_test(NAME purr_box${dimension}d_unity_moved COMMAND purr_box${dimension}d_unity_moved)
     set_tests_properties(purr_box${dimension}d_unity_moved PROPERTIES TIMEOUT 120)
+    # ...and one whose code turns off objects under Rigidbodies too, some of them sized (unity_parts_off.purr)
+    purr_add_game(purr_box${dimension}d_unity_parts_off
+        SOURCES box${dimension}d/bridge.c box${dimension}d/test/unity_parts_off.purr
+        NAME unity_parts_off PACKAGES Box${dimension}D box${dimension}d/box${dimension}d.purr
+            "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box${dimension}D.purr" "${moved_glue}"
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" test/unity_parts_off_test.c)
+    target_include_directories(purr_box${dimension}d_unity_parts_off PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_compile_definitions(purr_box${dimension}d_unity_parts_off PRIVATE UNITY_GLUE_${dimension}D=1)
+    target_link_libraries(purr_box${dimension}d_unity_parts_off PRIVATE purr_box${dimension}d)
+    add_test(NAME purr_box${dimension}d_unity_parts_off COMMAND purr_box${dimension}d_unity_parts_off)
+    set_tests_properties(purr_box${dimension}d_unity_parts_off PROPERTIES TIMEOUT 120)
 endforeach()
 # ...and a static 2D body on an object that is off, slid by its Transform and turned on (box2d/test/unity_off.purr):
 # the glue's StaticAtTransform and the package's Off together

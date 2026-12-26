@@ -1,0 +1,44 @@
+// TrackedTransform: a headset's and two hands' places in a player's input, sent in steps, kept and followed on in a guess.
+
+struct Hands
+{
+    TrackedTransform left;
+    [Precision(0.001)] TrackedTransform right;
+}
+
+input Rig
+{
+    TrackedTransform head;
+    Hands hands;
+    [Precision(0.01)] TrackedTransform[2] feet;
+    float2 move;
+}
+
+scene Main { }
+
+component Body
+{
+    float3 head;
+    quaternion headTurn;
+    float3 left;
+    float3 right;
+    float3 foot;
+    float2 moved;
+    TrackedTransform kept;
+}
+
+event(PlayerJoined joined) Join()
+{
+    Spawn(Body, Owner { player = joined.player });
+}
+
+system Follow(Rig rig, mut Body body, with Owner)
+{
+    body.head = rig.head.position;
+    body.headTurn = rig.head.rotation;
+    body.left = rig.hands.left.position;
+    body.right = rig.hands.right.position;
+    body.foot = rig.feet[1].position;
+    body.moved += rig.move;
+    body.kept = rig.head;
+}

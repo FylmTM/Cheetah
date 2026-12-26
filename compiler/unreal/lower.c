@@ -188,6 +188,7 @@ typedef struct lowering {
     const expr *snapped; // The line after a Spawn that snaps what it spawned to another, which spawned it so
     unsigned traces[2], overlaps[2]; // Of traces.inc, the forms and shapes asked for, of the match as it is and of the past
     unsigned traces_by[2];           // ...those that pass by several Actors
+    unsigned sweeps;           // Match::ActorSweep, and ActorSweepMulti (2)
     long long objects;         // The channels that are kinds of object, a bit each
     bool asks_objects;         // A trace is for kinds of object
     bool asks_kinds;           // ...or is on a channel that is one
@@ -2764,6 +2765,7 @@ static value match_call(lowering *l, const expr *call, const str n)
     if (str_eq_c(n, "Keep") && takes(l, call, 1, 1)) return keep_call(l, call);
     bool multi, objects;
     if (trace_of(n, &multi, &objects) >= 0) return trace_call(l, call, n, NULL);
+    if (sweep_of(n)) return sweep_call(l, call, n);
     if (overlap_of(n) >= 0) return overlap_call(l, call, n, NULL);
     if (str_eq_c(n, "Rewind")) return rewind_call(l, call);
     if (str_eq_c(n, "Spawn")) {
@@ -2777,7 +2779,7 @@ static value match_call(lowering *l, const expr *call, const str n)
     if (str_eq_c(n, "FindAll")) return listed_now(l, call->at, every_one(l, call));
     SAY(l, call->at, "PUE0007: Match has no " STR_FMT, STR_ARG(n));
     NOTE(l, "it has DeltaTime, Time, Tick, FixedDeltaTime, FixedTime, UnscaledDeltaTime, UnscaledTime, TimeSinceLevelLoad, TimeScale, SetTimeScale, Result, Finish, Spawn, FindAll, Send, Keep, LineTrace, SphereTrace, "
-            "BoxTrace and CapsuleTrace (each with Multi, ForObjects or both after it), SphereOverlapActors, BoxOverlapActors, CapsuleOverlapActors, Rewind, MoveCapsule, FloorMotion, CapsuleHalfHeight, SetCapsuleHalfHeight, GravityZ, RandRange, FRandRange, FRand and VRand, and co_await waits for Wait and NextTick");
+            "BoxTrace and CapsuleTrace (each with Multi, ForObjects or both after it), ActorSweep, ActorSweepMulti, SphereOverlapActors, BoxOverlapActors, CapsuleOverlapActors, Rewind, MoveCapsule, FloorMotion, CapsuleHalfHeight, SetCapsuleHalfHeight, GravityZ, RandRange, FRandRange, FRand and VRand, and co_await waits for Wait and NextTick");
     return lost(l);
 }
 
@@ -4724,7 +4726,7 @@ static int gives_at(const expr *call)
     const str n = call->a->name;
     if (str_eq_c(n, "GetHitResultUnderCursor")) return 2;
     if (str_eq_c(n, "GetHitResultAtScreenPosition") || str_eq_c(n, "GetHitResultUnderFinger")) return 3;
-    return trace_of(n, &multi, &objects) >= 0 || overlap_of(n) >= 0 ? 0 : -1;
+    return trace_of(n, &multi, &objects) >= 0 || sweep_of(n) || overlap_of(n) >= 0 ? 0 : -1;
 }
 
 // Whether `e` names it. `reads`: other than to have a trace or an overlap put what it met there
@@ -5756,6 +5758,24 @@ static void lower_method(lowering *l, method *m)
 // ---------------------------------------------------------------------------
 // A program
 
+// What meta = (Precision = 0.001) of an FTrackedTransform is in the Purr
+static const char *precision_of(lowering *l, const field *f)
+{
+    const tok *at = f->precision, *given = tok_is(at + 1, "=") ? at + 2 : NULL;
+    const double metres = given && (given->kind == T_NUMBER || given->kind == T_STRING) ? strtod(str_to_cstr(given->s), NULL) : 0.0;
+    if (f->type->kind != K_STRUCT || !f->type->of->purr || strcmp(f->type->of->purr, "TrackedTransform") != 0) {
+        SAY(l, at->at, "PUE0011: Precision goes on an FTrackedTransform, and " STR_FMT " isn't one", STR_ARG(f->name));
+        NOTE(l, "it says how fine one is sent: remove it from " STR_FMT, STR_ARG(f->name));
+        return "";
+    }
+    if (!(metres >= 0.0001 && metres <= 0.1)) {
+        SAY(l, at->at, "PUE0011: Precision is a number of metres from 0.0001 to 0.1");
+        NOTE(l, "write meta = (Precision = 0.001), which is a millimetre");
+        return "";
+    }
+    return text("[Precision(%.6g)] ", metres);
+}
+
 static void put_members(lowering *l, const decl *d)
 {
     l->in = d;
@@ -5802,7 +5822,8 @@ static void put_members(lowering *l, const decl *d)
             vec_push(l->defaults, ((struct worked_out){text("const %s %s = %s;", name, given, value_text), f->at}));
             value_text = given;
         }
-        const char *guess = f->guess ? text("[%s] ", f->guess) : f->smooth ? text("[%s] ", f->smooth) : ""; // cpp_parse_decl and check_specifiers refused them elsewhere
+        const char *marks = f->guess ? text("[%s] ", f->guess) : f->smooth ? text("[%s] ", f->smooth) : ""; // cpp_parse_decl and check_specifiers refused them elsewhere
+        const char *const guess = f->precision ? text("%s%s", marks, precision_of(l, f)) : marks;
         if (value_text) put(l, f->at, "%s%s %s = %s;", guess, name, safe(f->name), value_text);
         else put(l, f->at, "%s%s %s;", guess, name, safe(f->name));
         const type *item = f->type; // A task and the match's own types are its alone to know: nothing of one is baked or shown
@@ -7450,7 +7471,7 @@ bool unreal_lower(source *sources, const int count, const unreal_game *game, unr
         vec_push(l.prog.decls, one);
         if (!i) l.collider = one;
     }
-    char *const headers[] = {text("%s%s%s%s", transform_fields, transform_ways, transform_sums, matrix_types), text("%s%s%s", matrix_makers, math_library(), collision_types), text("%s%s%s%s%s%s%s", color_fields, color_ways, color_turns, byte_colors, color_gamma, color_linear, color_power), text("%s%s%s%s%s", curve_types, curve_at, curve_kinds, timeline_types, table_types), mesh_types, chunk_types, text("%s%s", animator_types, animator_poses), declared};
+    char *const headers[] = {text("%s%s%s%s", transform_fields, transform_ways, transform_sums, matrix_types), text("%s%s%s", matrix_makers, math_library(), collision_types), text("%s%s%s%s%s%s%s", color_fields, color_ways, color_turns, byte_colors, color_gamma, color_linear, color_power), text("%s%s%s%s%s", curve_types, curve_at, curve_kinds, timeline_types, table_types), mesh_types, chunk_types, text("%s%s%s", tracked_types, animator_types, animator_poses), declared};
     for (size_t i = 0; i < sizeof headers / sizeof *headers; i++) {
         l.prog.names_purr = i > 3; // The methods of a transform's, a curve's and a Timeline's are lowered, and what the others have is purr's
         source *own = NEW(source);

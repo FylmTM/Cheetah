@@ -2985,7 +2985,7 @@ func command_raw(cmd_name: String, birth: int, lineage: int, values: Array = [])
 # and its fields. The last one set is every tick's: kept here for a game still starting, and by the game itself after that,
 # over a build swapped in too
 var _given_inputs := {}  # The fields of each input set, by its name
-var _input_names := {}   # An input's script: [its name in the game, its fields']
+var _input_names := {}   # An input's script: [its name in the game, its fields', those that are a TrackedTransform]
 var _inputs_wait := {}   # Those the game hasn't had: it's still starting
 var _input_said := {}    # What was refused, each said once a build
 
@@ -3002,15 +3002,22 @@ func set_input(input: SimulatedInput) -> bool:
 		return _refuse_input("Purr: Purr.set_input needs an object of your own input: a script with `class_name Aim` and `extends SimulatedInput`, then `Purr.set_input(aim)`.")
 	if not _input_names.has(script):
 		var named := PackedStringArray()
+		var tracked := {}   # (one never set is null, as a node is: told by its declaration)
 		for p in script.get_script_property_list():
+			if p.get("class_name", &"") == &"TrackedTransform":
+				tracked[p.name] = true
 			if p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE and not p.name.begins_with("_"):
 				named.append(p.name)
 		var said := script.get_global_name()
-		_input_names[script] = [said if said != "" else script.resource_path.get_file().get_basename().to_pascal_case(), named]
+		_input_names[script] = [said if said != "" else script.resource_path.get_file().get_basename().to_pascal_case(), named, tracked]
 	var fields := {}
 	for name in _input_names[script][1]:
 		var v = input.get(name)
-		if typeof(v) == TYPE_OBJECT:
+		if v is TrackedTransform:
+			v = v.values()
+		elif v == null and _input_names[script][2].has(name):
+			continue   # Its default
+		elif typeof(v) == TYPE_OBJECT:
 			if v == null:
 				v = {"birth": 0, "lineage": 0}
 			elif v is Node and is_instance_valid(v) and "entity" in v and not v.entity.is_empty():

@@ -1,0 +1,47 @@
+settings
+{
+    title = "Tracked";
+    tickRate = 60;
+}
+
+input Rig
+{
+    TrackedTransform Head;
+    TrackedTransform LeftHand;
+    [Precision(0.001)] TrackedTransform RightHand;
+    float2 Move;
+}
+
+scene Main { }
+
+component Avatar
+{
+    float3 Head;
+    float3 Left;
+    float3 Right;
+    quaternion Look;
+    TrackedTransform Kept;
+}
+
+event(PlayerJoined joined) Avatar_Arrive()
+{
+    Spawn(Avatar, Owner { player = joined.player }, Transform);
+}
+
+[Tick]
+system Avatar_Follow(mut Transform transform, mut Avatar avatar, Rig rig, Time time)
+{
+    transform.localPosition += Math.Rotate(transform.localRotation, float3(rig.Move.x, 0, rig.Move.y)) * time.delta;
+    avatar.Head = Avatar_InWorld(rig.Head);
+    avatar.Look = Math.Mul(transform.localRotation, rig.Head.rotation);
+    avatar.Left = Avatar_InWorld(rig.LeftHand);
+    avatar.Right = Avatar_InWorld(rig.RightHand);
+    avatar.Kept = TrackedTransform { position = rig.Head.position, rotation = quaternion.identity };
+    avatar.Kept.position += float3(0, 1, 0);
+    if (rig.Move.x > 0) avatar.Kept = TrackedTransform { position = rig.LeftHand.position, rotation = rig.LeftHand.rotation };
+}
+
+float3 Avatar_InWorld(TrackedTransform hand) given (Transform transform)
+{
+    return transform.localPosition + Math.Rotate(transform.localRotation, hand.position);
+}

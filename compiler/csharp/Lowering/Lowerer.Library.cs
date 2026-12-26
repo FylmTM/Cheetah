@@ -41,6 +41,9 @@ namespace PurrNet.Cheetah.CSharp
                 return name == "Rotation" ? "PurrCameraLookingBack(" + receiver() + ".rotation)"
                     : name == "Size" ? "(" + receiver() + ".orthographicSize * 2.0)"
                     : receiver() + "." + cameraField;
+            // Godot's TrackedTransform names the simulation's fields as C# does (Unity's are its own)
+            if (IsPurr(owner, "TrackedTransform") && name is "Position" or "Rotation")
+                return receiver() + "." + name.ToLowerInvariant();
             if (IsPurr(owner, "Random") && symbol.IsStatic)
                 return Roll(name, null, m);
             if (owner?.SpecialType == SpecialType.System_String)

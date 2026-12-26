@@ -1,0 +1,48 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "tracked";
+}
+
+scene Main { }
+
+/// A headset and two hands, as the page's XR frame gives them.
+input Rig
+{
+    TrackedTransform head;
+    TrackedTransform leftHand;
+    [Precision(0.001)] TrackedTransform rightHand;
+    [Absolute] [Precision(0.01)] TrackedTransform hips;
+    float2 stick;
+}
+
+component Avatar
+{
+    float3 head;
+    quaternion look = quaternion.identity;
+    TrackedTransform hand = TrackedTransform { rotation = quaternion.identity };
+}
+
+event(PlayerJoined e) Avatar_joined()
+{
+    Spawn(Avatar, Transform { localPosition = float3(0, 0, 0) }, Owner { player = e.player });
+}
+
+[Tick]
+system Avatar_follow(Rig rig, mut Avatar purrSelf)
+{
+    purrSelf.head = rig.head.position;
+    purrSelf.look = rig.head.rotation;
+    purrSelf.hand = rig.rightHand;
+    if (rig.stick.x > 0.0)
+    {
+        purrSelf.hand = Avatar_raised(rig.leftHand);
+    }
+    purrSelf.hand.position = (purrSelf.hand.position + rig.hips.position);
+}
+
+TrackedTransform Avatar_raised(TrackedTransform hand)
+{
+    return TrackedTransform { position = (hand.position + float3(0, 1, 0)), rotation = hand.rotation };
+}

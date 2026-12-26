@@ -20,7 +20,7 @@ import {
 import {
     PHYSICS2D_EVENTS, PHYSICS3D_EVENTS, physicsComponentFromOwn, physicsComponentSpec, type PhysicsDim,
 } from "./physics.js";
-import { isWheel, WHEEL_STRUCTS, wheelsOf, wheelStruct, type PhysicsSlot } from "./wheels.js";
+import { isWheel, trackedStruct, WHEEL_STRUCTS, wheelsOf, wheelStruct, type PhysicsSlot } from "./wheels.js";
 import { BUILTIN, ENGINE, WORDS } from "./words.g.js";
 
 // The page binds a class and a struct by its own name, so unlike a field's it can't be written otherwise in the game
@@ -265,8 +265,13 @@ export class Classes {
         return decl;
     }
 
-    /** One of Physics3D's values that is a struct of the match's (a wheel's curve, spring or pose), by its declaration. */
+    /** One of @purrnet/cheetah's values that is a struct of the match's (a TrackedTransform, a wheel's curve, spring or pose), by its declaration. */
     private ownStruct(node: ts.TypeAliasDeclaration | ts.InterfaceDeclaration): SimStruct | undefined {
+        if (node.name.text === "TrackedTransform" && ownName(this.checker, this.checker.getSymbolAtLocation(node.name)) === "TrackedTransform") {
+            const tracked = this.structs.get(node) ?? trackedStruct(node);
+            this.structs.set(node, tracked);
+            return tracked;
+        }
         if (!Object.hasOwn(WHEEL_STRUCTS, node.name.text) || ownName(this.checker, this.checker.getSymbolAtLocation(node.name)) !== `Physics3D.${node.name.text}`) {
             return undefined;
         }
@@ -1229,7 +1234,7 @@ export class Classes {
             }
             if (!name) {
                 this.problems.push(problemAt("PTS0004", d, "Unknown decorator. A simulated class can use @simulate, @on, @onChanged, @command, @withOwnership, @secret, @view, " +
-                    "@viewCall, @local, @position, @rotation, @matchResult, @verified, @after, @before and @worker; an input's fields @absolute and @dontExtrapolate."));
+                    "@viewCall, @local, @position, @rotation, @matchResult, @verified, @after, @before and @worker; an input's fields @absolute, @dontExtrapolate and @precision."));
                 continue;
             }
             out.push({ name, node: d, args: call ? call.arguments : [] });
@@ -1277,6 +1282,21 @@ export class Classes {
             }
             guess = first.name === "absolute" ? "Absolute" : "DontExtrapolate";
         }
+        const fine = marks.find(m => m.name === "precision");
+        let precision: number | undefined;
+        if (fine) {
+            const step = fine.args[0] && ts.isNumericLiteral(fine.args[0]) ? Number(fine.args[0].text.replace(/_/g, "")) : NaN;
+            const why = cls.kind !== "input" ? `@precision goes on an input's TrackedTransform: it says how finely one is sent. Remove it from ${name}.`
+                : marks.filter(m => m.name === "precision").length > 1 ? `${name} already has @precision. Keep one.`
+                : fine.args.length !== 1 || !(step >= 0.0001 && step <= 0.1)
+                    ? "@precision takes one number, from 0.0001 to 0.1 metres: @precision(0.001) is a millimetre."
+                : null;
+            if (why) {
+                this.problems.push(problemAt("PTS0004", fine.node, why));
+                return;
+            }
+            precision = step;
+        }
         const result = marks.find(m => m.name === "matchResult");
         if (result) {
             const why = cls.kind === "input" ? `An input is one player's, and the result is the match's. Move ${name} to a class that extends Simulated.`
@@ -1297,7 +1317,7 @@ export class Classes {
             return;
         }
         for (const m of marks) {
-            if (m === pose || m === result || guesses.includes(m)) continue;
+            if (m === pose || m === result || m === fine || guesses.includes(m)) continue;
             this.problems.push(problemAt("PTS0004", m.node, `@${m.name} only works on methods. Remove it from this field.`));
         }
         if (node.questionToken || node.exclamationToken) {
@@ -1348,6 +1368,10 @@ export class Classes {
                 "Use a struct of numbers, booleans and vectors, or send it with a @command."));
             return;
         }
+        if (fine && !(type.k === "struct" && type.of.own && type.of.name === "TrackedTransform")) {
+            this.problems.push(problemAt("PTS0004", fine.node, `@precision needs a TrackedTransform, and ${name} is ${spoken(type)}. Change its type or remove the decorator.`));
+            return;
+        }
         const correction = pose?.name === "position" ? "Position" : pose ? "Rotation" : undefined;
         if (pose && type.k !== "float" && (correction === "Position"
             ? type.k !== "vec2" && type.k !== "vec3" : type.k !== "quat")) {
@@ -1355,7 +1379,7 @@ export class Classes {
             this.problems.push(problemAt("PTS0004", pose.node, `@${pose.name} needs ${allowed}. Change ${name}'s type or remove the decorator.`));
             return;
         }
-        const field: SimField = { name, purr: purrWord(name), node, type, doc: docOf(node), isStatic, correction, guess, result: !!result };
+        const field: SimField = { name, purr: purrWord(name), node, type, doc: docOf(node), isStatic, correction, guess, precision, result: !!result };
         if (result) {
             const why = this.whyNoResult(cls, field);
             if (why) {

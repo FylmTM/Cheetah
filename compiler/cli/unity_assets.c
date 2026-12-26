@@ -147,6 +147,7 @@ typedef struct map_field {
                  // objects (unity_effects.inc)
     bool listeners; // A UnityEvent the simulation raises: its Inspector's listeners (unity_listeners.inc)
     bool player_slots; // A PlayerID array with slots declared in code
+    bool turned; // A GameObject the simulation turns on and off and never asks the place of (unity_referenced.inc)
 } map_field;
 
 typedef struct map_shape {
@@ -403,7 +404,7 @@ static map_field *read_fields(const json *fields, int *count)
         char *name = json_dup(f, "name"), *key = json_dup(f, "key");
         if (name && key && shape && shape->kind == JSON_NUMBER) {
             map_field *to = &out[(*count)++];
-            *to = (map_field){name, key, (int)shape->number, NULL, 0, NULL, 0, NULL, NULL, NULL, NULL, false, false, false};
+            *to = (map_field){name, key, (int)shape->number, NULL, 0, NULL, 0, NULL, NULL, NULL, NULL, false, false, false, false};
             if (formerly) to->formerly = read_strings(formerly, &to->formerly_count);
             const json *spawned = json_get(f, "spawned");
             to->spawned = spawned ? json_dup(spawned, "file") : NULL;
@@ -940,8 +941,10 @@ static void read_identities(void *user, const char *path)
                 if (strcmp(kind, "state") != 0 && strcmp(kind, "prefab") != 0 && !effect && !listeners) continue;
                 const int at = effect ? effect_shape(p) : listeners ? listeners_shape(p) : (int)shape->number + base;
                 map_field *to = &m->fields[m->field_count++];
-                *to = (map_field){dup(field), dup(key), at, NULL, 0, NULL, 0, NULL, NULL, NULL, NULL, false, false, false};
+                *to = (map_field){dup(field), dup(key), at, NULL, 0, NULL, 0, NULL, NULL, NULL, NULL, false, false, false, false};
                 to->formerly = read_strings(json_get(f, "formerly"), &to->formerly_count);
+                const json *turned = json_get(f, "turned");
+                to->turned = turned && turned->kind == JSON_TRUE;
                 const json *spawned = effect ? effect : json_get(f, "spawned");
                 to->spawned = spawned ? json_dup(spawned, "file") : NULL;
                 to->spawned_line = json_int(json_get(spawned, "line"), 0);
@@ -2053,6 +2056,8 @@ struct node {
     int same_name_before; // Unity's #k in a path, among all GameObjects, even those with no entity
     bool purr; // Has PurrEntity; an object with a simulated class is an entity without one (emitted_entity)
     bool referenced; // A simulated field, or a listener the simulation calls, is set to it (unity_referenced.inc)
+    bool rect; // Its Transform is a RectTransform, which its canvas's layout places
+    bool placed; // ...one of those that are set to it asks its place (unity_referenced.inc, referenced_unplaced)
     bool leads; // ...or to an object under it, both off where nothing turns objects off: in the match, off (in_match)
     authored *components;
     int component_count, component_capacity;
@@ -2910,6 +2915,17 @@ static void flatten_list(expansion *x, node *n, const int slot, const char *path
     }
 }
 
+// Whether Unity saves a value of shape `s` as a reference ({fileID, guid}), which an instance's change of it has in its
+// objectReference, its value empty
+static bool reference_shape(const map_shape *s)
+{
+    static const char *const forms[] = {"entity", "prefab", "data", "effect", "material2d"};
+    for (size_t i = 0; i < sizeof forms / sizeof forms[0]; i++) {
+        if (strcmp(s->form, forms[i]) == 0) return true;
+    }
+    return false;
+}
+
 // What Unity serialized of a value of shape `s` at `path`, as paths (flatten's): an entity, a prefab, an asset of a
 // data type or a PhysicsMaterial2D anywhere in it as a reference of the component's own (component_reference), a struct
 // by its fields, a set by its list of items.
@@ -2921,8 +2937,7 @@ static void flatten_shaped(expansion *x, node *n, const int slot, const char *pa
         return;
     }
     char inner[512];
-    if (strcmp(s->form, "entity") == 0 || strcmp(s->form, "prefab") == 0 || strcmp(s->form, "data") == 0
-        || strcmp(s->form, "effect") == 0 || strcmp(s->form, "material2d") == 0) {
+    if (reference_shape(s)) {
         component_reference(x, n, slot, path, v);
     } else if (strcmp(s->form, "struct") == 0 && v->kind == YAML_MAP) {
         for (int i = 0; i < s->field_count; i++) {
@@ -3057,8 +3072,7 @@ static void apply_modification(expansion *x, const id_table *inner_ids, const ya
         }
         if (!known) return; // A field the component no longer has: left out
         const int slot = owned_slot(n, of);
-        if (s && (strcmp(s->form, "entity") == 0 || strcmp(s->form, "prefab") == 0 || strcmp(s->form, "effect") == 0
-                  || strcmp(s->form, "material2d") == 0)) {
+        if (s && reference_shape(s)) {
             component_reference(x, n, slot, now.s, yaml_get(m, "objectReference"));
         } else {
             set_flat(&n->owned[slot], now.s, value);
@@ -3451,6 +3465,7 @@ static bool expand_with_body(project *p, asset *file, const int depth, char *pre
         node *n = id_table_find(&x.ids, file->guid, yaml_reference(yaml_get(d->body, "m_GameObject"), unused), 0, 0);
         if (!n) continue;
         read_trs(n, d->body);
+        n->rect = d->class_id == UNITY_RECT_TRANSFORM;
         add_id_indexed(&x, n, file->guid, d->file_id, 1, NULL);
     }
     // Its prefab instances, each expanded from its prefab with the instance's changes
@@ -4654,7 +4669,7 @@ static char *write_rows(project *p)
     text_shape.form = string_form;
     text_shape.type = string_form;
     text_shape.element = -1;
-    const map_field name_field = {name_key, m_name, -1, NULL, 0, NULL, 0, NULL, NULL, NULL, NULL, false, false, false};
+    const map_field name_field = {name_key, m_name, -1, NULL, 0, NULL, 0, NULL, NULL, NULL, NULL, false, false, false, false};
     for (int i = 0; i < p->row_count; i++) {
         const map_row *row = &p->rows[i];
         const map_component *c = &p->data[row->type];
@@ -5254,7 +5269,6 @@ static void check_identities(emitter *e, const node *n)
 }
 
 static void active_body(emitter *e, const node *n, int depth, const char *package); // unity_active.inc
-static void active_part(const emitter *e, const node *n, const node *body, bool flat); // unity_active.inc
 static void hints_note(const emitter *e, const node *n, const char *what, const char *why); // unity_hints.inc
 #include "unity_kept.inc"
 #include "unity_physics.inc"
@@ -5424,7 +5438,7 @@ static void write_entity(emitter *e, node *n, const trs placement, const int dep
     for (int i = 0; i < n->component_count; i++) {
         if (strcmp(n->components[i].type, "Transform") == 0) own_transform = n->components[i].values;
     }
-    if (transform && !physics_transformless(e, n)) {
+    if (transform && !physics_transformless(e, n) && !referenced_unplaced(n)) {
         text values = {0};
         puts_(&values, "localPosition = float3(");
         number(&values, placement.pos[0]);

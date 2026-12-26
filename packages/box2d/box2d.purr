@@ -156,8 +156,9 @@ component OwnBody { }
 // this. Nothing meets it, no query finds it, nothing moves it, and what it touched stops touching it, which sends
 // Parted. When it's in again it's where its component says, awake and still, as Unity's 2D physics has it, and what it
 // touches starts touching it. While it's out its component says no speed, as Unity's reads none, and a speed written
-// into it then is gone at the step. A body that's `paused` stays out when its entity is on again, until it isn't. An
-// entity that's never off pays nothing for it.
+// into it then is gone at the step. A body that's `paused` stays out when its entity is on again, until it isn't. On a
+// Part, its own shapes are out of its body, which goes on without them (TakePartsOff). An entity that's never off pays
+// nothing for it.
 [Sparse]
 component Off { }
 
@@ -1200,6 +1201,45 @@ singleton Physics
         return AllHits(found, out hits);
     }
 
+    // ...from anywhere: as if the body were at `at`, turned by `angle`, moved along `way` from there. Each shape meets
+    // what it collides with, by its own layers, or what a `filter` says. The body's own sensors aren't cast unless
+    // `castSensors`. What it's in where it starts is met there, with a fraction of 0 and no normal, or passed by with
+    // `includeStart` false. A chain or an edge on the body is cast as a line.
+    bool CastAll(Body body, float2 at, float angle, float2 way, out List<RayHit> hits, bool includeSensors = false, bool includeStart = true, bool castSensors = false)
+    {
+        hits = [];
+        if (body.id == 0 || !Ask()) return false;
+        SetQueryFilter(1, -1, false);
+        SweepBody(out var found, body.id, at, angle, way, includeSensors, includeStart, castSensors, false);
+        return AllHits(found, out hits);
+    }
+
+    bool CastAll(Body body, float2 at, float angle, float2 way, out List<RayHit> hits, QueryFilter filter, bool includeSensors = false, bool includeStart = true, bool castSensors = false)
+    {
+        hits = [];
+        if (body.id == 0 || !Ask()) return false;
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SweepBody(out var found, body.id, at, angle, way, includeSensors, includeStart, castSensors, true);
+        return AllHits(found, out hits);
+    }
+
+    // ...and the first of them alone
+    bool Cast(Body body, float2 at, float angle, float2 way, out RayHit hit, bool includeSensors = false, bool includeStart = true, bool castSensors = false)
+    {
+        hit = default;
+        if (!CastAll(body, at, angle, way, out List<RayHit> hits, includeSensors, includeStart, castSensors)) return false;
+        hit = hits[0];
+        return true;
+    }
+
+    bool Cast(Body body, float2 at, float angle, float2 way, out RayHit hit, QueryFilter filter, bool includeSensors = false, bool includeStart = true, bool castSensors = false)
+    {
+        hit = default;
+        if (!CastAll(body, at, angle, way, out List<RayHit> hits, filter, includeSensors, includeStart, castSensors)) return false;
+        hit = hits[0];
+        return true;
+    }
+
     // Every collider a ray from a collider's middle (the middle of its own shapes'
     // bounds, MiddleOf) meets going along `way`, passing over its own shapes, nearest
     // first (Unity's Collider2D.Raycast): one the ray starts in is met there, at no
@@ -1478,6 +1518,9 @@ extern float2 MiddleOfShapes(long body, List<long> shapes, int count);
 
 [NativeName("b2t_cast_shapes")]
 extern void CastShapes(out List<Met> found, long body, List<long> shapes, int count, float2 way, bool siblings, bool includeSensors, float skin);
+
+[NativeName("b2t_sweep")]
+extern void SweepBody(out List<Met> found, long body, float2 at, float angle, float2 way, bool includeSensors, bool includeStart, bool castSensors, bool filtered);
 
 [NativeName("b2t_ray_past")]
 extern void RayPast(out List<Met> found, long body, List<long> shapes, int count, float2 from, float2 to, bool includeSensors);
@@ -1790,6 +1833,62 @@ extern system Enter(mut Body body, mut Physics physics);
 [Stage(PhysicsStages.Step, 5)]
 [NativeName("b2t_own")]
 extern system Own(mut Physics physics);
+
+// A part whose entity is off (Off) while its body isn't, until it's on again: its shapes are turned off by their own `off`,
+// so nothing meets them, no query finds them and they weigh nothing in the body. Kept beside it with which of them were on,
+// a bit each, so that one the game had off stays off, and a part that never is costs nothing. A part of a body that's off
+// is out of the world with it, its shapes as they are
+[Sparse] component PartOff { int shapes; }
+
+[Stage(PhysicsStages.Step, 5)]
+system TakePartsOff(Part part, with Off, without PartOff, mut World world)
+{
+    if (world.Has<Off>(part.of)) return;
+    mut int turned = 0;
+    if (world.TryGet<Box>(this, out var box) && !box.off)
+    {
+        turned |= 1;
+        world.Edit<Box>(this, shape) { shape.off = true; }
+    }
+    if (world.TryGet<Circle>(this, out var circle) && !circle.off)
+    {
+        turned |= 2;
+        world.Edit<Circle>(this, shape) { shape.off = true; }
+    }
+    if (world.TryGet<Capsule>(this, out var capsule) && !capsule.off)
+    {
+        turned |= 4;
+        world.Edit<Capsule>(this, shape) { shape.off = true; }
+    }
+    if (world.TryGet<Polygon>(this, out var polygon) && !polygon.off)
+    {
+        turned |= 8;
+        world.Edit<Polygon>(this, shape) { shape.off = true; }
+    }
+    if (world.TryGet<Segment>(this, out var segment) && !segment.off)
+    {
+        turned |= 16;
+        world.Edit<Segment>(this, shape) { shape.off = true; }
+    }
+    if (world.TryGet<Chain>(this, out var chain) && !chain.off)
+    {
+        turned |= 32;
+        world.Edit<Chain>(this, shape) { shape.off = true; }
+    }
+    this.Add(PartOff { shapes = turned });
+}
+
+[Stage(PhysicsStages.Step, 5)]
+system PutPartsBack(PartOff taken, without Off, mut World world)
+{
+    if ((taken.shapes & 1) != 0 && world.Has<Box>(this)) world.Edit<Box>(this, shape) { shape.off = false; }
+    if ((taken.shapes & 2) != 0 && world.Has<Circle>(this)) world.Edit<Circle>(this, shape) { shape.off = false; }
+    if ((taken.shapes & 4) != 0 && world.Has<Capsule>(this)) world.Edit<Capsule>(this, shape) { shape.off = false; }
+    if ((taken.shapes & 8) != 0 && world.Has<Polygon>(this)) world.Edit<Polygon>(this, shape) { shape.off = false; }
+    if ((taken.shapes & 16) != 0 && world.Has<Segment>(this)) world.Edit<Segment>(this, shape) { shape.off = false; }
+    if ((taken.shapes & 32) != 0 && world.Has<Chain>(this)) world.Edit<Chain>(this, shape) { shape.off = false; }
+    this.Remove(PartOff);
+}
 
 // Written through the World where the two differ, so that the filters of a tick in which no layer was set are as they were
 [Stage(PhysicsStages.Step, 5)]

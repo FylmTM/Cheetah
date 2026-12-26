@@ -1,0 +1,6 @@
+// expect: field 'head' already has [Precision]
+input Rig
+{
+    [Precision(0.001)] [Precision(0.01)] TrackedTransform head;
+}
+scene Main { }

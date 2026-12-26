@@ -219,6 +219,28 @@ struct FPlayerCamera
 	static FPlayerCamera Of(FPlayerID Player) { return Purr::Outside<FPlayerCamera>(TEXT("FPlayerCamera::Of")); }
 };
 
+/**
+ * Where something tracked in the real world is and how it's turned (a headset, a hand, a phone), as a UPROPERTY of your
+ * FMatchInput. It's sent in small steps, a tenth of a millimetre unless meta = (Precision = 0.001) says coarser, in metres
+ * from 0.0001 to 0.1. On a bad connection it stays where it was last known, and other players' follow their motion for a
+ * moment. Set it from the tracked component's relative transform, so it's relative to the play area:
+ *
+ * Rig.LeftHand = FTrackedTransform(LeftController->GetRelativeTransform());
+ */
+USTRUCT(BlueprintType)
+struct FTrackedTransform
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cheetah") FVector Location = FVector::ZeroVector;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cheetah") FQuat Rotation = FQuat::Identity;
+
+	FTrackedTransform() {}
+	FTrackedTransform(const FVector& At, const FQuat& Turn) : Location(At), Rotation(Turn) {}
+	FTrackedTransform(const FVector& At, const FRotator& Turn) : Location(At), Rotation(Turn.Quaternion()) {}
+	explicit FTrackedTransform(const FTransform& From) : Location(From.GetLocation()), Rotation(From.GetRotation()) {}
+};
+
 /** Who a trace or an overlap of the match's passes by: an Actor, {this, Mate}, a TArray of Actors, or nullptr. */
 struct FActorsToIgnore
 {
@@ -1180,6 +1202,16 @@ namespace Match
 	{
 		return Purr::Outside<bool>(TEXT("Match::CapsuleTraceMultiForObjects"));
 	}
+
+	/**
+	 * What an Actor's own collision would stop at, moved from Start to End as it is turned, every shape of it at once:
+	 * FHitResult Hit; if (Match::ActorSweep(Hit, this, GetActorLocation(), GetActorLocation() + Motion)) ... Nothing moves.
+	 * Each shape meets what it collides with, by its own responses, so there's no channel to give. Hit's Location is where the
+	 * Actor would be. What it overlaps or touches at Start is passed by, and so is what it only overlaps on the way.
+	 */
+	inline bool ActorSweep(FHitResult& Hit, const AActor* Actor, const FVector& Start, const FVector& End) { return Purr::Outside<bool>(TEXT("Match::ActorSweep")); }
+	/** Everything it would stop at on the way, nearest first: what two of its shapes meet is there twice. */
+	inline bool ActorSweepMulti(TArray<FHitResult>& Hits, const AActor* Actor, const FVector& Start, const FVector& End) { return Purr::Outside<bool>(TEXT("Match::ActorSweepMulti")); }
 
 	/**
 	 * Fills Found with the match's Actors of its class whose collision a ball there meets, one that only overlaps too, and

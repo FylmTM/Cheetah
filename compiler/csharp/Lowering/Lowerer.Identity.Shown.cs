@@ -327,7 +327,7 @@ namespace PurrNet.Cheetah.CSharp
             "QueueFree", "ApplyCentralImpulse", "ApplyImpulse", "ApplyCentralForce", "ApplyForce",
             "ApplyTorque", "ApplyTorqueImpulse", "MoveAndSlide", "IsOnFloor", "IsOnWall", "IsOnCeiling",
             "IsOnFloorOnly", "IsOnWallOnly", "IsOnCeilingOnly", "GetFloorNormal", "GetWallNormal", "GetPlatformVelocity",
-            "MoveAndCollide", "GetSlideCollisionCount", "GetSlideCollision", "GetLastSlideCollision", "GetRealVelocity", "GetLastMotion",
+            "MoveAndCollide", "TestMove", "Translated", "GetSlideCollisionCount", "GetSlideCollision", "GetLastSlideCollision", "GetRealVelocity", "GetLastMotion",
             "SetCollisionLayerValue", "SetCollisionMaskValue", "GetCollisionLayerValue", "GetCollisionMaskValue",
             "GetWorld3D", "GetWorld2D", "DirectSpaceState", "IntersectRay", "IntersectShape", "IntersectPoint",
             "CastMotion", "AddSibling", "AddChild", "ToSignal", "GetTree", "CreateTimer",
@@ -1444,6 +1444,9 @@ namespace PurrNet.Cheetah.CSharp
             var m = f.Model;
             foreach (var target in Writes(line.Node is StatementSyntax ? line.Node : line.Node.Parent))
             {
+                // (what a line written both ways makes is Unity's object in its shown half: Identity.Effects)
+                if (line.Run?.Either != null && IsEitherMade(target, m))
+                    continue;
                 var place = SimulationPlace(target, f, line);
                 if (place == null)
                     continue;

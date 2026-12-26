@@ -853,6 +853,28 @@ if(NOT PURR_TOOLS_ONLY)
         "${CMAKE_CURRENT_BINARY_DIR}/godot_slowed_moves3d/game.purr" e2e/godot_slowed_moves3d.purr
         PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr" Godot ${godot_package})
     target_link_libraries(purrc_e2e_godot_slowed_moves3d PRIVATE purr_box3d)
+    # GDScript's test_move, and move_and_collide with test_only, of a RigidBody3D, a RigidBody2D and a CharacterBody3D
+    purr_e2e_test(godot_test_moves SOURCES "${PROJECT_SOURCE_DIR}/packages/box3d/bridge.c"
+        "${PROJECT_SOURCE_DIR}/godot/tests/lower/test_moves3d.purr" e2e/godot_test_moves.purr
+        PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr" Godot ${godot_package})
+    target_link_libraries(purrc_e2e_godot_test_moves PRIVATE purr_box3d)
+    purr_e2e_test(godot_test_moves2d SOURCES "${PROJECT_SOURCE_DIR}/packages/box2d/bridge.c"
+        "${PROJECT_SOURCE_DIR}/godot/tests/lower/test_moves2d.purr" e2e/godot_test_moves2d.purr
+        PACKAGES Box2D "${PROJECT_SOURCE_DIR}/packages/box2d/box2d.purr" Godot ${godot_package})
+    target_link_libraries(purrc_e2e_godot_test_moves2d PRIVATE purr_box2d)
+    purr_e2e_test(godot_test_moves_character SOURCES "${PROJECT_SOURCE_DIR}/packages/box3d/bridge.c"
+        "${PROJECT_SOURCE_DIR}/godot/tests/lower/test_moves_character.purr" e2e/godot_test_moves_character.purr
+        PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr" Godot ${godot_package})
+    target_link_libraries(purrc_e2e_godot_test_moves_character PRIVATE purr_box3d)
+    # The web's Physics3D.sweep and Physics2D.sweep, and sweepAll (web/tests/lower/sweeps, sweeps2d)
+    configure_file("${PROJECT_SOURCE_DIR}/web/tests/lower/sweeps/expected.purr" "${CMAKE_CURRENT_BINARY_DIR}/web_sweeps_run/game.purr" COPYONLY)
+    purr_e2e_test(web_sweeps_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box3d/bridge.c" "${CMAKE_CURRENT_BINARY_DIR}/web_sweeps_run/game.purr"
+        PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr")
+    target_link_libraries(purrc_e2e_web_sweeps_run PRIVATE purr_box3d)
+    configure_file("${PROJECT_SOURCE_DIR}/web/tests/lower/sweeps2d/expected.purr" "${CMAKE_CURRENT_BINARY_DIR}/web_sweeps2d_run/game.purr" COPYONLY)
+    purr_e2e_test(web_sweeps2d_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box2d/bridge.c" "${CMAKE_CURRENT_BINARY_DIR}/web_sweeps2d_run/game.purr"
+        PACKAGES Box2D "${PROJECT_SOURCE_DIR}/packages/box2d/box2d.purr")
+    target_link_libraries(purrc_e2e_web_sweeps2d_run PRIVATE purr_box2d)
     # Physics2D.IgnoreCollision from code, in Unity: a pair ignored falls through, and one said to meet again is pushed out
     # (compiler/csharp/tests/identity-ignore2d)
     configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-ignore2d/identity-ignore2d.purr.expected"
@@ -1045,8 +1067,9 @@ if(NOT PURR_TOOLS_ONLY)
     target_link_libraries(purrc_e2e_identity_rigidbody2d_run PRIVATE purr_box2d)
     # ...and an object turned off and on with its body, each package's way (compiler/csharp/tests/
     # identity-active-physics and -physics2d): out of the physics while off, no exit for it on Box3D as Unity's 3D
-    # physics sends none, both exits on Box2D as Unity's 2D physics sends both, and the enter again as it's back
-    foreach(name IN ITEMS identity_active_physics identity_active_physics2d)
+    # physics sends none, both exits on Box2D as Unity's 2D physics sends both, and the enter again as it's back; and a
+    # child whose collider is part of a body above it (identity-active-parts): out of that body while it's off
+    foreach(name IN ITEMS identity_active_physics identity_active_physics2d identity_active_parts)
         string(REPLACE "_" "-" folder "${name}")
         set(package Box3D)
         set(dir box3d)
@@ -1203,6 +1226,13 @@ if(NOT PURR_TOOLS_ONLY)
         "${CMAKE_CURRENT_BINARY_DIR}/identity_queries_run/game.purr" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/identity_queries_layer.purr"
         PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr")
     target_link_libraries(purrc_e2e_identity_queries_run PRIVATE purr_box3d)
+    # ...and the sweeps of a Rigidbody (SweepTest, SweepTestAll), as Unity's answers them (compiler/csharp/tests/identity-sweeps)
+    configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-sweeps/identity-sweeps.purr.expected"
+        "${CMAKE_CURRENT_BINARY_DIR}/identity_sweeps_run/game.purr" COPYONLY)
+    purr_e2e_test(identity_sweeps_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box3d/bridge.c"
+        "${CMAKE_CURRENT_BINARY_DIR}/identity_sweeps_run/game.purr"
+        PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr")
+    target_link_libraries(purrc_e2e_identity_sweeps_run PRIVATE purr_box3d)
     # ...and Unity's Physics2D queries, the same way with the Box2D package (compiler/csharp/tests/identity-queries2d):
     # a ground check of a layer, triggers, a ray that starts in one, the casts, the overlaps and gravity. The ledge is
     # on its layer in the scene itself, its filter as the build bakes one
@@ -2883,6 +2913,7 @@ target_include_directories(purrc_e2e_predict_range_control PRIVATE "${PROJECT_SO
 target_compile_definitions(purrc_e2e_predict_range_control PRIVATE PURR_TEST_RANGE=1)
 add_test(NAME purrc_e2e_predict_range_control COMMAND purrc_e2e_predict_range_control)
 purr_e2e_test(predict_fields) # Attribute-only input: no custom method or repair path
+purr_e2e_test(tracked) # TrackedTransform: in steps, the same everywhere, followed on in a guess
 purr_e2e_test(predict_method) # Method-only input: no attribute defaults
 purr_e2e_test(seen) # How late other players see what one does: from a key read to another's view
 purr_e2e_test(random_net) # Generators through prediction and rollback, and the seed a server picks for its match
@@ -3539,7 +3570,9 @@ endforeach()
 # identity-active-messages: OnDisable and OnEnable as they are turned, an object saved off woken, a coroutine stopped,
 # an Invoke kept; identity-active-enabled: a script's `enabled`, its Update left out while it is off and its object's
 # other scripts not, OnDisable and OnEnable as it is turned, a script saved off woken and started as it is enabled;
-# identity-active-helpers: turned through an extension method, `?.` and methods of the scripts' own),
+# identity-active-helpers: turned through an extension method, `?.` and methods of the scripts' own;
+# identity-active-fields: turned through plain GameObject fields, lists of them and a helper;
+# identity-object-uses: such fields set, picked, kept in a local or a struct, found in a loop, asked and moved),
 # and LateUpdate after every Update and FixedUpdate of the tick (identity-late: a follower reads this tick's place, a
 # clamp holds after the move, each stamped after every Update),
 # and a UnityEvent's listeners added by simulated scripts and lambdas subscribed to C# events, each with what it keeps
@@ -3568,7 +3601,7 @@ foreach(name IN ITEMS identity_messages identity_clock identity_coroutines ident
         identity_joins identity_tested identity_getters identity_stops identity_chains identity_linq_entities identity_lists
         identity_small identity_small_unity identity_coroutine_reach identity_found_waits identity_meets
         identity_other_coroutines identity_inherit_messages identity_other_stops identity_active identity_active_messages
-        identity_active_enabled identity_active_helpers identity_events identity_events_turned identity_events_unity identity_events_lambdas identity_events_inspector identity_code_fields identity_code_lists identity_late identity_reach_others identity_reach_inline identity_given
+        identity_active_enabled identity_active_helpers identity_active_fields identity_object_uses identity_events identity_events_turned identity_events_unity identity_events_lambdas identity_events_inspector identity_code_fields identity_code_lists identity_late identity_reach_others identity_reach_inline identity_given
         identity_collection_properties identity_reach_properties identity_handed_entity identity_loop_edits identity_effects
         identity_effects_invoked identity_time_scale)
     string(REPLACE "_" "-" folder "${name}")

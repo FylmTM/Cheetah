@@ -1,0 +1,6 @@
+// expect: [Precision] takes one number, from 0.0001 to 0.1 metres: '[Precision(0.001)]' is a millimetre
+input Rig
+{
+    [Precision] TrackedTransform head;
+}
+scene Main { }

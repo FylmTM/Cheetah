@@ -2,6 +2,11 @@
 // written as the C++ they are, so each is a function of the match only where the game calls it. An Actor's place is Purr's
 // Transform, made one where it's asked for and set from one. What UKismetMathLibrary has of it is math_library.inc's.
 
+// What a player's input has of a headset or a hand: the match's own TrackedTransform
+static const char tracked_types[] =
+    "USTRUCT(meta = (Purr = \"TrackedTransform\")) struct FTrackedTransform { GENERATED_BODY()\n"
+    "UPROPERTY(meta = (Purr = \"position\")) FVector Location; UPROPERTY(meta = (Purr = \"rotation\")) FQuat Rotation = FQuat::Identity; };\n";
+
 static char transform_fields[] =
     "UENUM() enum class EAxis : uint8 { None, X, Y, Z };\n"
     "UENUM() enum class ELerpInterpolationMode : uint8 { QuatInterp, EulerInterp, DualQuatInterp };\n"

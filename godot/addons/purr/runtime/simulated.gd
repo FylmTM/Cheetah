@@ -109,6 +109,13 @@ static func dont_extrapolate(_field: Variant) -> void:
 	pass
 
 
+## In the `_init` of the script that extends SimulatedInput: how fine a TrackedTransform is sent, in metres, from
+## 0.0001 (a tenth of a millimetre, which it is without this) to 0.1: `Simulated.precision(left_foot, 0.01)`. Its
+## rotation is coarser with it, down to about a third of a degree. The build reads it.
+static func precision(_field: TrackedTransform, _metres: float) -> void:
+	pass
+
+
 ## Smooths corrections of a Quaternion or an angle in radians along the shortest turn. Call it at the top of `_ready()`.
 static func rotation(_field: Variant) -> void:
 	pass

@@ -1429,7 +1429,7 @@ static void parse_decl(program *prog, decl *d)
     loc guess_at = {0};
     const char *smooth = NULL;
     loc smooth_at = {0};
-    const tok *replicated = NULL;
+    const tok *replicated = NULL, *precision = NULL;
     method next = {0}; // The marks before a method
     const tok *empty = NULL;
     decl *const base = d->kind == D_STRUCT && !d->declared ? cpp_find(prog, d->base) : NULL;
@@ -1481,6 +1481,7 @@ static void parse_decl(program *prog, decl *d)
                             smooth = moves;
                             smooth_at = m->at;
                         }
+                        if (tok_is(m, "Precision") && !tok_is(m - 1, "=")) precision = m;
                         if (tok_is(m, "DontPredict") && !tok_is(m - 1, "=")) {
                             diag_error(m->at, "PUE0011: DontPredict is now DontExtrapolate");
                             continue;
@@ -1608,7 +1609,7 @@ static void parse_decl(program *prog, decl *d)
             add_method(d, m);
         } else if (type && name->kind == T_NAME && !tok_is(name + 1, "(")) {
             field f = {.name = name->s, .type = type, .at = name->at, .constant = constant || (is_static && fixed), .guess = guess, .guess_at = guess_at, .smooth = smooth, .smooth_at = smooth_at,
-                .replicated = replicated, .purr = purr};
+                .replicated = replicated, .purr = purr, .precision = precision};
             if (guess && (d->kind != D_STRUCT || !str_eq_c(d->base, "FMatchInput"))) {
                 diag_error(guess_at, "PUE0011: %s goes on a UPROPERTY of the player's input, a USTRUCT that derives from FMatchInput, and " STR_FMT " isn't",
                     guess, STR_ARG(d->name));
@@ -1641,7 +1642,7 @@ static void parse_decl(program *prog, decl *d)
         p.t = end;
         property = false;
         guess = purr = smooth = NULL;
-        replicated = NULL;
+        replicated = precision = NULL;
         next = (method){0};
     }
     set_defaults(d, empty);

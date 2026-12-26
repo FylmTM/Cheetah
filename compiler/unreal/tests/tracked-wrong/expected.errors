@@ -1,0 +1,15 @@
+Wrong.h:9:20: error: PUE0011: Precision is a number of metres from 0.0001 to 0.1
+    9 | 	UPROPERTY(meta = (Precision = 0.5)) FTrackedTransform Head;
+      | 	                  ^
+      = note: write meta = (Precision = 0.001), which is a millimetre
+Wrong.h:10:20: error: PUE0011: Precision is a number of metres from 0.0001 to 0.1
+   10 | 	UPROPERTY(meta = (Precision)) FTrackedTransform Hand;
+      | 	                  ^
+      = note: write meta = (Precision = 0.001), which is a millimetre
+Wrong.h:11:20: error: PUE0011: Precision goes on an FTrackedTransform, and Yaw isn't one
+   11 | 	UPROPERTY(meta = (Precision = 0.01)) float Yaw = 0;
+      | 	                  ^
+      = note: it says how fine one is sent: remove it from Yaw
+Wrong.h:22:17: error: PUE0007: FTrackedTransform has no 'Position' simulated code can read
+   22 | 		Eye = In.Head.Position;
+      | 		              ^

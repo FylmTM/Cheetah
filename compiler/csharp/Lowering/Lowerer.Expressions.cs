@@ -972,6 +972,14 @@ namespace PurrNet.Cheetah.CSharp
                 return navMade;
             if (ChunksCreation(creation, type) is string chunkMade)
                 return chunkMade;
+            // Its constructor's two values are its fields, which Purr makes one by
+            if (IsPurr(type, "TrackedTransform") && args.Count == 2)
+            {
+                if (creation.Initializer != null)
+                    Report(creation.Initializer, "PCS0141", $"Set {type.Name}'s values in its constructor: `new {type.Name}(...)`.");
+                bool swapped = args[0].NameColon?.Name.Identifier.ValueText == "rotation";
+                return $"TrackedTransform {{ position = {Expression(args[swapped ? 1 : 0].Expression)}, rotation = {Expression(args[swapped ? 0 : 1].Expression)} }}";
+            }
             if (IsUnity(type) || IsMathematics(type) || IsPurrApi(type) && args.Count > 0)
             {
                 if (creation.Initializer != null)
@@ -1010,7 +1018,8 @@ namespace PurrNet.Cheetah.CSharp
                 {
                     if (later == null || !later.Any(set => set.Key == field.Identifier.ValueText))
                     {
-                        string fieldName = IsPurr(type, "Visibility") && field.Identifier.ValueText == "Group" ? "group" : Word(field.Identifier.ValueText);
+                        string fieldName = IsPurr(type, "Visibility") && field.Identifier.ValueText == "Group" ? "group"
+                            : IsPurr(type, "TrackedTransform") ? field.Identifier.ValueText.ToLowerInvariant() : Word(field.Identifier.ValueText);
                         fields.Add(fieldName + " = " + Expression(a.Right));
                     }
                 }

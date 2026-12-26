@@ -171,6 +171,7 @@ component BodySettings
 // query finds it, nothing moves it, a Target sends it nowhere, and what it touched stops touching it. When it's in
 // again it's where its component says, awake, with the speeds its component has (which Unity's 3D physics keeps
 // through an object being off, a speed set while it was off among them), and what it touches starts touching it.
+// On a Part, its own shapes are out of its body, which goes on without them (TakePartsOff).
 // An entity that's never off pays nothing for it.
 [Sparse] component Off { }
 
@@ -725,6 +726,55 @@ singleton Physics
         return true;
     }
 
+    // The first thing a body meets moved along `way` from where its component has it now, without turning: every shape
+    // it has is cast, its parts' too, and its own are passed over (Unity's Rigidbody.SweepTest). Each shape meets what
+    // it collides with, by its own layers, or what a `filter` says. Sensors are passed by unless `includeSensors`, and
+    // the body's own sensors aren't cast unless `castSensors`. What it's in where it starts is met there, with a
+    // fraction of 0 and no normal, or passed by with `includeStart` false. A mesh or a height field on the body isn't
+    // cast. Nothing for a body no step has made in Box3D yet. To ask from elsewhere, ask with a copy of the Body whose
+    // `position` and `rotation` are there.
+    bool Cast(Body body, float3 way, out RayHit hit, bool includeSensors = false, bool includeStart = true, bool castSensors = false)
+    {
+        return Swept(body, way, out hit, includeSensors, includeStart, castSensors, false, default);
+    }
+
+    bool Cast(Body body, float3 way, out RayHit hit, QueryFilter filter, bool includeSensors = false, bool includeStart = true, bool castSensors = false)
+    {
+        return Swept(body, way, out hit, includeSensors, includeStart, castSensors, true, filter);
+    }
+
+    bool Swept(Body body, float3 way, out RayHit hit, bool includeSensors, bool includeStart, bool castSensors, bool filtered, QueryFilter filter)
+    {
+        hit = default;
+        if (body.id == 0 || !Ready()) return false;
+        SweepBody(out var found, stamp, body.id, body.position, body.rotation, way, gone, gone.count, goneShapes, goneShapes.count, true,
+                  includeSensors, castSensors, includeStart, filtered, filter.category, filter.mask);
+        if (found.count == 0) return false;
+        hit = Met(found[0]);
+        return true;
+    }
+
+    // ...and everything on the way, nearest first: each of the body's shapes' first touch of each other shape, so what
+    // two of them meet is there twice (Unity's Rigidbody.SweepTestAll)
+    bool CastAll(Body body, float3 way, out List<RayHit> hits, bool includeSensors = false, bool includeStart = true, bool castSensors = false)
+    {
+        return SweptAll(body, way, out hits, includeSensors, includeStart, castSensors, false, default);
+    }
+
+    bool CastAll(Body body, float3 way, out List<RayHit> hits, QueryFilter filter, bool includeSensors = false, bool includeStart = true, bool castSensors = false)
+    {
+        return SweptAll(body, way, out hits, includeSensors, includeStart, castSensors, true, filter);
+    }
+
+    bool SweptAll(Body body, float3 way, out List<RayHit> hits, bool includeSensors, bool includeStart, bool castSensors, bool filtered, QueryFilter filter)
+    {
+        hits = [];
+        if (body.id == 0 || !Ready()) return false;
+        SweepBody(out var found, stamp, body.id, body.position, body.rotation, way, gone, gone.count, goneShapes, goneShapes.count, false,
+                  includeSensors, castSensors, includeStart, filtered, filter.category, filter.mask);
+        return AllHits(found, out hits);
+    }
+
     // The entities of the bodies C found, in its order: their bodies' ids'.
     void Owners(List<long> bodies, out List<Entity> found)
     {
@@ -1075,6 +1125,11 @@ extern float BodyMass(long stamp, long body);
 
 [NativeName("b3t_body_extent")]
 extern Extent BodyExtent(long stamp, long body, float3 position, quaternion rotation, List<long> goneShapes, int goneShapeCount);
+
+[NativeName("b3t_sweep")]
+extern void SweepBody(out List<Found> hits, long stamp, long body, float3 position, quaternion rotation, float3 way, List<long> gone, int goneCount,
+                      List<long> goneShapes, int goneShapeCount, bool first, bool includeSensors, bool castSensors, bool includeStart, bool filtered,
+                      long queryCategory, long queryMask);
 
 [NativeName("b3t_ray")]
 extern Found CastRay(long stamp, float3 from, float3 to, List<long> gone, int goneCount, List<long> goneShapes, int goneShapeCount, long ignore,
@@ -2859,6 +2914,62 @@ system ControllerApartUnfiltered(mut CharacterController controller, without Col
     controller.apart = true;
     controller.kept = KeptFilter { category = all.category, mask = all.mask, group = all.group };
     this.Add(CollisionFilter { category = 0, mask = 0, group = 0 });
+}
+
+// A part whose entity is off (Off) while its body isn't, until it's on again: its shapes are turned off by their own `off`,
+// so nothing meets them, no query finds them and they weigh nothing in the body. Kept beside it with which of them were on,
+// a bit each, so that one the game had off stays off, and a part that never is costs nothing. A part of a body that's off
+// is out of the world with it, its shapes as they are
+[Sparse] component PartOff { int shapes; }
+
+[Stage(PhysicsStages.Step, 5)]
+system TakePartsOff(Part part, with Off, without PartOff, mut World world)
+{
+    if (world.Has<Off>(part.of)) return;
+    mut int turned = 0;
+    if (world.TryGet<Box>(this, out var box) && !box.off)
+    {
+        turned |= 1;
+        world.Edit<Box>(this, shape) { shape.off = true; }
+    }
+    if (world.TryGet<Sphere>(this, out var sphere) && !sphere.off)
+    {
+        turned |= 2;
+        world.Edit<Sphere>(this, shape) { shape.off = true; }
+    }
+    if (world.TryGet<Capsule>(this, out var capsule) && !capsule.off)
+    {
+        turned |= 4;
+        world.Edit<Capsule>(this, shape) { shape.off = true; }
+    }
+    if (world.TryGet<MeshCollider>(this, out var mesh) && !mesh.off)
+    {
+        turned |= 8;
+        world.Edit<MeshCollider>(this, shape) { shape.off = true; }
+    }
+    if (world.TryGet<HullCollider>(this, out var hull) && !hull.off)
+    {
+        turned |= 16;
+        world.Edit<HullCollider>(this, shape) { shape.off = true; }
+    }
+    if (world.TryGet<HeightFieldCollider>(this, out var height) && !height.off)
+    {
+        turned |= 32;
+        world.Edit<HeightFieldCollider>(this, shape) { shape.off = true; }
+    }
+    this.Add(PartOff { shapes = turned });
+}
+
+[Stage(PhysicsStages.Step, 5)]
+system PutPartsBack(PartOff taken, without Off, mut World world)
+{
+    if ((taken.shapes & 1) != 0 && world.Has<Box>(this)) world.Edit<Box>(this, shape) { shape.off = false; }
+    if ((taken.shapes & 2) != 0 && world.Has<Sphere>(this)) world.Edit<Sphere>(this, shape) { shape.off = false; }
+    if ((taken.shapes & 4) != 0 && world.Has<Capsule>(this)) world.Edit<Capsule>(this, shape) { shape.off = false; }
+    if ((taken.shapes & 8) != 0 && world.Has<MeshCollider>(this)) world.Edit<MeshCollider>(this, shape) { shape.off = false; }
+    if ((taken.shapes & 16) != 0 && world.Has<HullCollider>(this)) world.Edit<HullCollider>(this, shape) { shape.off = false; }
+    if ((taken.shapes & 32) != 0 && world.Has<HeightFieldCollider>(this)) world.Edit<HeightFieldCollider>(this, shape) { shape.off = false; }
+    this.Remove(PartOff);
 }
 
 // Written through the World where the two differ, so that the filters of a tick in which no layer was set are as they were

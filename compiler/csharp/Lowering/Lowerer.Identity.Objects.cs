@@ -40,7 +40,8 @@ namespace PurrNet.Cheetah.CSharp
         // line with every such field read as Unity's object. So a field only shown lines and plain methods name
         // stays Unity's (`gameOver.SetActive(true)`), as does one the code only asks Unity's own of, where the
         // line that can't be shown says so; and one the simulation reads the place or the components of, compares,
-        // sets, keeps or passes on is the entity, in every line that names it.
+        // sets, keeps or passes on is the entity, in every line that names it; and so is one it turns on or off, or
+        // asks whether it is on (Identity.Active.Fields).
         void Objects()
         {
             // The fields there are to ask of, by how they are spelled: most assemblies have none, and in one that
@@ -93,11 +94,12 @@ namespace PurrNet.Cheetah.CSharp
             var reached = ReachedOnce();
             // Each method's lines sorted with no field yet the simulation's: all asked before any is added
             var sorted = new Dictionary<MethodDeclarationSyntax, Facts>();
-            var simulations = named.Where(field => !prefabs.Contains(field.Key) && !IsCameraPlaceField(field.Key) && field.Value.Any(name => OnSimulationLine(name, reached, sorted))).Select(field => field.Key).ToList();
+            var simulations = named.Where(field => !prefabs.Contains(field.Key) && !IsCameraPlaceField(field.Key) && (UsedBySimulation(field.Value, reached) || field.Value.Any(name => OnSimulationLine(name, reached, sorted)))).Select(field => field.Key).ToList();
             bodyFields.UnionWith(simulations.Where(field => field is IFieldSymbol body && (IsKeptBody(body.Type) || HoldsKeptBodies(body.Type))));
             objectFields.UnionWith(simulations.Where(field => !bodyFields.Contains(field)));
-            // What was a plain method with every such field Unity's is asked again with the entities known
+            // What was a plain method, or a local of Unity's, with every such field Unity's is asked again with the entities known
             plainMethods.Clear();
+            askedOfUnity.Clear();
         }
 
         // The methods the simulation's code can reach: the ones it runs, and every method those name, called or
@@ -151,6 +153,13 @@ namespace PurrNet.Cheetah.CSharp
                 // ...and a closed hierarchy's method, every body its call can run (Lowerer.Values.Hierarchy.cs)
                 foreach (var filling in FamilyFilling(method))
                     reach(filling);
+                // ...and an interface's, what each class that implements it runs for it (Identity.Interfaces)
+                if (method.ContainingType is INamedTypeSymbol { TypeKind: TypeKind.Interface } asked && Interfaces.TryGetValue(asked, out var implemented))
+                    foreach (var type in implemented.Simulated.SelectMany(Subtree).Concat(implemented.Plain))
+                        foreach (var i in type.AllInterfaces.Where(i => Same(i.OriginalDefinition, asked)))
+                            foreach (var member in i.GetMembers(method.Name).OfType<IMethodSymbol>())
+                                if (Same(member.OriginalDefinition, method) && ImplementationOf(type, member) is IMethodSymbol own)
+                                    reach(own);
             }
             foreach (var (tree, syntax, data) in entryCandidates)
             {
@@ -204,6 +213,14 @@ namespace PurrNet.Cheetah.CSharp
                             else if (IsIdentityBase(send.ContainingType) || IsEntityType(send.ContainingType))
                                 targetedSends.Add(payload);
                         }
+                        // ...a coroutine started by its name, `StartCoroutine(nameof(Flash))` (Identity.Clock)
+                        if (calleeName == "StartCoroutine" && StartedName(m, call) is string started
+                            && m.GetSymbolInfo(call).Symbol is IMethodSymbol starter && IsUnity(starter.ContainingType)
+                            && m.GetDeclaredSymbol(syntax) is IMethodSymbol { ContainingType: INamedTypeSymbol starts })
+                            for (var type = starts; type != null; type = type.BaseType)
+                                foreach (var routine in type.GetMembers(started).OfType<IMethodSymbol>())
+                                    if (routine.DeclaringSyntaxReferences.Length > 0)
+                                        reach(routine);
                         // ...and the method of its own an `Invoke` or an `InvokeRepeating` names, by a constant, which the
                         // simulation runs later as the caller's code (Identity.Clock, InvokedLater)
                         if (calleeName is "Invoke" or "InvokeRepeating"
@@ -299,10 +316,11 @@ namespace PurrNet.Cheetah.CSharp
             switch (symbol)
             {
                 case IFieldSymbol _:
-                    return objectFields.Contains(symbol) || TouchedObject(symbol); // A touch's `other` (Lowerer.Touches.cs)
+                    return objectFields.Contains(symbol) || TouchedObject(symbol) // A touch's `other` (Lowerer.Touches.cs)
+                        || HeldInData(symbol);
                 case IPropertySymbol property:
                     if (property.Name == "gameObject" && IsUnity(property.ContainingType))
-                        return ReceiverOf(e) is ExpressionSyntax of ? IsIdentity(m.GetTypeInfo(of).Type) || IsKeptBody(m.GetTypeInfo(of).Type) || IsEntityValue(of, m) : true;
+                        return ReceiverOf(e) is ExpressionSyntax of ? IsIdentity(m.GetTypeInfo(of).Type) || IsKeptBody(m.GetTypeInfo(of).Type) || IsAnyCollider(m.GetTypeInfo(of).Type) || IsEntityValue(of, m) : true;
                     // ...and a property that hands such a field on (`Spots => spots`, Identity.Properties), and what a
                     // collection of entities has (`pair.Key`, `marks.Keys`): Identity.Collections
                     return objectFields.Contains(symbol) || HandedField(symbol) is IFieldSymbol handed && objectFields.Contains(handed) || TakenFromEntities(e, property, m);
@@ -340,6 +358,11 @@ namespace PurrNet.Cheetah.CSharp
             return false;
         }
 
+        // Whether a field is a struct's of the game's (`slot.shown`, of a field or a list's item): an Entity in the
+        // simulation's struct, as its other fields are its values
+        static bool HeldInData(ISymbol field) =>
+            !field.IsStatic && field.ContainingType is INamedTypeSymbol { TypeKind: TypeKind.Struct } data && data.DeclaringSyntaxReferences.Length > 0;
+
         // Whether the code asks of a local or a parameter something only Unity has (`panel.SetActive(false)`,
         // `effect.GetComponent<ParticleSystem>()`), itself or what it holds: it is Unity's object then.
         readonly Dictionary<ISymbol, bool> askedOfUnity = new Dictionary<ISymbol, bool>(SymbolEqualityComparer.Default);
@@ -362,11 +385,20 @@ namespace PurrNet.Cheetah.CSharp
                     // (`kept`, Identity.Collections) or where it is a parameter every call hands an entity
                     // (Identity.Active.Handed), and Unity's otherwise; anything else only Unity has is Unity's
                     if (AskedActive(name, m))
-                        turned |= !HandedTurn(symbol, name, m);
+                        turned |= !HandedTurn(symbol, name, m) && !SetToEntities(symbol, within, m);
                     else if (UnitysUse(name, m))
                         return askedOfUnity[symbol] = true;
                 }
             return askedOfUnity[symbol] = turned && !kept;
+        }
+
+        // Whether a local is set later, each time to an entity or to none (`GameObject best = null;`, `best = blade;`)
+        bool SetToEntities(ISymbol symbol, MemberDeclarationSyntax within, CachedModel m)
+        {
+            if (!(symbol is ILocalSymbol))
+                return false;
+            var set = within.Under<AssignmentExpressionSyntax>().Where(a => a.IsKind(SyntaxKind.SimpleAssignmentExpression) && Same(m.GetSymbolInfo(Strip(a.Left)).Symbol, symbol)).ToList();
+            return set.Count > 0 && set.All(a => IsNull(a.Right) || IsEntityValue(a.Right, m));
         }
 
         bool UnitysUse(ExpressionSyntax value, CachedModel m)

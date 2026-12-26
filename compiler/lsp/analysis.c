@@ -8,6 +8,7 @@
 #include "asset_files.h"
 #include "assets.h"
 #include "ast.h"
+#include "compile.h"
 #include "builtins.h"
 #include "indexing.h"
 #include "cdefs.h"
@@ -1938,7 +1939,7 @@ void analysis_run(const analysis_file *given, const int given_count)
     const analysis_file *files = given;
     int count = given_count;
     // ...and so are baked poses', for as long as it names one of their types
-    bool web = false, baked = false;
+    bool web = false, baked = false, tracked = false;
     unsigned stored = 0;
     for (int i = 0; i < given_count && !web; i++) web = web_prelude_wanted(given[i].text, given[i].len);
     for (int i = 0; i < given_count; i++) stored |= storage_prelude_wanted(given[i].text, given[i].len);
@@ -1952,9 +1953,10 @@ void analysis_run(const analysis_file *given, const int given_count)
             lens[i] = given[i].len;
         }
         baked = baked_prelude_wanted(texts, lens, given_count);
+        tracked = tracked_prelude_wanted(texts, lens, given_count);
     }
-    if (web || baked || stored || timed) {
-        analysis_file *all = arena_alloc(sizeof(analysis_file) * (size_t)(given_count + 4));
+    if (web || baked || stored || timed || tracked) {
+        analysis_file *all = arena_alloc(sizeof(analysis_file) * (size_t)(given_count + 5));
         if (given_count > 0) memcpy(all, given, sizeof(analysis_file) * (size_t)given_count);
         count = given_count;
         if (web) {
@@ -1975,6 +1977,11 @@ void analysis_run(const analysis_file *given, const int given_count)
         if (baked) {
             analysis_file prelude = {"purr:///baked.purr", BAKED_PRELUDE_PATH, NULL, 0, NULL};
             prelude.text = baked_prelude(&prelude.len);
+            all[count++] = prelude;
+        }
+        if (tracked) { // The last: it is added where no file before it declares its own
+            analysis_file prelude = {"purr:///tracked.purr", TRACKED_PRELUDE_PATH, NULL, 0, NULL};
+            prelude.text = tracked_prelude(&prelude.len);
             all[count++] = prelude;
         }
         files = all;
@@ -2058,6 +2065,7 @@ void analysis_run(const analysis_file *given, const int given_count)
         const size_t path_len = strlen(files[i].path);
         if (path_len >= 7 && strcmp(files[i].path + path_len - 7, ".tweaks") == 0) vec_push(A.prog->given_tweaks, &f->src);
         else if (f->graph && !f->src.graph->lowered) continue; // Said what's wrong with its JSON
+        else if (strcmp(files[i].path, TRACKED_PRELUDE_PATH) == 0) tracked_prelude_add(A.prog, &f->src, f->toks);
         else parse_file(A.prog, &f->src, f->toks, true);
     }
     A.syntax_errors = diag_error_count();
@@ -3700,6 +3708,10 @@ static void describe_type_param(const decl *t, sb *out)
     if (said) sb_put(out, ".");
 }
 
+#define TRACKED_DOC "Where something tracked is and how it's turned: a headset, a hand, a controller. In an input it takes about a " \
+                    "third of what its two fields do on their own to send, and a late player's goes on moving for a moment in " \
+                    "guesses and then stays. [Precision(0.001)] on the field sends its place coarser than a tenth of a millimetre."
+
 static void describe(const occurrence *o, sb *out)
 {
     sb code = {0};
@@ -3717,6 +3729,9 @@ static void describe(const occurrence *o, sb *out)
             sb_put(out, str_eq_c(o->name, "byte")     ? "one byte, so members go from 0 to 255."
                       : str_eq_c(o->name, "ushort") ? "two bytes, so members go from 0 to 65535."
                                                     : "four bytes, the default.");
+        } else if (o->decl && o->decl->tracked) {
+            code_block(out, "struct TrackedTransform\n{\n    float3 position;\n    quaternion rotation;\n}");
+            sb_put(out, "\n\n" TRACKED_DOC);
         } else if (o->decl && o->decl->kind == DECL_EVENT && o->decl->is_command) {
             describe_command(o, out);
         } else if ((o->decl && o->decl->prefab_value) || (!o->decl && o->type.kind == TY_ENUM && o->type.decl && o->type.decl->prefab_value)) {
@@ -4435,6 +4450,8 @@ static void describe(const occurrence *o, sb *out)
             {"Absolute", "[Absolute]", "An absolute value, like an aim or a pointer position. When a machine guesses "
                                        "another player's input, other fields return to their defaults after a while, "
                                        "as if the player let go. This one is kept."},
+            {"Precision", "[Precision(metres)]", "How finely this TrackedTransform's place is sent: metres a step, from 0.0001 (what it "
+                                                 "has without this) to 0.1. Coarser takes less to send, and its turn is rounded more too."},
             {"Gather", "[Gather]", "For a local singleton's field that another program writes each frame: what it writes "
                                    "between two input samples is kept for the next one. A bool stays true if any write "
                                    "was true, and numbers are added up."},
@@ -8644,10 +8661,13 @@ static void complete_value_types(completion *c, const unsigned which)
     }
     // A value that names one of the game's prefabs, where the game has no type of its own called Prefab
     bool games_own = false;
+    bool tracked = false; // Declared: the game's own, or what the compiler adds to a game that names it
     for (int i = 0; i < A.prog->decls.count; i++) {
         const decl *d = A.prog->decls.items[i];
+        tracked = tracked || (str_eq_c(d->name, "TrackedTransform") && !d->tracked);
         games_own = games_own || (!d->prefab_value && d->kind != DECL_SYSTEM && str_eq_c(d->name, "Prefab"));
     }
+    if ((which & VT_VALUES) && !tracked) item(c, "TrackedTransform", CK_STRUCT, "built-in struct", TRACKED_DOC, NULL);
     if ((which & VT_VALUES) && !games_own) {
         item(c, "Prefab<T>", CK_STRUCT, "Prefab<T>: one of the prefabs whose root has T", prefab_value_doc, "Prefab<$1>");
         item(c, "Prefab", CK_STRUCT, "Prefab: any of the game's prefabs", prefab_value_doc, NULL);
@@ -10380,6 +10400,8 @@ void analysis_completion(const int line, const int character, jbuf *out)
             item(&c, "Absolute", CK_FUNCTION, "[Absolute]",
                  "An absolute value, like an aim, which is kept when a machine guesses another player's input.",
                  "Absolute");
+            item(&c, "Precision", CK_FUNCTION, "[Precision(metres)]",
+                 "How finely a TrackedTransform's place is sent: metres a step, from 0.0001 to 0.1.", "Precision(${1:0.001})");
             item(&c, "Gather", CK_FUNCTION, "[Gather]",
                  "Keeps what another program writes to a local singleton's field between two input samples.", "Gather");
             item(&c, "Snap", CK_FUNCTION, "[Snap]", "Views see the field as it is, not blended between ticks.", "Snap");

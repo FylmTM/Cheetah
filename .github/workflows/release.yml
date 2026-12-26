@@ -13,7 +13,9 @@
 # and builds a game as a user's would (and lowers a Godot C# one), everything
 # in it is checked to ask for no newer system than a player may have,
 # the Linux and macOS ones are tried on the oldest
-# systems GitHub has, the native tests run on ARM, and then:
+# systems GitHub has, the native tests run on ARM, the Unity package is added to
+# a new project on each Unity version it supports (the job unity: it compiles,
+# builds, plays, and goes to another version in an open editor), and then:
 # - the commit that was built is tagged v<version> here, and the GitHub release
 #   of that tag gets the three archives: what purrnet.dev hands a package that
 #   fetches its purr;
@@ -42,12 +44,20 @@
 # Nothing is pushed to dev. A build that fails on any system fails the run and
 # releases nothing: every release has every system's archive and library.
 #
+# With check_only everything runs but the last job: a release tried, and nothing
+# tagged or pushed.
+#
 # One run at a time: one asked for while another runs waits for it.
 name: Release
 run-name: Release (${{ github.ref_name }})
 
 on:
   workflow_dispatch:
+    inputs:
+      check_only:
+        description: Build and check the release, and publish nothing
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -472,10 +482,115 @@ jobs:
           cmake --build --preset release --target purr_cpu_tests
           ctest --preset release -j "$(nproc)" --timeout 900 --no-tests=error -R "$(cat build/release/cpu_tests.txt)"
 
+  # The package as this release would give it, added to a new project on each Unity version it is for. Unity 7 has no
+  # image to run here (game-ci makes them for releases, not betas): unity/tests/install.mjs on a machine that has it.
+  unity:
+    name: Installs on Unity ${{ matrix.editor }}
+    needs: [version, package]
+    if: needs.version.outputs.published == 'true'
+    strategy:
+      fail-fast: false
+      # One seat each of the organization's Unity license, given back after: as many as Validate takes at once
+      max-parallel: 5
+      # The newest of each line from the package's oldest ("unity" in its package.json) that game-ci has an image of:
+      # hub.docker.com/r/unityci/editor/tags. A new Unity line is added here.
+      # 6000.0's last without extended support: the builds after it start with an Enterprise or Industry license alone
+      matrix:
+        editor: [6000.0.85f2, 6000.3.31f1, 6000.4.12f1, 6000.5.11f1, 6000.6.12f1, 6000.7.1f1]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      IMAGE: unityci/editor:ubuntu-${{ matrix.editor }}-base-4
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - name: Room
+        run: |
+          sudo rm -rf /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          df -h /
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.version.outputs.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '^24.22.1'
+          check-latest: true
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: '{purr,godot,unreal}-*'
+          path: dist
+          merge-multiple: true
+      # What the release job pushes to Cheetah-Unity, as the next commit of a copy of it, and the purrs of the release
+      # before and of this one where a package's machine finds them
+      - name: The package
+        id: package
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          repo=build/package-repository
+          git clone --quiet https://github.com/PurrNet/Cheetah-Unity.git "$repo"
+          from=$(git -C "$repo" tag --list 'v*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | grep -vxF "v$VERSION" | head -1)
+          test -n "$from"
+          echo "from=$from" >> "$GITHUB_OUTPUT"
+          mkdir -p "build/archives/$from" "build/archives/v$VERSION"
+          gh release download "$from" --repo "$GITHUB_REPOSITORY" --pattern purr-linux-x64.zip --dir "build/archives/$from"
+          cp dist/purr-linux-x64.zip "build/archives/v$VERSION/"
+          node tools/release.mjs "$VERSION" dist
+          find "$repo" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          node tools/release.mjs --lay unity "$repo"
+          git -C "$repo" add -A
+          git -C "$repo" -c user.name=release -c user.email=release@localhost commit --quiet --allow-empty -m "$VERSION"
+          git -C "$repo" tag -f "v$VERSION"
+      - name: The editor's image
+        run: for attempt in 1 2 3; do docker pull -q "$IMAGE" && break; sleep 20; done
+      # Unity 6000.6 and newer keep a gigabyte of shared memory for a project's data store, and Docker gives 64 MB
+      - name: Install, build, play and change version
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          FROM: ${{ steps.package.outputs.from }}
+        run: |
+          node_dir=$(dirname "$(dirname "$(command -v node)")")
+          docker run --rm --shm-size=2g --entrypoint bash -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$GITHUB_WORKSPACE" \
+            -v "$node_dir:/opt/node:ro" -e PURR_HIDDEN -e PURR_EXTERNAL_DIRS -e UNITY_LICENSE -e UNITY_EMAIL -e UNITY_PASSWORD \
+            -e PATH=/opt/node/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+            "$IMAGE" .github/unity-image.sh install "${{ matrix.editor }}" "$FROM" "v$VERSION"
+      # As Validate keeps its own: an artifact isn't masked as the run's log is
+      - name: The logs, without the license
+        if: failure()
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        run: |
+          sudo chown -R "$(id -u)" build/unity-work 2>/dev/null || true
+          node -e '
+            const fs = require("node:fs");
+            const l = process.env.UNITY_LICENSE || "", key = "<DeveloperData Value=\"", at = l.indexOf(key);
+            const serial = at < 0 ? "" : Buffer.from(l.slice(at + key.length, l.indexOf("\"/>", at + key.length)), "base64").toString("binary").slice(4);
+            const hide = [serial, process.env.UNITY_EMAIL, process.env.UNITY_PASSWORD].filter(Boolean);
+            for (const file of process.argv.slice(1)) {
+              if (!fs.existsSync(file)) continue;
+              let text = fs.readFileSync(file, "utf8");
+              for (const h of hide) text = text.split(h).join("<hidden>");
+              fs.writeFileSync(file, text);
+            }
+          ' build/unity-work/*/install/*.log build/unity-work/*/install/*-results.xml
+      - name: The logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: installs-${{ matrix.editor }}
+          path: |
+            build/unity-work/*/install/*.log
+            build/unity-work/*/install/*-results.xml
+          if-no-files-found: ignore
+          retention-days: 7
+
   release:
     name: Release
-    needs: [version, package, oldest, arm]
-    if: needs.version.outputs.published == 'true'
+    needs: [version, package, oldest, arm, unity]
+    if: needs.version.outputs.published == 'true' && !inputs.check_only
     runs-on: ubuntu-24.04
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

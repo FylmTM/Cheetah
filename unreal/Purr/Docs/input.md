@@ -360,6 +360,8 @@ void APilot::Fly(const FPilotInput& In)
 }
 ```
 
+A headset, a hand or anything else that's tracked goes in a `TrackedTransform`: [VR](vr.md).
+
 ### Several inputs
 
 A game can have as many inputs as it has things to say: how a player moves in one, where they aim in another. Each is set
