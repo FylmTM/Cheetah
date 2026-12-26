@@ -492,6 +492,7 @@ func lower_project() -> PurrLower:
 	lower.level_reader = func(path: String): return _scene_nodes(path, simulated)
 	var simulated_in := func(_root: Node) -> Dictionary: return simulated
 	lower.levels_finder = func() -> Array: return _level_scenes(simulated_in)
+	lower.pedals_finder = _scenes_have_pedals
 	lower.gravity = gravity_3d()
 	lower.gravity_2d = (ProjectSettings.get_setting("physics/2d/default_gravity_vector", Vector2.DOWN) as Vector2) * \
 		float(ProjectSettings.get_setting("physics/2d/default_gravity", 980.0))
@@ -850,7 +851,15 @@ func _level_scenes(simulated_in: Callable) -> Array:
 	return out
 
 
-func _scene_files(dir: String, out: Array) -> void:
+# Whether one of the project's scenes has a PurrCar, by the script its file names: nothing is loaded for it
+static func _scenes_have_pedals() -> bool:
+	var paths := []
+	_scene_files("res://", paths)
+	var its := "path=\"%s\"" % PurrLowerVehicle.PEDALS_SCRIPT
+	return paths.any(func(path: String) -> bool: return FileAccess.get_file_as_string(path).contains(its))
+
+
+static func _scene_files(dir: String, out: Array) -> void:
 	var d := DirAccess.open(dir)
 	if d == null:
 		return

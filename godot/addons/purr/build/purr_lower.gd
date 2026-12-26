@@ -69,6 +69,8 @@ var scene_reader: Callable
 var level_reader: Callable
 ## Every scene of the project with a node of the match, for a change to a scene worked out as the game runs
 var levels_finder: Callable
+## Whether a scene of the project has the addon's PurrCar, for one that no script names
+var pedals_finder: Callable
 ## The main scene, the match's first level (the project's run/main_scene)
 var main_scene := ""
 ## The scenes simulated code changes to (get_tree().change_scene_to_file, change_scene_to_packed, reload_current_scene),
@@ -387,7 +389,7 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	_enums.clear()
 	_cur_class = ""
 	_action_map = actions
-	scripts = PurrLowerVehicle.with_pedals(scripts, scene)
+	scripts = PurrLowerVehicle.with_pedals(scripts, scene, pedals_finder)
 	var parsed := []
 	var texts := {}   # class: its script's text
 	# Pre-scan class names, extends and `_ready` simulated bindings so child scripts parse overridden simulated funcs
