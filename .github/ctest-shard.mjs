@@ -54,8 +54,8 @@ export function share(tests, shard, shards) {
     return machines[shard - 1].names;
 }
 
-/** The programs of a build folder each of its tests names, by the test's name. */
-function programsOf(folder, programs) {
+/** The files the build makes (`outputs`) that each of a build folder's tests names, by the test's name. */
+function filesNamed(folder, outputs) {
     const built = resolve(folder).replaceAll("\\", "/") + "/", named = new Map();
     for (const file of readdirSync(folder, { recursive: true }).filter((file) => file.endsWith("CTestTestfile.cmake")))
         for (const line of readFileSync(join(folder, file), "utf8").split("\n")) {
@@ -64,8 +64,8 @@ function programsOf(folder, programs) {
             const its = name[1] ?? name[2] ?? name[3];
             if (!named.has(its)) named.set(its, new Set());
             for (const piece of line.replaceAll("\\", "/").split(built).slice(1)) {
-                const program = /^[^"; ]+/.exec(piece)?.[0];
-                if (programs.has(program)) named.get(its).add(program);
+                const file = /^[^"; ]+/.exec(piece)?.[0];
+                if (outputs.has(file)) named.get(its).add(file);
             }
         }
     return named;
@@ -126,11 +126,13 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     const seconds = times[given("--times")] ?? times[Object.keys(times).find((key) => key.split("-")[0] === suite)] ?? {};
     const property = (test, name) => test.properties?.find((p) => p.name === name)?.value;
     const folder = given("--build");
-    const programs = new Set(folder ? [...ninja(folder, "-t", "targets", "all").matchAll(/^(.*): \S*EXECUTABLE_LINKER\S*$/gm)].map((m) => m[1]) : []);
-    const named = folder ? programsOf(folder, programs) : new Map();
+    const rules = new Map(folder ? [...ninja(folder, "-t", "targets", "all").matchAll(/^(.*): (\S+)$/gm)].filter((m) => m[2] !== "phony").map((m) => [m[1], m[2]]) : []);
+    // Programs, and the C of a game some tests read
+    const named = folder ? filesNamed(folder, rules) : new Map();
+    const program = (file) => rules.get(file).includes("EXECUTABLE_LINKER");
     const costs = tests.map((test) => {
         const across = property(test, "RUN_SERIAL") ? cores : Math.min(cores, Number(property(test, "PROCESSORS") ?? 1));
-        return { name: test.name, cost: (seconds[test.name] ?? 0.5) * across, programs: [...(named.get(test.name) ?? [])] };
+        return { name: test.name, cost: (seconds[test.name] ?? 0.5) * across, programs: [...(named.get(test.name) ?? [])].filter(program) };
     });
     const each = given("--each") ? costs.filter((test) => new RegExp(given("--each")).test(test.name)).map((test) => test.name) : [];
     const names = [...each, ...share(costs.filter((test) => !each.includes(test.name)), shard, shards)];
@@ -140,11 +142,12 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
         const fixtures = tests.filter((test) => property(test, "FIXTURES_SETUP") || property(test, "FIXTURES_CLEANUP")).map((test) => test.name);
         const mine = new Set([...names, ...fixtures]), used = new Set(), others = new Set();
         // (Also what tests that --tests or --label leaves out name)
-        for (const [name, its] of named) for (const program of its) (mine.has(name) ? used : others).add(program);
-        const all = filesOf(folder, given("--root") ?? "all"), build = all.filter((file) => used.has(file) || !others.has(file));
+        for (const [name, its] of named) for (const file of its) (mine.has(name) ? used : others).add(file);
+        const all = filesOf(folder, given("--root") ?? "all");
+        const build = [...new Set([...used, ...all.filter((file) => !others.has(file))])];
         // (ninja's own characters in a name)
         writeFileSync(join(folder, "shard.ninja"), "include build.ninja\nbuild shard: phony " + build.map((file) => file.replace(/[$ :]/g, "$$$&")).join(" $\n  ") + "\n");
-        console.error(`${build.length} of ${all.length} targets`);
+        console.error(`${build.length} files to build, of a whole build's ${all.length}`);
     }
     if (names.length) console.log(names.join("\n"));
 }
