@@ -66,6 +66,8 @@ function filesNamed(folder, outputs) {
             for (const piece of line.replaceAll("\\", "/").split(built).slice(1)) {
                 const file = /^[^"; ]+/.exec(piece)?.[0];
                 if (outputs.has(file)) named.get(its).add(file);
+                // A game's folder: all that is made in it (a test's own work folder can hold much more)
+                else if (file?.includes("/purr/")) for (const made of outputs.keys()) if (made.startsWith(file + "/")) named.get(its).add(made);
             }
         }
     return named;
