@@ -19,7 +19,7 @@ public partial class Truck : SimulatedVehicleBody3D
     void Drive(PurrCar car)
     {
         car.Throttle = Input.GetAxis("ui_down", "ui_up");
-        car.Steer = Input.GetAxis("ui_left", "ui_right");
+        car.Steer = Input.GetAxis("ui_right", "ui_left");
         car.Brake = Input.IsActionPressed("ui_accept") ? 1f : 0f;
         car.Handbrake = Input.IsActionPressed("ui_cancel");
         Fastest = Mathf.Max(Fastest, car.Speed);

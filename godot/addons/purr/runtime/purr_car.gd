@@ -26,7 +26,7 @@ extends SimulatedComponent
 
 ## -1 to 1. Below 0 the car brakes while it still goes forward, and then goes backwards.
 var throttle := 0.0
-## -1 to 1. Above 0 is to the right.
+## -1 to 1. Above 0 is to the left, as VehicleBody3D's steering is.
 var steer := 0.0
 ## 0 to 1.
 var brake := 0.0

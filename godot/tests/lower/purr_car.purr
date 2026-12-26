@@ -14,7 +14,7 @@ component Truck
 system Truck__drive(mut Truck truck, mut PurrCar purrCar, Devices devices)
 {
     purrCar.throttle = (Godot.Actions.ui_up.Strength(devices) - Godot.Actions.ui_down.Strength(devices));
-    purrCar.steer = (Godot.Actions.ui_right.Strength(devices) - Godot.Actions.ui_left.Strength(devices));
+    purrCar.steer = (Godot.Actions.ui_left.Strength(devices) - Godot.Actions.ui_right.Strength(devices));
     purrCar.brake = (Godot.Actions.ui_accept.Held(devices) ? 1.0 : 0.0);
     purrCar.handbrake = Godot.Actions.ui_cancel.Held(devices);
     truck.fastest = Math.Max(truck.fastest, purrCar.speed);
@@ -73,7 +73,7 @@ system Godot_DriveCars(Time time, mut World world, query (Box3D.Wheel wheel, Veh
         float speed = Vehicles.DriveCar(world, row.entity,
             Vehicles.CarSettings { topSpeed = row.car.top_speed, reverseSpeed = row.car.reverse_speed, acceleration = row.car.acceleration, braking = row.car.braking,
                 steerAngle = row.car.steer_angle, steerAngleAtTopSpeed = row.car.steer_angle_at_top_speed, steerSpeed = row.car.steer_speed, antiRoll = row.car.anti_roll, downforce = row.car.downforce },
-            Vehicles.CarPedals { throttle = row.car.throttle, steer = row.car.steer, brake = row.car.brake, handbrake = row.car.handbrake },
+            Vehicles.CarPedals { throttle = row.car.throttle, steer = -row.car.steer, brake = row.car.brake, handbrake = row.car.handbrake },
             sums[row.entity], time.dt);
         if (speed != row.car.speed) world.Edit<PurrCar>(row.entity, driven) { driven.speed = speed; }
     }
@@ -115,16 +115,6 @@ namespace Godot.Actions.ui_up
     float Raw(Devices devices) { return Math.Max(devices.keyboard.upArrow.pressed || devices.gamepad.dpad.up.pressed ? 1.0 : 0.0, Math.Clamp(devices.gamepad.leftStick.y, 0.0, 1.0)); }
 }
 
-// The project's InputMap action "ui_left", as Godot's Input reads it
-namespace Godot.Actions.ui_left
-{
-    bool Held(Devices devices) { return devices.keyboard.leftArrow.pressed || devices.gamepad.dpad.left.pressed || Godot.AxisHeld(-devices.gamepad.leftStick.x, 0.5); }
-    bool Down(Devices devices) { return devices.keyboard.leftArrow.down || devices.gamepad.dpad.left.down; }
-    bool Up(Devices devices) { return devices.keyboard.leftArrow.up || devices.gamepad.dpad.left.up; }
-    float Strength(Devices devices) { return Math.Max(devices.keyboard.leftArrow.pressed || devices.gamepad.dpad.left.pressed ? 1.0 : 0.0, Godot.Axis(-devices.gamepad.leftStick.x, 0.5)); }
-    float Raw(Devices devices) { return Math.Max(devices.keyboard.leftArrow.pressed || devices.gamepad.dpad.left.pressed ? 1.0 : 0.0, Math.Clamp(-devices.gamepad.leftStick.x, 0.0, 1.0)); }
-}
-
 // The project's InputMap action "ui_right", as Godot's Input reads it
 namespace Godot.Actions.ui_right
 {
@@ -133,6 +123,16 @@ namespace Godot.Actions.ui_right
     bool Up(Devices devices) { return devices.keyboard.rightArrow.up || devices.gamepad.dpad.right.up; }
     float Strength(Devices devices) { return Math.Max(devices.keyboard.rightArrow.pressed || devices.gamepad.dpad.right.pressed ? 1.0 : 0.0, Godot.Axis(devices.gamepad.leftStick.x, 0.5)); }
     float Raw(Devices devices) { return Math.Max(devices.keyboard.rightArrow.pressed || devices.gamepad.dpad.right.pressed ? 1.0 : 0.0, Math.Clamp(devices.gamepad.leftStick.x, 0.0, 1.0)); }
+}
+
+// The project's InputMap action "ui_left", as Godot's Input reads it
+namespace Godot.Actions.ui_left
+{
+    bool Held(Devices devices) { return devices.keyboard.leftArrow.pressed || devices.gamepad.dpad.left.pressed || Godot.AxisHeld(-devices.gamepad.leftStick.x, 0.5); }
+    bool Down(Devices devices) { return devices.keyboard.leftArrow.down || devices.gamepad.dpad.left.down; }
+    bool Up(Devices devices) { return devices.keyboard.leftArrow.up || devices.gamepad.dpad.left.up; }
+    float Strength(Devices devices) { return Math.Max(devices.keyboard.leftArrow.pressed || devices.gamepad.dpad.left.pressed ? 1.0 : 0.0, Godot.Axis(-devices.gamepad.leftStick.x, 0.5)); }
+    float Raw(Devices devices) { return Math.Max(devices.keyboard.leftArrow.pressed || devices.gamepad.dpad.left.pressed ? 1.0 : 0.0, Math.Clamp(-devices.gamepad.leftStick.x, 0.0, 1.0)); }
 }
 
 // The project's InputMap action "ui_accept", as Godot's Input reads it

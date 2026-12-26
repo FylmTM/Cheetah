@@ -55,10 +55,10 @@ func _look(scene: Node) -> void:
 		failures.append("its Inspector says a top speed of 15 m/s, and it went %.2f" % fast)
 	if absf(at[300].x) > 0.1 or at[300].z < 30.0:
 		failures.append("the truck should go straight ahead (+Z) to tick 300, and is at %s" % at[300])
-	if at[420].x > -1.0:
-		failures.append("a steer of 1 is to the driver's right, which is -X here, and it went to %s from %s" % [at[420], at[300]])
-	if steered > -0.05:
-		failures.append("the front wheels' nodes should be steered to the right at tick 330, and are at %.3f radians" % steered)
+	if at[420].x < 1.0:
+		failures.append("a steer of 1 is to the driver's left, as VehicleBody3D's steering is and +X here, and it went to %s from %s" % [at[420], at[300]])
+	if steered < 0.05:
+		failures.append("the front wheels' nodes should be steered to the left at tick 330, and are at %.3f radians" % steered)
 	if not _of(truck, "stood"):
 		failures.append("two seconds of the brake should have it standing")
 	var back: float = _of(truck, "backwards")
