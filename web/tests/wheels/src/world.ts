@@ -116,6 +116,50 @@ export const Car = defineEntity({
     rearRight: new Physics3D.WheelCollider({ ...WHEEL, center: new Vec3(-0.8, -0.1, -1.3), mesh: "WheelRR", layer: 4, mask: 3 }),
 });
 
+/** A car driven by its pedals alone, Physics3D.Car: gas, then a turn, then the brake, then backward. */
+export class RacerState extends Simulated {
+    ticks: i32 = 0;
+    drove: Vec3 = Vec3.zero;
+    speed: f32 = 0;
+    turned: Vec3 = Vec3.zero;
+    angle: f32 = 0;
+    stopped: f32 = -1;
+    backward: f32 = 0;
+
+    @simulate
+    drive(car: Physics3D.Car) {
+        this.ticks += 1;
+        car.throttle = this.ticks > BRAKE ? -1 : this.ticks > STAND && this.ticks <= STEER ? 1 : 0;
+        car.steer = this.ticks > DRIVE && this.ticks <= STEER ? 0.5 : 0;
+        car.brake = this.ticks > STEER && this.ticks <= BRAKE ? 1 : 0;
+    }
+
+    @simulate
+    measure(car: Physics3D.Car, body: Physics3D.Body, frontLeft: Physics3D.WheelCollider) {
+        if (this.ticks === DRIVE) {
+            this.drove = body.position;
+            this.speed = car.speed;
+        }
+        if (this.ticks === STEER) {
+            this.turned = body.position;
+            this.angle = frontLeft.steerAngle;
+        }
+        if (this.ticks === BRAKE) this.stopped = Math.abs(car.speed);
+        if (this.ticks === BRAKE + 50) this.backward = car.speed;
+    }
+}
+
+export const Racer = defineEntity({
+    state: RacerState,
+    body: new Physics3D.Body({ mass: 1500 }),
+    box: new Physics3D.BoxCollider({ size: new Vec3(1.8, 0.5, 4) }),
+    car: new Physics3D.Car({ topSpeed: 20, drive: "all" }),
+    frontLeft: new Physics3D.WheelCollider({ ...WHEEL, center: new Vec3(0.8, -0.1, 1.3) }),
+    frontRight: new Physics3D.WheelCollider({ ...WHEEL, center: new Vec3(-0.8, -0.1, 1.3) }),
+    rearLeft: new Physics3D.WheelCollider({ ...WHEEL, center: new Vec3(0.8, -0.1, -1.3) }),
+    rearRight: new Physics3D.WheelCollider({ ...WHEEL, center: new Vec3(-0.8, -0.1, -1.3) }),
+});
+
 /** Held in the air: its wheel is on nothing. */
 export class HeldState extends Simulated {
     hit = true;
@@ -150,6 +194,7 @@ export class Setup extends Simulated {
     static start() {
         Ground.spawn({ position: new Vec3(0, -0.5, 0) });
         Car.spawn({ position: new Vec3(0, 1, 0) });
+        Racer.spawn({ position: new Vec3(50, 1, -50), car: { acceleration: 5 } });
         Held.spawn({ position: new Vec3(20, 10, 0) });
         Walker.spawn({ position: new Vec3(-20, 1, 0) });
     }

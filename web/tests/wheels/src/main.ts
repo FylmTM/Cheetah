@@ -4,7 +4,7 @@ import { Group, Mesh, Quaternion, Scene, Vector3 } from "three";
 import { Physics3D, PurrError } from "@purrnet/cheetah";
 import { Simulation } from "@purrnet/three";
 import { game } from "./game/game.js";
-import { BRAKE, Car, DRIVE, Ground, Held, STAND, Walker, seen } from "./world.js";
+import { BRAKE, Car, DRIVE, Ground, Held, Racer, STAND, Walker, seen } from "./world.js";
 
 const post = (path: string, body: string) => fetch(path, { method: "POST", body });
 const log = (line: string) => post("/log", line);
@@ -134,6 +134,16 @@ try {
         && car.body.force.y === 0 && car.body.layer === 1, car.body);
     const { controller } = sim.entities(Walker)[0]!;
     check("a CharacterController has its shape and where it stands", near(controller.radius, 0.4, 1e-6) && near(controller.height, 1.8, 1e-6) && controller.isGrounded, controller);
+
+    // Driven by its pedals
+    await stepUntil("the racer has gone backward", () => sim.entities(Racer)[0]!.state.ticks > BRAKE + 55);
+    const racer = sim.entities(Racer)[0]!, r = racer.state;
+    check("a Physics3D.Car goes ahead by its throttle, straight, no faster than its top speed", r.drove.z > -47 && near(r.drove.x, 50, 0.1) && r.speed > 7 && r.speed < 20.5,
+        { drove: r.drove, speed: r.speed });
+    check("steered above 0 it turns to +x, as a wheel's steerAngle does", r.angle > 5 && r.turned.x > 50.5, { angle: r.angle, turned: r.turned });
+    check("braked it stands, and a throttle below 0 takes it backward", r.stopped < 0.05 && r.backward < -2, { stopped: r.stopped, backward: r.backward });
+    check("the page reads its pedals, its settings and its speed", racer.car.throttle === -1 && racer.car.drive === "all" && racer.car.topSpeed === 20
+        && racer.car.acceleration === 5 && racer.car.speed < -2 && racer.car.steer === 0 && !racer.car.handbrake, racer.car);
 
     // The match's: changed from the page by a command
     const no = refused(() => { (car.frontLeft as { radius: number }).radius = 1; });
