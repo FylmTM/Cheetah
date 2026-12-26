@@ -365,8 +365,7 @@ namespace PurrNet.Cheetah.CSharp
             counts.AddRange(HeardFields(symbol)); // ...and the lists of the methods subscribed to its events (Identity.Events)
             counts.AddRange(WaitingFields(symbol)); // ...and whether each of its native views that wait is waiting (Identity.Workers)
             counts.AddRange(GodotShapeFields(symbol)); // ...and the collision shapes it finds by their paths (Godot.Shapes)
-            var places = StateMachineFields(symbol); // ...and each of its state machines' last entered state (StateMachines)
-            places.AddRange(BehaviorTreeFields(symbol)); // ...and where it is in each of its behavior trees (BehaviorTrees)
+            var places = BehaviorTreeFields(symbol); // ...and where it is in each of its behavior trees (BehaviorTrees)
             if (written.Count == 0 && computed.Count == 0 && counts.Count == 0 && places.Count == 0)
             {
                 Line(0, header + " { }");
@@ -995,17 +994,6 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (IsNumbered(method)) // (what calls it calls its number: Lowerer.ReadAs.None.cs)
                 return;
-            // A state machine runs in the match only: its Run and Restart change the object's state, and TicksIn reads
-            // what only the match keeps
-            foreach (var call in body.Under<InvocationExpressionSyntax>())
-            {
-                if (CalledName(call) is string named && !StateMachineMethods().Contains(named) || !(m.GetSymbolInfo(call).Symbol is IMethodSymbol sm) || !IsStateMachineType(sm.ContainingType) || sm.Name == "Of" || sm.Name == "State")
-                    continue;
-                string where = MovedToPlain(method) ? ViewKind(method) : $"`{name}`, which runs on this machine only,";
-                Report(call, StateMachineError, sm.Name == "TicksIn"
-                    ? $"{Capitalize(where)} can't read `TicksIn`: only the match keeps it. Copy it to a field in a [Simulate] method and read that here."
-                    : $"`{sm.Name}` changes the object's state in the match, and {where} can't change it. Call it in a [Simulate], [On<T>] or [Command] method.");
-            }
             // A write is said of a name that is state, or of an event a view subscribes to: a body with neither is asked nothing
             bool namesState(SyntaxNode code) => names.In(code).Count > 0;
             if (!MovedToPlain(method) && !namesState(body))

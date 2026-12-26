@@ -1,5 +1,5 @@
 // A method that changes the match, has no mark and is called by nothing never runs. `// expect:` names the ones that say so.
-import { BehaviorStatus, BehaviorTree, command, Events, onChanged, local, Match, MatchEvent, on, Physics3D, simulate, Simulated, StateMachine, Vec3, view, type i32, type Sender } from "@purrnet/cheetah";
+import { BehaviorStatus, BehaviorTree, command, Events, onChanged, local, Match, MatchEvent, on, Physics3D, simulate, Simulated, Vec3, view, type i32, type Sender } from "@purrnet/cheetah";
 
 export class Ping extends MatchEvent {
     size: i32 = 1;
@@ -75,20 +75,15 @@ export class Hot extends Drifter {
     override react() { this.heat += 3; }
 }
 
-enum Mode { Idle, Walk }
-
-/** A machine that runs, and a machine and a tree that nothing runs. */
+/** A tree that runs, and one that nothing runs. */
 export class Walker extends Simulated {
-    mode: Mode = Mode.Idle;
     steps: i32 = 0;
-    static readonly runs = StateMachine.of<Walker, Mode>(w => w.mode).state(Mode.Walk, { simulate: w => w.walk() });
-    static readonly stands = StateMachine.of<Walker, Mode>(w => w.mode).state(Mode.Walk, { enter: w => w.halt() });
+    static readonly runs: BehaviorTree<Walker> = BehaviorTree.selector<Walker>(w => w.walk());
     static readonly mind: BehaviorTree<Walker> = BehaviorTree.selector<Walker>(w => w.think());
 
     @simulate tick() { Walker.runs.run(this); }
-    walk() { this.steps++; }
-    halt() { this.steps = 0; } // expect: PTS0015 includes: Nothing runs Walker.stands, which calls halt, so halt never runs. Call Walker.stands.run(this) in a @simulate method.
-    think(): BehaviorStatus { this.steps--; return BehaviorStatus.Success; } // expect: PTS0015 includes: Nothing runs Walker.mind, which calls think
+    walk(): BehaviorStatus { this.steps++; return BehaviorStatus.Success; }
+    think(): BehaviorStatus { this.steps--; return BehaviorStatus.Success; } // expect: PTS0015 includes: Nothing runs Walker.mind, which calls think, so think never runs. Call Walker.mind.run(this) in a @simulate method.
 }
 
 export class Starter extends Simulated {

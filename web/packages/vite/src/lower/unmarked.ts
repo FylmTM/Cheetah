@@ -41,10 +41,10 @@ export function unmarkedMethods(checker: ts.TypeChecker, all: readonly SimClass[
     const silent = new Set([...families.values()].filter(f => !f.top.isAbstract && !promised(checker, f)
         && f.methods.some(m => !m.isAbstract && writes(m) || putsOff(m, tree, new Set()))));
     if (!silent.size) return [];
-    // What a state machine or a behavior tree that nothing runs calls never runs either
+    // What a behavior tree that nothing runs calls never runs either
     const unrun = new Map<ts.Node, string>();
     for (const cls of all) {
-        for (const form of [...cls.behaviorTrees, ...cls.stateMachines]) if (!form.used) unrun.set(form.node, `${cls.name}.${form.name}`);
+        for (const form of cls.behaviorTrees) if (!form.used) unrun.set(form.node, `${cls.name}.${form.name}`);
     }
     const waits = new Map<Family, string>();
     let within: string | undefined;

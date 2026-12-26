@@ -17,21 +17,31 @@ namespace Identities
         [Local] public int alertsHeard, sirens;
         [Local] public Mode alertFrom;
 
-        static readonly StateMachine<Sentry, Mode> Machine = StateMachine<Sentry, Mode>.Of(s => s.mode)
-            .State(Mode.Idle, simulate: s => s.Watch())
-            .State(Mode.Alert, enter: s => s.Raise(), simulate: s => s.Aim(), exit: s => s.Lower())
-            .State(Mode.Fire, simulate: s => s.Shoot());
+        int changedAt; // The tick the mode was entered in
 
         [Simulate]
         void Think()
         {
             ticks += 1;
-            Machine.Run(this);
+            switch (mode)
+            {
+                case Mode.Idle: Watch(); break;
+                case Mode.Alert: Aim(); break;
+                case Mode.Fire: Shoot(); break;
+            }
+        }
+
+        void ChangeMode(Mode next)
+        {
+            if (mode == Mode.Alert) Lower();
+            mode = next;
+            changedAt = ticks;
+            if (mode == Mode.Alert) Raise();
         }
 
         void Watch()
         {
-            if (ticks == 30 || ticks == 120) mode = Mode.Alert;
+            if (ticks == 30 || ticks == 120) ChangeMode(Mode.Alert);
         }
 
         void Raise()
@@ -53,7 +63,7 @@ namespace Identities
 
         void Aim()
         {
-            if (Machine.TicksIn(this) >= 30) mode = Mode.Fire;
+            if (ticks - changedAt >= 30) ChangeMode(Mode.Fire);
         }
 
         void Lower() => lowered += 1;
@@ -61,7 +71,7 @@ namespace Identities
         void Shoot()
         {
             shots += 1;
-            if (shots % 30 == 0) mode = Mode.Idle;
+            if (shots % 30 == 0) ChangeMode(Mode.Idle);
         }
 
         [View]

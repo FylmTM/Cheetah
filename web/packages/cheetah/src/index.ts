@@ -58,8 +58,6 @@ export { Chunk, Chunks, Int3 } from "./chunks.js";
 export { Audience, Visibility, VisibilityGroup } from "./visibility.js";
 export { BehaviorStatus, BehaviorTree } from "./behavior-trees.js";
 export type { BehaviorNode } from "./behavior-trees.js";
-export { StateMachine } from "./state-machines.js";
-export type { StateMethods } from "./state-machines.js";
 export { AnimatorController, PurrAnimator } from "./animator.js";
 export type {
     AnimatorBlend1DChildDef,

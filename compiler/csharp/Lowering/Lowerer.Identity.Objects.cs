@@ -108,7 +108,6 @@ namespace PurrNet.Cheetah.CSharp
         HashSet<ISymbol> Reached()
         {
             DiscoverBehaviorTrees();
-            DiscoverStateMachines();
             var reached = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
             var todo = new Stack<MethodDeclarationSyntax>();
             // A method reached reaches what overrides it: the simulation runs an override where it runs the method it
@@ -197,12 +196,6 @@ namespace PurrNet.Cheetah.CSharp
                             && m.GetSymbolInfo(call).Symbol is IMethodSymbol run && IsBehaviorTreeType(run.ContainingType)
                             && BehaviorTreeOf(on.Expression, m) is BehaviorTreeInfo tree)
                             foreach (var leaf in tree.Leaves)
-                                reach(leaf);
-                        // ...and Run of a state machine, every state's methods
-                        if (calleeName == "Run" && stateMachines.Count != 0 && call.Expression is MemberAccessExpressionSyntax smOn
-                            && m.GetSymbolInfo(call).Symbol is IMethodSymbol smRun && IsStateMachineType(smRun.ContainingType)
-                            && StateMachineOf(smOn.Expression, m) is StateMachineInfo machine)
-                            foreach (var leaf in machine.Leaves)
                                 reach(leaf);
                         if ((calleeName ?? (call.Expression as MemberBindingExpressionSyntax)?.Name.Identifier.ValueText) == "Send"
                             && m.GetSymbolInfo(call).Symbol is IMethodSymbol send && send.TypeArguments.Length == 1)
