@@ -312,8 +312,9 @@ bool UnrealTrace(Box3D.Physics physics, World world, float3 start, float3 end, E
     return true;
 }
 
-// Its capsule along `motion`, standing up whatever way its Actor is turned, and the Actor with it. One with none only goes there
-FCapsuleMove UnrealMoveCapsule(Box3D.Physics physics, World world, Entity e, mut Transform at, float3 motion, float step, float angle, float dt)
+// Its capsule along `motion`, standing up whatever way its Actor is turned, and the Actor with it. One with none only goes there.
+// `across`: the normal of the upright plane it's held to, or none
+FCapsuleMove UnrealMoveCapsule(Box3D.Physics physics, World world, Entity e, mut Transform at, float3 motion, float step, float angle, float dt, float3 across = float3(0, 0, 0))
 {
     if (!world.TryGet<Box3D.Capsule>(e, out var capsule))
     {
@@ -325,7 +326,7 @@ FCapsuleMove UnrealMoveCapsule(Box3D.Physics physics, World world, Entity e, mut
     if (world.TryGet<UnrealPiece>(e, out var piece) && piece.enabled % 2 == 0) filter.mask = 0;
     mut var mover = Box3D.CharacterController { slopeLimit = angle, stepOffset = step, skinWidth = 2 };
     if (world.TryGet<Box3D.Body>(e, out var body)) mover.body = body.id;
-    at.localPosition = physics.Move(mover, capsule, at.localPosition, motion, dt, filter, true);
+    at.localPosition = physics.Move(mover, capsule, at.localPosition, motion, dt, filter, true, across);
     return FCapsuleMove { bSide = (mover.collisionFlags & 1) != 0, bCeiling = (mover.collisionFlags & 2) != 0, bFloor = (mover.collisionFlags & 4) != 0, bSimulatingPhysics = (mover.collisionFlags & 8) != 0 };
 }
 

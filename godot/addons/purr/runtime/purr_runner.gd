@@ -2933,11 +2933,11 @@ func _write_field(node: Object, fname: StringName, v) -> void:
 	var objects := _object_props_of(node.get_script())
 	if objects.has(fname):
 		if typeof(v) == TYPE_DICTIONARY and v.has("birth"):
-			var held = _by_entity.get("%d:%d" % [v.birth, v.lineage])
+			var named = _by_entity.get("%d:%d" % [v.birth, v.lineage])
 			# A field that holds a collision shape's Shape is that node in the match
-			if (held is CollisionShape3D or held is CollisionShape2D) and not held.is_class(objects[fname]):
-				held = held.shape if held.shape != null and held.shape.is_class(objects[fname]) else null
-			node.set(fname, held)
+			if (named is CollisionShape3D or named is CollisionShape2D) and not named.is_class(objects[fname]):
+				named = named.shape if named.shape != null and named.shape.is_class(objects[fname]) else null
+			node.set(fname, named)
 		return
 	if typeof(v) >= TYPE_PACKED_BYTE_ARRAY:
 		_write_packed(node, fname, v)
