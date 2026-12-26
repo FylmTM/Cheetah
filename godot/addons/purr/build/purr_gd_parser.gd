@@ -1009,7 +1009,7 @@ func _property(v: Dictionary) -> bool:
 	return true
 
 
-const WHEEL_TYPES := ["VehicleWheel3D", "Array[VehicleWheel3D]"]
+const WHEEL_TYPES := ["VehicleWheel3D", "Array[VehicleWheel3D]", "PurrCar", "Array[PurrCar]"]
 const SHAPE_NODES := ["CollisionShape3D", "CollisionShape2D", "CollisionPolygon2D"]
 const SHAPE_TYPES := ["CollisionShape3D", "CollisionShape2D", "CollisionPolygon2D", "Array[CollisionShape3D]",
 	"Array[CollisionShape2D]", "Array[CollisionPolygon2D]"]
@@ -1019,7 +1019,7 @@ const SHAPE_FIELD := "godot_shape_"
 
 # A field that holds a car's wheel or a collision shape, or several, by where their nodes are: `@onready var front_left:
 # VehicleWheel3D = $FrontLeft`, `[$FrontLeft, $FrontRight]`, `%FrontLeft`, `get_node("FrontLeft")`, each with
-# `as VehicleWheel3D` or not. The paths go in the field's `wheels` or `shapes`, for the build to find in each scene
+# `as VehicleWheel3D` or not; a PurrCar likewise. The paths go in the field's `wheels`, `cars` or `shapes`, for the build to find in each scene
 # (PurrLowerVehicle.link, PurrLowerShape.link), and the line is read whole; false, with nothing read, for any other
 # value. The value starts `ahead` tokens on
 func _nodes_of(v: Dictionary, ahead: int) -> bool:
@@ -1042,7 +1042,7 @@ func _nodes_of(v: Dictionary, ahead: int) -> bool:
 				_i = from
 				return false
 		if _accept("as"):
-			if type == "" and (_peek().text == "VehicleWheel3D" or _peek().text in SHAPE_NODES or PurrLowerShape.SHAPES.has(_peek().text)):
+			if type == "" and (_peek().text in ["VehicleWheel3D", PurrLowerVehicle.PEDALS] or _peek().text in SHAPE_NODES or PurrLowerShape.SHAPES.has(_peek().text)):
 				type = _peek().text
 			_i += 1
 		if not many or not _accept(","):
@@ -1052,7 +1052,7 @@ func _nodes_of(v: Dictionary, ahead: int) -> bool:
 		return false
 	if v.type == "":
 		v.type = "Array[%s]" % type if many else type
-	v["wheels" if type == "VehicleWheel3D" else "shapes"] = paths
+	v["wheels" if type == "VehicleWheel3D" else "cars" if type == PurrLowerVehicle.PEDALS else "shapes"] = paths
 	_end_line()
 	return true
 

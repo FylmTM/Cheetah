@@ -1015,6 +1015,8 @@ static partial class Program
         var parse = new CSharpParseOptions(Version(sources), preprocessorSymbols: godotHost ? new[] { "GODOT" } : null);
         // Each file by its whole path, which its place in the project is worked out from
         trees = sources.Select(path => CSharpSyntaxTree.ParseText(File.ReadAllText(path), parse, path)).ToList();
+        if (godotHost && PurrCar(trees, root, parse) is SyntaxTree car)
+            trees.Add(car);
         // What the Purr files declare, as C#: dev.purrnet.cheetah.generated's data structs and enums, and their functions, compiled
         // into an assembly of their own, as Unity has dev.purrnet.cheetah.generated (the lowering takes types with no source as Purr's)
         var references = (godotHost ? GodotReferences() : References()).ToList();
@@ -1060,6 +1062,19 @@ static partial class Program
             return Lowerer.Lower(compilation, root, inProject, GodotProjectFile.Text(sources));
         string inputManager = !inProject && root != null ? Path.Combine(root, "ProjectSettings", "InputManager.asset") : null;
         return Lowerer.Lower(compilation, root, inProject, inputManager != null && File.Exists(inputManager) ? File.ReadAllText(inputManager) : null);
+    }
+
+    // The addon's own PurrCar, a simulated class like the game's, for a game that names it: the project's file, and
+    // purr-cs's own copy where the C# is in no project (a test, a page's example)
+    static SyntaxTree PurrCar(List<SyntaxTree> trees, string root, CSharpParseOptions parse)
+    {
+        if (!trees.Any(tree => tree.GetRoot().DescendantTokens().Any(token => token.IsKind(SyntaxKind.IdentifierToken) && token.ValueText == "PurrCar")))
+            return null;
+        string path = Path.Combine(root ?? "", "addons", "purr", "csharp", "PurrCar.cs");
+        if (File.Exists(path))
+            return CSharpSyntaxTree.ParseText(File.ReadAllText(path), parse, path);
+        using var its = new StreamReader(typeof(Program).Assembly.GetManifestResourceStream("PurrCar.cs"));
+        return CSharpSyntaxTree.ParseText(its.ReadToEnd(), parse, path);
     }
 
     // What the Purr files declare, as C#, added to the references: dev.purrnet.cheetah.generated's assembly. A

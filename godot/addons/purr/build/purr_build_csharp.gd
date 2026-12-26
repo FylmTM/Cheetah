@@ -1067,6 +1067,15 @@ func _read_scene(root: Node, by_path: Dictionary, by_name: Dictionary, shapes: A
 			var its := _ident_of(child, by_path, by_name)
 			return {"path": c.path, "class": str(its.get("name", "")), "chain_comps": _read_chain(root, child, its, by_path, by_name, shapes, export_scenes, reqs)})
 		n["animator"] = reqs.has("Animator.Animated") or not n.animator_desc.is_empty()
+		var pedals := PurrLowerVehicle.pedals_problem(n)
+		if pedals == "" and node != null:
+			for child in node.get_children():
+				var its := child.get_script() as Script
+				if its != null and its.resource_path == PurrLowerVehicle.PEDALS_SCRIPT:
+					pedals = "%s is a GDScript PurrCar, which C# can't drive. Attach %s to it in place of %s, and set its fields again." % [
+						root.get_path_to(child), PurrLowerVehicle.PEDALS_CSHARP_SCRIPT, PurrLowerVehicle.PEDALS_SCRIPT.get_file()]
+		if pedals != "":
+			diagnostics.append({"file": file, "line": 0, "col": 0, "severity": "error", "code": "PGD0128", "message": pedals, "notes": []})
 		if PurrLower._still(n):
 			n["scriptless_static"] = (node is StaticBody2D or node is StaticBody3D) and node.get_script() == null
 			fixed_nodes.append(n)
@@ -1248,6 +1257,9 @@ func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array,
 	var wheeled := func(s: Dictionary) -> bool: return s.nodes.any(func(n: Dictionary) -> bool: return n.has("wheel"))
 	if wheeled.call({"nodes": scene_nodes}) or resolved_scenes.any(wheeled) or levels.any(wheeled):
 		out.append(PurrLowerVehicle.SHOWN.replace("\r", "").strip_edges())
+		out.append("")
+	if RegEx.create_from_string("(?m)^\\s*component PurrCar\\b").search(game_text) != null:
+		out.append(PurrLowerVehicle.driven(true).strip_edges())
 		out.append("")
 
 	# Embed local event hooks so Purr delivers lifecycle & [On<T>, Local] events to PurrRunner.

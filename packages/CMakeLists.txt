@@ -1009,6 +1009,15 @@ endif()
 add_test(NAME purr_vehicles COMMAND purr_vehicles)
 set_tests_properties(purr_vehicles PROPERTIES TIMEOUT 120)
 
+# ...and driven by their pedals (DriveCar): each of a car's settings is what it says
+purr_add_game(purr_vehicles_pedals SOURCES box3d/bridge.c vehicles/test/pedals.purr NAME pedals
+    PACKAGES Box3D box3d/box3d.purr Vehicles vehicles/vehicles.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" vehicles/test/pedals_test.c)
+target_include_directories(purr_vehicles_pedals PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_vehicles_pedals PRIVATE purr_box3d)
+add_test(NAME purr_vehicles_pedals COMMAND purr_vehicles_pedals)
+set_tests_properties(purr_vehicles_pedals PROPERTIES TIMEOUT 120)
+
 # packages/godot: a CharacterBody2D and 3D's normals on the ground and in the air, grounded and Floating, Godot's own math,
 # and its collision layers over Box's filters, each as Godot 4.7.2 answers
 purr_add_game(purr_godot_package SOURCES box2d/bridge.c box3d/bridge.c godot/test/godot.purr NAME godot

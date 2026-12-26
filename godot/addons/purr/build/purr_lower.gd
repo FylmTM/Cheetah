@@ -385,6 +385,7 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	_enums.clear()
 	_cur_class = ""
 	_action_map = actions
+	scripts = PurrLowerVehicle.with_pedals(scripts, scene)
 	var parsed := []
 	var texts := {}   # class: its script's text
 	# Pre-scan class names, extends and `_ready` simulated bindings so child scripts parse overridden simulated funcs
@@ -578,6 +579,9 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	if _helpers_used.has("Animate3D"):
 		_emit(animate_3d(), "", 0)
 	_view_events_code()
+	if _classes.has(PurrLowerVehicle.PEDALS):
+		uses_vehicles = true
+		_emit(PurrLowerVehicle.driven(), "", 0)
 	if wheels_shown:
 		_emit(PurrLowerVehicle.SHOWN.replace("\r", ""), "", 0)
 	_heard_taps()
@@ -2406,7 +2410,9 @@ func _class(c: Dictionary) -> void:
 	if not c.consts.is_empty():
 		_emit("", c.file, c.line)
 		_consts(c)
-	_emit("\ncomponent %s\n{" % c.name, c.file, c.line)
+	# What code tells a PurrCar counts in that tick, as what it tells the car itself does
+	var pedals: bool = c.name == PurrLowerVehicle.PEDALS
+	_emit("\n%scomponent %s\n{" % ["[Before(Box3D.PhysicsStages.Step)]\n" if pedals else "", c.name], c.file, c.line)
 	for i in body.size():
 		_emit(body[i], c.file, from[i])
 	_emit("}", c.file, c.line)

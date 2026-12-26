@@ -191,6 +191,127 @@ float GripOf(Wheel wheel) { return wheel.grounded ? 1 - wheel.forwardSlip : 1; }
 // How fast it turns, in turns a minute
 float RpmOf(Wheel wheel) { return wheel.spin * 60 / (2 * Math.PI); }
 
+// ---------------------------------------------------------------------------
+// A car driven by its pedals, and tuned by what it does instead of by its wheels' forces: an engine's own car component
+// (Godot's PurrCar) keeps these two. Before `Fit` it calls AddWheel for each of its wheels and then DriveCar, and after it
+// Lock for each while the handbrake is pulled
+
+struct CarPedals
+{
+    float throttle; // -1 to 1: below 0 is backwards, and a brake while it still goes forward
+    float steer; // -1 to 1: above 0 is to the right
+    float brake; // 0 to 1
+    bool handbrake; // Locks the wheels that don't steer
+}
+
+// In meters, seconds and degrees, whatever the car weighs and however many wheels it has
+struct CarSettings
+{
+    float topSpeed = 40;
+    float reverseSpeed = 10;
+    float acceleration = 8; // From standing: less the faster it goes, 3 tenths of it at top speed
+    float braking = 12; // How much speed a second the brake takes, as far as the tires hold
+    float steerAngle = 35; // How far its wheels steer, standing
+    float steerAngleAtTopSpeed = 8;
+    float steerSpeed = 150; // How fast they get there
+    float antiRoll = 0.5; // Bars between its wheels, as much of their springs: 0 is none, 1 as stiff again
+    float downforce; // What presses it down at top speed, as much of its weight
+}
+
+// What a car's wheels add up to
+struct CarWheels
+{
+    int all;
+    int drive;
+    bool grounded;
+    float lean; // How far the ground turns it about the way it faces through their springs, in newton meters
+    float wide; // How far from its middle the widest of them is
+}
+
+const float CAR_STANDS = 0.5; // Meters a second: a car slower than this with no foot on its pedals is parked
+
+// A number code or a player gave, between two others: `low` where it's no number
+float Within(float x, float low, float high) { return x > low ? (x < high ? x : high) : low; }
+
+void AddWheel(mut Map<Entity, CarWheels> cars, Entity car, Wheel wheel, VehicleWheel own)
+{
+    if (!cars.TryGet(car, out mut var sum)) return;
+    sum.all += 1;
+    if (own.drives) sum.drive += 1;
+    if (wheel.grounded)
+    {
+        sum.grounded = true;
+        sum.lean += wheel.spring * wheel.compression * own.position.x;
+        sum.wide = Math.Max(sum.wide, Math.Abs(own.position.x));
+    }
+    cars[car] = sum;
+}
+
+// What a wheel's brake takes so that `wheels` of them take `slows` meters a second off a car every second
+float BrakeFor(float mass, float slows, int wheels, float dt) { return wheels > 0 ? mass * slows * dt / wheels : 0; }
+
+// Tells a car's wheels what its pedals mean, and answers how fast it goes forward
+float DriveCar(mut World world, Entity car, CarSettings settings, CarPedals pedals, CarWheels wheels, float dt)
+{
+    if (!world.TryGet<Body>(car, out var body) || !world.Has<Vehicle>(car)) return 0;
+    float speed = Math.Dot(body.velocity, Math.Rotate(body.rotation, float3(0, 0, 1)));
+    float fast = Math.Abs(speed);
+    float gas = pedals.throttle > 0 || pedals.throttle < 0 ? Within(pedals.throttle, -1, 1) : 0;
+    float turn = pedals.steer > 0 || pedals.steer < 0 ? Within(pedals.steer, -1, 1) : 0;
+    float brake = Within(pedals.brake, 0, 1);
+    float braking = Within(settings.braking, 0, 1000);
+    float topSpeed = Within(settings.topSpeed, 0, 10000);
+    float part = topSpeed > 0 ? Math.Min(fast / topSpeed, 1) : 1;
+
+    mut float slows = brake * braking;
+    mut float pull = 0;
+    if (gas == 0) slows = Math.Max(slows, fast < CAR_STANDS ? braking : braking * 0.05); // Parked, or its engine alone slows it
+    else if (gas * speed < 0 && fast > CAR_STANDS) slows = Math.Max(slows, Math.Abs(gas) * braking); // It stops first
+    else if (brake == 0)
+    {
+        // As much as takes it no faster than its top speed, over what its body's damping takes
+        float top = gas > 0 ? topSpeed : Within(settings.reverseSpeed, 0, 10000);
+        float faded = Math.Abs(gas) * Within(settings.acceleration, 0, 1000) * (1 - 0.7 * (top > 0 ? Math.Min(fast / top, 1) : 1));
+        float damped = fast * Math.Max(body.linearDamping, 0);
+        pull = fast < top ? Math.Min(faded + damped, (top - fast) / dt + damped) : 0;
+        if (gas < 0) pull = -pull;
+    }
+
+    float most = Math.Lerp(Within(settings.steerAngle, 0, 90), Within(settings.steerAngleAtTopSpeed, 0, 90), part);
+    world.Edit<Vehicle>(car, vehicle)
+    {
+        SetEngineForce(vehicle, wheels.drive > 0 ? body.mass * pull / wheels.drive : 0);
+        SetBrake(vehicle, BrakeFor(body.mass, slows, wheels.all, dt));
+        SetSteering(vehicle, Math.MoveTowards(vehicle.steering, -turn * Math.Radians(most), Math.Radians(Within(settings.steerSpeed, 0, 100000)) * dt));
+    }
+
+    if (body.asleep || !wheels.grounded || (gas == 0 && fast < CAR_STANDS)) return speed;
+    // The bars give what the springs do again, as much as they're of them. A bar only moves weight from a wheel to the one
+    // across from it, so it never turns the car by more than half its weight does there, however stiff it is
+    float tips = body.mass * 9.81 * 0.5 * wheels.wide;
+    float turns = Within(Within(settings.antiRoll, 0, 4) * wheels.lean, -tips, tips);
+    float pressed = Within(settings.downforce, 0, 100) * body.mass * 9.81 * part * part;
+    if (turns == 0 && pressed == 0) return speed;
+    world.Edit<Body>(car, moved)
+    {
+        moved.angularImpulse += Math.Rotate(body.rotation, float3(0, 0, turns * dt));
+        moved.impulse -= Math.Rotate(body.rotation, float3(0, pressed * dt, 0));
+    }
+    return speed;
+}
+
+// Locks a wheel of a car whose handbrake is pulled, for this step, after `Fit`, which lets it go again: it slides as rubber
+// does on a road, whatever its own friction, which may be far more than any tire's, so the tail comes round
+void Lock(mut Wheel wheel, VehicleWheel own, float mass)
+{
+    if (own.steers) return;
+    float slides = Math.Min(own.frictionSlip, 0.8);
+    wheel.forwardFriction.stiffness = slides * 0.5; // It holds twice as well along itself (Fit)
+    wheel.sidewaysFriction.stiffness = slides;
+    wheel.motorTorque = 0;
+    wheel.brakeTorque = mass * 100 * own.radius;
+}
+
 // Each wheel as Box3D's has it, before every step: the car's mass and what's said of it are code's to change at any time.
 // Written through the World where one of them did, so that the wheels of a car at rest are as they were and it sleeps
 [Stage(PhysicsStages.Step, 18)]

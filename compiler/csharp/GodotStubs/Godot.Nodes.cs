@@ -7,7 +7,12 @@ using System.Runtime.CompilerServices;
 namespace Godot
 {
     [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
-    public sealed class ExportAttribute : Attribute { }
+    public sealed class ExportAttribute : Attribute
+    {
+        public ExportAttribute(PropertyHint hint = PropertyHint.None, string hintString = "") { }
+    }
+
+    public enum PropertyHint : long { None = 0, Range = 1 }
 
     [AttributeUsage(AttributeTargets.Class)]
     public sealed class IconAttribute : Attribute

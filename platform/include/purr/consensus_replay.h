@@ -151,7 +151,8 @@ uint32_t purr_replay_verify(void)
 
 // Optional pull path for the website's PURRREC writer. Only one endpoint is
 // resident, even for a long match. The worker must copy it before the
-// next call (which can grow memory). No guest strings, host calls or paths.
+// next call (which can grow memory). No host calls or paths, and the game's
+// own names and text only in the schema and the state (below).
 typedef struct purr_replay_pose_row {
     purr_entity entity;
     purr_float3 position;
@@ -177,6 +178,13 @@ _Static_assert(offsetof(purr_replay_frame, active) == 16 && offsetof(purr_replay
                sizeof(purr_replay_pose_row) == 64 &&
                offsetof(purr_replay_pose_row, owner) == 56, "Unexpected recording layout");
 
+// What purr_replay_next plays, for the exports beside it
+static struct {
+    purr_world *world;
+    purr_replay_frame *frame; // NULL: no tick to say the state of
+    void *input;
+} purr_replay_now;
+
 // Instead of verify, pull until 1 (complete), 2 (finished) or 3 (the room's
 // players changed the game's code here: every tick before it is this build's,
 // none after it). Only this terminal call permits closing the file.
@@ -188,6 +196,7 @@ uint32_t purr_replay_next(void)
     static purr_world *world;
     static purr_replay_frame *frame;
     static void *input;
+    purr_replay_now.frame = NULL;
     const purr_game *game = &purr_game_api;
     const purr_consensus_record *record = &purr_replay_input.record;
     if (!play.client) {
@@ -238,5 +247,54 @@ uint32_t purr_replay_next(void)
         frame->poses[frame->count++] = row;
     }
 #endif
+    purr_replay_now.world = world;
+    purr_replay_now.frame = frame;
+    purr_replay_now.input = input;
     return (uint32_t)(uintptr_t)frame;
 }
+
+// The match's state, for whoever looks into it: what the game's own code has in its singletons, its players' inputs and
+// its entities' components, by their names. A replay file alone has it (purr/replay_state.h), and only once asked: checking
+// a match, or drawing it, costs nothing for it. Files from before it lack both exports.
+#ifdef PURR_REPLAY_STATE
+#ifdef PURR_REPLAY_INPUTS
+void purr_replay_write_inputs(purr_world *w, purr_replay_writer *o)
+{
+    if (!purr_replay_now.input) return;
+    for (uint32_t p = 0; p < purr_replay_input.record.players; ++p) if (purr_replay_now.frame->active & (UINT64_C(1) << p)) {
+        purr_game_api.world_input(w, p, purr_replay_now.input);
+        purr_replay_write_input(w, o, p, purr_replay_now.input);
+    }
+}
+#endif
+
+// {u32 size; UTF-8 JSON}: {"version":1,"types":[{"kind":"singleton"|"input"|"component","name","package"?,"rowSize",
+// "columns":[{"name","type","offset","values"?}],"managed":[{"name"}]}]}. Columns as a recording's row types have them,
+// and "entity" (16 bytes, zeros for none) and "player" (a u32, 0 for none).
+__attribute__((export_name("purr_replay_schema")))
+uint32_t purr_replay_schema(void)
+{
+    return (uint32_t)(uintptr_t)purr_replay_schema_text();
+}
+
+// After purr_replay_next gave a tick: {u32 size; u32 0; entries}, what is another value than when this was last asked
+// (all of it the first time), until the next call of any export. 0: no tick, or no room for it.
+__attribute__((export_name("purr_replay_state")))
+uint32_t purr_replay_state(void)
+{
+    static purr_replay_writer states[2], changes;
+    static uint32_t turn;
+    if (!purr_replay_now.frame) return 0;
+    const purr_replay_writer *before = &states[turn];
+    purr_replay_writer *now = &states[turn ^= 1u];
+    now->size = changes.size = 0;
+    purr_replay_write_state(purr_replay_now.world, now);
+    uint32_t head[2] = {0, 0};
+    purr_replay_put(&changes, head, sizeof head);
+    if (!now->failed) purr_replay_state_changes(before, now, &changes);
+    if (now->failed || changes.failed) return 0;
+    head[0] = changes.size - (uint32_t)sizeof head;
+    memcpy(changes.bytes, head, sizeof head);
+    return (uint32_t)(uintptr_t)changes.bytes;
+}
+#endif
