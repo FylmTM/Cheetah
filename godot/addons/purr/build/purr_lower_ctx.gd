@@ -1484,6 +1484,8 @@ func _pattern_test(p: Dictionary, value: String, type: String, binds: Dictionary
 		return ["!" + _exists(value)]
 	if type.begins_with("Enum:") and r[1] == "int":
 		return ["%s == %s(%s)" % [value, lower.purr_of_ctx(type), r[0]]]
+	if type == "int" and r[1].begins_with("Enum:"):
+		return ["%s(%s) == %s" % [lower.purr_of_ctx(r[1]), value, r[0]]]
 	return ["%s == %s" % [value, r[0]]]
 
 

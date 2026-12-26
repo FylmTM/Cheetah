@@ -1,0 +1,64 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+enum MoodKeeper_Mood { WANDER = 0, CHASE = 3, REST = 4 }
+
+component MoodKeeper
+{
+    int state = MoodKeeper_Mood.WANDER;
+    MoodKeeper_Mood mood = MoodKeeper_Mood.WANDER;
+    int ticks = 0;
+}
+
+[Tick]
+system MoodKeeper__step(mut MoodKeeper moodKeeper)
+{
+    if (MoodKeeper_Mood(moodKeeper.state) == MoodKeeper_Mood.WANDER)
+    {
+        moodKeeper.ticks += 1;
+    }
+    else if (MoodKeeper_Mood(moodKeeper.state) == MoodKeeper_Mood.CHASE || MoodKeeper_Mood(moodKeeper.state) == MoodKeeper_Mood.REST)
+    {
+        moodKeeper.ticks += 2;
+    }
+    else
+    {
+        moodKeeper.ticks = 0;
+    }
+    int matched_24_0 = moodKeeper.state;
+    MoodKeeper_Mood matched_24_1 = moodKeeper.mood;
+    if (MoodKeeper_Mood(matched_24_0) == MoodKeeper_Mood.CHASE && matched_24_1 == MoodKeeper_Mood(0))
+    {
+        moodKeeper.ticks += 3;
+    }
+    else if (MoodKeeper_Mood(matched_24_0) == MoodKeeper_Mood.REST)
+    {
+        MoodKeeper_Mood other = matched_24_1;
+        moodKeeper.ticks += int(other);
+    }
+    if (moodKeeper.mood == MoodKeeper_Mood(0))
+    {
+        moodKeeper.state = MoodKeeper_Mood.CHASE;
+    }
+    else if (moodKeeper.mood == MoodKeeper_Mood.CHASE)
+    {
+        moodKeeper.state = 0;
+    }
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
