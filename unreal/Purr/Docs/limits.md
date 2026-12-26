@@ -7,8 +7,8 @@ refused before Play, at its line, with what to write. This page is for what you 
 
 ## Where your game runs
 
-- **Packages are for Windows and Linux, x64.** Mac is written for and hasn't been run. There is nothing for Android, iOS,
-  consoles or the web.
+- **Packages are for Windows and Linux, x64.** Mac is written for and hasn't been run: if something fails there,
+  [report it](https://github.com/PurrNet/Cheetah/issues). There is nothing for Android, iOS, consoles or the web.
 - **Unreal Engine 5.8**, with Visual Studio's C++ compiler on Windows: the plugin comes as source and Unreal compiles it in
   your project.
 
