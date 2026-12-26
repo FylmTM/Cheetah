@@ -1642,7 +1642,8 @@ namespace PurrNet.Cheetah.CSharp
                     case ReturnStatementSyntax r when r.Expression != null:
                         DataReturned(r.Expression);
                         break;
-                    case ArrowExpressionClauseSyntax arrow when arrow.Parent == body:
+                    // (`void Begin() => state = new Idle();` gives nothing back)
+                    case ArrowExpressionClauseSyntax arrow when arrow.Parent == body && !(model.GetDeclaredSymbol(body) is IMethodSymbol { ReturnsVoid: true }):
                         DataReturned(arrow.Expression);
                         break;
                     case SingleVariableDesignationSyntax named when model.GetDeclaredSymbol(named) is ILocalSymbol local && IsChanged(local.Type) && !IsTakenOut(local):

@@ -1,0 +1,56 @@
+settings
+{
+    title = "A void method that stores a new object with =>";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+component Cat
+{
+    Mood mood;
+}
+
+event(EarlySpawned) Cat_Begin(mut Cat cat)
+{
+    cat.mood = Mood { kind = 1 };
+}
+
+[Tick]
+system Cat_Tick(mut Cat cat)
+{
+    cat.mood.Tick(cat);
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Cat);
+}
+
+struct Mood
+{
+    int kind;
+    int ticks;
+
+    void Calm_Tick(mut Cat cat)
+    {
+        Cat_Set(Mood { kind = 2 }) with cat;
+    }
+
+    mut void Angry_Tick(Cat cat)
+    {
+        ticks++;
+    }
+
+    mut void Tick(mut Cat cat)
+    {
+        if (kind == 1) Calm_Tick(cat);
+        else if (kind == 2) Angry_Tick(cat);
+    }
+}
+
+void Cat_Set(Mood next) given (mut Cat cat)
+{
+    cat.mood = next;
+}
