@@ -9,6 +9,9 @@
 #                                             run on unity/<project>, and the seat given back
 #   unity-image.sh player <project> <editor>  the same with unity/tests/players.mjs: the project's Linux player, built,
 #                                             run on a screen nobody sees, and held to the editor's match
+#   unity-image.sh install <editor> <from> <to>  the package as a release gives it, in a new project
+#                                             (unity/tests/install.mjs): from build/package-repository, a git repository
+#                                             with the tags <from> and <to>, and build/archives, their purrs
 #
 # The image has the editor and little else: each step installs what it needs, and clang (purr has none inside and
 # builds a game with the machine's).
@@ -106,9 +109,24 @@ test_player() {
         --purrnet "$PWD/build/PurrNet/Assets/PurrNet" --work "$PWD/build/unity-work" --limit 1800
 }
 
+# The package alone, as its user has it: git, which Unity installs it with, and no compiler
+test_install() {
+    local editor=$1 from=$2 to=$3
+    apt-get update -qq
+    apt-get install -y -qq --no-install-recommends git ca-certificates > /dev/null
+    git config --global --add safe.directory '*' # The runner's user made the repository, and this is root
+    mkdir -p "/opt/editors/$editor"
+    ln -sfn /opt/unity/Editor "/opt/editors/$editor/Editor"
+    activate
+    node unity/tests/install.mjs --editor "/opt/editors/$editor/Editor/Unity" --work "$PWD/build/unity-work" \
+        --repository "git+file://$PWD/build/package-repository" --archives "$PWD/build/archives" \
+        --from "$from" --to "$to" --only new,open
+}
+
 case "${1:-}" in
     purr) purr ;;
     test) test_project "$2" "$3" ;;
     player) test_player "$2" "$3" ;;
-    *) echo "unity-image.sh purr | test <project> <editor> | player <project> <editor>" >&2; exit 2 ;;
+    install) test_install "$2" "$3" "$4" ;;
+    *) echo "unity-image.sh purr | test <project> <editor> | player <project> <editor> | install <editor> <from> <to>" >&2; exit 2 ;;
 esac
