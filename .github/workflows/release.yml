@@ -337,16 +337,78 @@ jobs:
       # nothing on this machine would say so.
       - name: The systems it runs on
         run: node tools/oldest_systems.mjs build/dist/purr build/package/godot/addons/purr/bin build/unreal-library
-      # The archive, unpacked as a user's editor unpacks it, builds a game. The
-      # editor's .NET writes a symbolic link as a file holding its target's name,
-      # so an archive has none.
-      - name: Try the package
+      # An editor's .NET writes a symbolic link as a file holding its target's name, so an archive has none
+      - name: No links in it
         run: |
           links=$(find build/dist/purr -type l)
           if [ -n "$links" ]; then
             echo "::error::The package has symbolic links, which Unity's editor can't unpack: $links"
             exit 1
           fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: purr-${{ matrix.platform }}
+          path: build/dist/purr-${{ matrix.platform }}.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1 # Only the release job reads them, and they count against the account's storage
+      - uses: actions/upload-artifact@v4
+        with:
+          name: godot-${{ matrix.platform }}
+          path: build/package/godot/addons/purr/bin/*purr_godot.*
+          if-no-files-found: error
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unreal-${{ matrix.platform }}
+          path: build/unreal-library/
+          if-no-files-found: error
+          retention-days: 1
+      - name: Save compiled objects
+        if: always() && !cancelled() && steps.compiled-objects.outputs.cache-primary-key != '' && steps.compiled-objects.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: build/ccache
+          key: ${{ steps.compiled-objects.outputs.cache-primary-key }}
+
+  # Each archive builds games on its own system, on a machine of its own: beside Unity's installs, which take longer
+  try:
+    name: Try the package (${{ matrix.platform }})
+    needs: [version, package]
+    if: needs.version.outputs.published == 'true'
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - platform: windows-x64
+            os: windows-2025
+          - platform: linux-x64
+            os: ubuntu-24.04
+          - platform: macos-arm64
+            os: macos-latest
+    runs-on: ${{ matrix.os }}
+    env:
+      PURR_VERSION: ${{ needs.version.outputs.version }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.version.outputs.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - uses: actions/download-artifact@v4
+        with:
+          name: purr-${{ matrix.platform }}
+          path: build/dist
+      # The archive, unpacked as a user's editor unpacks it, builds a game.
+      - name: Try the package
+        run: |
           mkdir -p build/unpacked
           (cd build/unpacked && cmake -E tar xf ../dist/purr-${{ matrix.platform }}.zip)
           purr=build/unpacked/bin/purr
@@ -384,35 +446,10 @@ jobs:
           retention-days: 1
       - uses: actions/upload-artifact@v4
         with:
-          name: purr-${{ matrix.platform }}
-          path: build/dist/purr-${{ matrix.platform }}.zip
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 1 # Only the release job reads them, and they count against the account's storage
-      - uses: actions/upload-artifact@v4
-        with:
-          name: godot-${{ matrix.platform }}
-          path: build/package/godot/addons/purr/bin/*purr_godot.*
-          if-no-files-found: error
-          retention-days: 1
-      - uses: actions/upload-artifact@v4
-        with:
-          name: unreal-${{ matrix.platform }}
-          path: build/unreal-library/
-          if-no-files-found: error
-          retention-days: 1
-      - uses: actions/upload-artifact@v4
-        with:
           name: tried-${{ matrix.platform }}
           path: build/tried/
           if-no-files-found: error
           retention-days: 1
-      - name: Save compiled objects
-        if: always() && !cancelled() && steps.compiled-objects.outputs.cache-primary-key != '' && steps.compiled-objects.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: build/ccache
-          key: ${{ steps.compiled-objects.outputs.cache-primary-key }}
 
   # The archives on the oldest systems there are to try them on, with no
   # compiler: each builds games and runs them, and Linux runs what the other
@@ -420,7 +457,7 @@ jobs:
   # purr and its games are for: those are only read from the files, above.
   oldest:
     name: On ${{ matrix.system }}
-    needs: [version, package]
+    needs: [version, package, try]
     if: needs.version.outputs.published == 'true'
     strategy:
       fail-fast: true
@@ -466,7 +503,7 @@ jobs:
   # GitHub has none any more either
   intel-mac:
     name: On an Intel Mac
-    needs: [version, package]
+    needs: [version, try]
     if: needs.version.outputs.published == 'true'
     runs-on: macos-15-intel
     steps:
@@ -551,7 +588,10 @@ jobs:
     steps:
       - name: Room
         run: |
-          sudo rm -rf /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          # Minutes of deleting, so only where the disk is a small one
+          if [ "$(df --output=avail -BG / | tail -1 | tr -dc 0-9)" -lt 50 ]; then
+            sudo rm -rf /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          fi
           df -h /
       - uses: actions/checkout@v4
         with:
@@ -635,7 +675,7 @@ jobs:
 
   release:
     name: Release
-    needs: [version, package, oldest, intel-mac, arm, unity]
+    needs: [version, package, try, oldest, intel-mac, arm, unity]
     if: needs.version.outputs.published == 'true' && !inputs.check_only
     runs-on: ubuntu-24.04
     env:
