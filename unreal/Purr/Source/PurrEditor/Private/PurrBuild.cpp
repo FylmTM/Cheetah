@@ -193,6 +193,7 @@ namespace
 						Colliders(One, One->ContainerPtrToValuePtr<void>(Part), Actor, Bodies.Named);
 					}
 				});
+				Bodies.NameUnder();
 				const TArray<FString> Has = Bodies.Of(Actor, Out.Children);
 				if (Out.Parts.Num() && Has.Num())
 				{
@@ -1117,6 +1118,7 @@ FPurrLevelText FPurrBuild::LevelText(UWorld* Level, const TArray<FString>& Field
 	Bodies.bConstraints = Fields.Contains(TEXT("constraints"));
 	Writer.bScales = Bodies.bScales = Fields.Contains(TEXT("scales"));
 	Bodies.bResizes = Fields.Contains(TEXT("resizes"));
+	Bodies.bSizes = Fields.Contains(TEXT("sizes"));
 	FString Out = TEXT("// Generated from a level's simulated Actors by the Cheetah plugin. Do not edit: edit the level.\n"
 		"component PurrLevelActor { long Which; }\n");
 	// A match can begin in another of its levels (UPurrMatch::SayOpening): this one's Actors aren't in that one

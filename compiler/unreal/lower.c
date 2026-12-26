@@ -199,6 +199,7 @@ typedef struct lowering {
     bool physics; // The match has bodies
     bool scales; // ...and a class is spawned at a scale code gives it (put_wheels_rescale)
     bool resizes; // ...or one in the match is given one: SetActorScale3D, or what it's attached to
+    bool sizes; // ...and one's collision components are given a size or a place (colliders.inc)
     float gravity;
     level_names levels; // What OpenLevel names, the 1st level is 1: the level Play opened, `level`, is 0
     const char *level;
@@ -402,6 +403,7 @@ static bool is_apart(const type *t)
 static bool holds_constraint(const type *t); // constraints.inc
 static void use_constraints(lowering *l);
 static bool is_collider(const type *t); // colliders.inc
+static bool derives(const program *prog, const decl *d, const char *root);
 static bool holds_collider(const type *t);
 static void use_colliders(lowering *l);
 static void asks_collider(lowering *l, const field *f);
@@ -1005,19 +1007,21 @@ static const char *hole_of(const value v)
 static const char *placed(const lowering *l, const char *line); // places.inc
 
 // `&` first: a line only of a match where something is attached, `|`: only of one where nothing is. `+` and `-` the same
-// of one whose capsules push, `^` of one whose code turns collision components off and on, `~` of one with animators
+// of one whose capsules push, `^` of one whose code turns collision components off and on, `%` of one whose code
+// sizes one, `~` of one with animators
 static void put_lines(lowering *l, const char *const *lines, const size_t count)
 {
     for (size_t i = 0; i < count; i++) {
         const char *line = lines[i];
         bool has = true;
-        for (; *line && strchr("&|+-^~", *line); line++) {
+        for (; *line && strchr("&|+-^~%", *line); line++) {
             switch (*line) {
             case '&': has &= l->attaches; break;
             case '|': has &= !l->attaches; break;
             case '+': has &= l->uses_shoves; break;
             case '-': has &= !l->uses_shoves; break;
             case '^': has &= l->collider->used; break;
+            case '%': has &= l->sizes; break;
             default: has &= l->animator; break;
             }
         }
@@ -2539,6 +2543,7 @@ static char *spawn_text(lowering *l, const spawn *s)
         if (!said) put_parts_of(&out, d, s);
     }
     l->scales = l->scales || s->whole || s->scale; // A scale it's spawned at, maybe not its class's (put_wheels_rescale)
+    if (l->scales && l->sizes) resizes(l); // Sized again by the scale it has
     if (s->whole) sb_printf(&out, ", %s", s->whole);
     else {
         sb_printf(&out, ", Transform { localPosition = %s", s->at);
@@ -2641,6 +2646,7 @@ static void put_code(lowering *l, const char *all);
 
 static bool can_change(lowering *l, const expr *e, value v);
 static void screens(lowering *l, unsigned bits);
+static void resizes(lowering *l); // places.inc
 static void put_change(lowering *l, loc at, value to, const char *before, const char *after);
 #include "clock.inc"
 #include "result.inc"
@@ -2853,7 +2859,6 @@ static method *pick(lowering *l, const methods *all, const expr *call, const val
 static bool takes_all(lowering *l, const expr *call, const method *m, const char *name);
 static value function_call(lowering *l, const expr *call, const methods *all, const value *self);
 static bool any_to(const lowering *l, const decl *face, int who); // interfaces.inc
-static bool derives(const program *prog, const decl *d, const char *root);
 static void say_none(lowering *l, loc at, const decl *face, int who);
 static bool scoped_call(lowering *l, const expr *call, str of, str n, value *gives);
 static bool named_call(lowering *l, const expr *call, str n, value *gives);
@@ -3686,9 +3691,11 @@ static value lower_call(lowering *l, const expr *e)
             else NOTE(l, "name the Actor's wheel, as Car->FrontLeft, or take its first: Car->FindComponentByClass<UPurrWheelComponent>()");
             return lost(l);
         }
+        value sized;
+        if (sized_cast(l, e, v, &sized)) return sized;
         if (is_collider(v.type) || (e->type->of && e->type->of->collider)) {
             SAY(l, e->at, "PUE0005: a collision component is only that in simulated code, whatever class it's of, so there's nothing to Cast");
-            if (is_collider(v.type)) NOTE(l, "use it as it is. The Actor it's on is Shield->GetOwner(), and GetOwner<AShip>() that as one, or nullptr");
+            if (is_collider(v.type)) NOTE(l, "use it as it is, or Cast it to a UBoxComponent, a USphereComponent or a UCapsuleComponent for its size. The Actor it's on is Shield->GetOwner(), and GetOwner<AShip>() that as one, or nullptr");
             else NOTE(l, "%s", collider_named);
             return lost(l);
         }
@@ -6111,6 +6118,7 @@ static void put_physics(lowering *l)
         "        if (physics.Cast(capsule, $A, quaternion.identity, $A + float3(0, 0, grows), out _, ignore, filter)) return false;",
         "    }",
         "    world.Edit<Box3D.Capsule>(e, sized) { sized.height = height; sized.offset.z += grows * 0.5; }",
+        "%    UnrealSaidTall(world, e, half);",
         "    return true;",
         "}",
         "",
@@ -6230,6 +6238,7 @@ static void put_physics(lowering *l)
     if (l->said) sb_put(&l->held, "physics\n");
     // So each class's bodies say their scale, or every Actor's do (PurrBuild.cpp)
     if (l->said && (l->scales || l->resizes)) sb_put(&l->held, l->resizes ? "resizes\n" : "scales\n");
+    if (l->said && l->sizes) sb_put(&l->held, "sizes\n"); // ...and each collision component code names its size and its place
     if (l->said && l->asks_kinds) sb_put(&l->held, "kinds\n"); // ...and what is only asked for, which kinds of object it blocks
     if (l->said && l->asks_past && !l->sets_rewind) sb_put(&l->held, "rewinds\n"); // ...and it warns where none keeps its past
     put(l, (loc){0}, "event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)");
@@ -7213,7 +7222,7 @@ static void check_shown(const lowering *l, method *m)
                 break;
             }
             if (in->collider) {
-                if (in->used && str_starts_with_c(name->s, "SetCollisionEnabled")) say_nothing(m, name, "collision");
+                if (in->used && (str_starts_with_c(name->s, "SetCollisionEnabled") || (l->sizes && sizes_one(name->s)))) say_nothing(m, name, "collision");
                 break;
             }
             const field *f = field_of(in, name->s, NULL);
