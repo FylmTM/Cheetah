@@ -52,6 +52,6 @@ PURR_TEST(shapes_on_bones_have_the_size_code_gives)
     PURR_CHECK(stands(capsule.rotation, 1, 0, 0) && fabsf(capsule.radius - 1) < 1e-3f && fabsf(capsule.height - 6) < 1e-3f);
     for (; tick < 25; tick++) purr_world_tick(&w);
     capsule = purr_get_Box3D_Capsule(&w, w.Rig.capsule);
-    PURR_CHECK(fabsf(capsule.radius - 1) < 1e-3f && fabsf(capsule.height - 2) < 1e-3f);
+    PURR_CHECK(fabsf(capsule.radius - 1) < 1e-3f && fabsf(capsule.height - 6) < 1e-3f); // -3 is as long as 3, as in Unity
     purr_world_free(&w);
 }
