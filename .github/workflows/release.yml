@@ -493,9 +493,10 @@ jobs:
       # One seat each of the organization's Unity license, given back after: as many as Validate takes at once
       max-parallel: 5
       # The newest of each line from the package's oldest ("unity" in its package.json) that game-ci has an image of:
-      # hub.docker.com/r/unityci/editor/tags. A new Unity line is added here
+      # hub.docker.com/r/unityci/editor/tags. A new Unity line is added here.
+      # 6000.0's last without extended support: the builds after it start with an Enterprise or Industry license alone
       matrix:
-        editor: [6000.0.87f1, 6000.3.31f1, 6000.4.12f1, 6000.5.11f1, 6000.6.12f1, 6000.7.1f1]
+        editor: [6000.0.85f2, 6000.3.31f1, 6000.4.12f1, 6000.5.11f1, 6000.6.12f1, 6000.7.1f1]
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
@@ -541,6 +542,7 @@ jobs:
           git -C "$repo" tag -f "v$VERSION"
       - name: The editor's image
         run: for attempt in 1 2 3; do docker pull -q "$IMAGE" && break; sleep 20; done
+      # Unity 6000.6 and newer keep a gigabyte of shared memory for a project's data store, and Docker gives 64 MB
       - name: Install, build, play and change version
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
@@ -549,10 +551,41 @@ jobs:
           FROM: ${{ steps.package.outputs.from }}
         run: |
           node_dir=$(dirname "$(dirname "$(command -v node)")")
-          docker run --rm --entrypoint bash -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$GITHUB_WORKSPACE" \
+          docker run --rm --shm-size=2g --entrypoint bash -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$GITHUB_WORKSPACE" \
             -v "$node_dir:/opt/node:ro" -e PURR_HIDDEN -e PURR_EXTERNAL_DIRS -e UNITY_LICENSE -e UNITY_EMAIL -e UNITY_PASSWORD \
             -e PATH=/opt/node/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
             "$IMAGE" .github/unity-image.sh install "${{ matrix.editor }}" "$FROM" "v$VERSION"
+      # As Validate keeps its own: an artifact isn't masked as the run's log is
+      - name: The logs, without the license
+        if: failure()
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        run: |
+          sudo chown -R "$(id -u)" build/unity-work 2>/dev/null || true
+          node -e '
+            const fs = require("node:fs");
+            const l = process.env.UNITY_LICENSE || "", key = "<DeveloperData Value=\"", at = l.indexOf(key);
+            const serial = at < 0 ? "" : Buffer.from(l.slice(at + key.length, l.indexOf("\"/>", at + key.length)), "base64").toString("binary").slice(4);
+            const hide = [serial, process.env.UNITY_EMAIL, process.env.UNITY_PASSWORD].filter(Boolean);
+            for (const file of process.argv.slice(1)) {
+              if (!fs.existsSync(file)) continue;
+              let text = fs.readFileSync(file, "utf8");
+              for (const h of hide) text = text.split(h).join("<hidden>");
+              fs.writeFileSync(file, text);
+            }
+          ' build/unity-work/*/install/*.log build/unity-work/*/install/*-results.xml
+      - name: The logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: installs-${{ matrix.editor }}
+          path: |
+            build/unity-work/*/install/*.log
+            build/unity-work/*/install/*-results.xml
+          if-no-files-found: ignore
+          retention-days: 7
 
   release:
     name: Release

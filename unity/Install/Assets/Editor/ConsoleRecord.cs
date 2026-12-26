@@ -12,12 +12,15 @@ static class ConsoleRecord
 
     static ConsoleRecord()
     {
+        // An import worker is a process of its own, whose messages to its editor aren't in the Console
+        if (AssetDatabase.IsAssetImportWorkerProcess()) return;
         Application.logMessageReceivedThreaded += Heard;
     }
 
     static void Heard(string message, string stack, LogType kind)
     {
         if (kind == LogType.Log) return;
+        if (string.IsNullOrWhiteSpace(message)) message = "(no message) " + stack;
         lock (held)
         {
             File.AppendAllText("install-console.txt", kind + "\t" + message.Replace("\r", "").Replace("\n", " | ") + "\n");
