@@ -5,7 +5,9 @@
 // through two machines' cameras on `npx purr-relay` (camera.mjs), then
 // runs page.js in headless Chrome or Edge (cmake/run_web_served_test.mjs).
 //
-//   node web/tests/run.mjs --purr <an installed purr> [--browser <chrome or edge>] [--jobs <how many at once>]
+//   node web/tests/run.mjs --purr <an installed purr> [--browser <chrome or edge>] [--jobs <how many at once>] [--part <i>/<n>]
+//
+// --part: a machine's share of the steps, with what they need: the others' are the other machines'.
 //
 // Its steps run several at a time, each one's output whole where it ends, and all of them whichever fails: `after` names
 // what a step needs done, and what measures runs at the end, `alone`.
@@ -15,7 +17,7 @@
 // web/'s packages installed: `npm ci` in web/.
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { start } from '../../tools/test_program.mjs';
 import { resolveBrowser } from './browser.mjs';
@@ -147,6 +149,29 @@ run('the page in a browser (tests/page.js)', process.execPath, [
     '--routes', join(web, 'tests', 'routes.mjs'), '--seconds', '120',
 ], { after: [packages, runners] });
 
+if (option('--part')) {
+    const [part, parts] = option('--part').split('/').map(Number);
+    if (!(part >= 1 && part <= parts)) throw new Error('--part is <i>/<n>, i from 1 to n');
+    // Seconds on GitHub's Linux machines, of those that take more than some 10; every step is some machine's, timed or not
+    const seconds = { 'lower.mjs': 250, 'shared_play.mjs': 135, 'app_renderers.mjs': 91, 'auth.mjs': 77, 'wheels.mjs': 63, 'dedicated_server.mjs': 59, 'app.mjs': 57,
+        'consensus.mjs': 51, 'docs_game.mjs': 51, 'animator.mjs': 49, 'shared.mjs': 39, 'camera.mjs': 30, 'physics3d.mjs': 29, 'pixi.mjs': 24, 'typescript.mjs': 20, 'physics2d.mjs': 23 };
+    const cost = step => seconds[step.commandArgs.filter(Boolean).map(word => basename(String(word))).find(word => word in seconds)] ?? 3;
+    const machines = Array.from({ length: parts }, () => ({ cost: 0, steps: new Set() }));
+    const taking = (step, into) => {
+        if (into.has(step)) return;
+        into.add(step);
+        for (const one of step.after) taking(steps.find(other => other.what === one), into);
+    };
+    for (const step of [...steps].sort((a, b) => cost(b) - cost(a))) {
+        if (machines.some(machine => machine.steps.has(step))) continue; // With one that needs it
+        const least = machines.reduce((a, b) => b.cost < a.cost ? b : a);
+        least.cost += cost(step);
+        taking(step, least.steps);
+    }
+    const mine = machines[part - 1].steps;
+    console.log(`web tests: ${mine.size} of ${steps.length} steps, part ${part} of ${parts}`);
+    steps.splice(0, steps.length, ...steps.filter(step => mine.has(step)));
+}
 const jobs = Number(option('--jobs')) || Math.max(1, Math.min(4, Math.floor(availableParallelism() / 4)));
 const running = new Set(), state = new Map(); // What a step came to, by its name: true where it passed
 async function play(step) {

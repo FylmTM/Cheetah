@@ -5,11 +5,11 @@
 #     gh workflow run validate.yml -f systems=windows -f suites=unity -f ref=<branch or commit>
 #
 # Each system builds the native suite with the sanitizers (the sanitize preset) and the web suite (web-debug),
-# and runs each in shards: every <shards>th test on a machine of its own, as GitHub's
-# runners for a private repository have two CPUs. Windows also runs the suite built with MinGW (mingw-release, what
+# and runs each in shards, each on a machine of its own, balanced by how long the tests took
+# (.github/ctest-shard.mjs). Windows also runs the suite built with MinGW (mingw-release, what
 # a game on Windows is built with), Linux the threads' tests under ThreadSanitizer (tsan), and Windows the Godot
-# addon's tests in a Godot with no window. Unity's four projects run through unity/tests/run.mjs, each on a
-# machine of its own, in game-ci's Linux editor images, with a purr built in the same image and PurrNet's package
+# addon's tests in a Godot with no window, on machines beside Unreal's. Unity's four projects run through unity/tests/run.mjs, each on a
+# machine of its own (Identities on two), in game-ci's Linux editor images, with a purr built in the same image and PurrNet's package
 # from its public repository; Unity is activated with the organization's secrets UNITY_LICENSE, UNITY_EMAIL and
 # UNITY_PASSWORD (game-ci's, which PurrNet's own workflows use) and its seat given back after. Every machine of
 # every system and suite runs at once. One that fails fails the run, and its logs are kept as an artifact.
@@ -20,8 +20,8 @@
 # `ios`, the same in a simulator on a Mac, `unreal-editor` on a dedicated Windows machine, and `unreal-linux`
 # or `unreal-linux-smoke` on a larger GitHub-hosted runner.
 #
-# Not every push: the repository is private and the minutes are billed (Linux one, Windows two, macOS ten
-# a minute), and dev is pushed to many times a day.
+# Not every push: dev is pushed to many times a day, and a run takes some thirty machines. The repository is public, so
+# GitHub's standard machines cost nothing; a larger one (unreal-linux) is billed.
 name: Validate
 run-name: Validate ${{ inputs.ref }} (${{ inputs.systems }}, ${{ inputs.suites }})
 
@@ -33,7 +33,7 @@ on:
         default: dev
         type: string
       systems:
-        description: Which systems (macOS costs ten times Linux's minutes)
+        description: Which systems
         default: windows+linux
         type: choice
         options: [windows, linux, linux-arm, windows+linux, windows+linux+linux-arm, windows+linux+macos]
@@ -81,6 +81,7 @@ jobs:
       unity: ${{ steps.plan.outputs.unity }}
       editor: ${{ steps.plan.outputs.editor }}
       godot: ${{ steps.plan.outputs.godot }}
+      frontends: ${{ steps.plan.outputs.frontends }}
       unreal: ${{ steps.plan.outputs.unreal }}
       unreal_editor: ${{ steps.plan.outputs.unreal_editor }}
       unreal_linux: ${{ steps.plan.outputs.unreal_linux }}
@@ -168,7 +169,10 @@ jobs:
       - name: Room (Linux)
         if: runner.os == 'Linux'
         run: |
-          sudo rm -rf /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          # Minutes of deleting, so only where the disk is a small one
+          if [ "$(df --output=avail -BG / | tail -1 | tr -dc 0-9)" -lt 50 ]; then
+            sudo rm -rf /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          fi
           sudo swapoff -a || true
           sudo fallocate -l 12G /purr-swap
           sudo chmod 600 /purr-swap
@@ -263,17 +267,19 @@ jobs:
             cmake --build --preset ${{ matrix.preset }}
           fi
           ccache --show-stats || true
-      # Every shards-th test from this shard's (ctest -I start,,stride): the shards together are the suite, each
-      # test once. A browser's test reserves every CPU, so two never share a runner.
+      # This shard's share of the tests, balanced by how long each took: the shards together are the suite, each
+      # test once (.github/ctest-shard.mjs). A browser's test reserves every CPU, so two never share a runner.
       - name: Test
         env:
           TESTS: ${{ inputs.tests }}
         run: |
           jobs=$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 2)
           # A test with no limit of its own has 15 minutes: one that hangs fails by name, and the shard goes on
-          args=(--preset ${{ matrix.preset }} -j "$jobs" --timeout 900 -I "${{ matrix.shard }},,${{ matrix.shards }}")
-          if [ -n "$TESTS" ]; then args+=(-R "$TESTS"); fi
-          ctest "${args[@]}"
+          node .github/ctest-shard.mjs --preset ${{ matrix.preset }} --times ${{ matrix.suite }}-${{ matrix.system }} \
+            --shard ${{ matrix.shard }}/${{ matrix.shards }} --tests "$TESTS" > build/shard.txt
+          # (None is this one's when TESTS names fewer than there are shards)
+          if [ ! -s build/shard.txt ]; then exit 0; fi
+          ctest --preset ${{ matrix.preset }} -j "$jobs" --timeout 900 --no-tests=error --tests-from-file "$PWD/build/shard.txt"
       - name: The tests' log
         if: failure()
         uses: actions/upload-artifact@v4
@@ -305,7 +311,10 @@ jobs:
     steps:
       - name: Room
         run: |
-          sudo rm -rf /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          # Minutes of deleting, so only where the disk is a small one
+          if [ "$(df --output=avail -BG / | tail -1 | tr -dc 0-9)" -lt 50 ]; then
+            sudo rm -rf /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          fi
           df -h /
       - uses: actions/checkout@v4
         with:
@@ -341,7 +350,7 @@ jobs:
   # A project on an editor, as unity/tests/run.mjs runs it in that editor's image (.github/unity-image.sh): its copy
   # built with purr, its EditMode and PlayMode tests, and no compiler warning but PurrNet's own
   unity:
-    name: Unity ${{ matrix.editor }} ${{ matrix.project }}${{ matrix.step == 'player' && ' (Linux player)' || '' }}
+    name: Unity ${{ matrix.editor }} ${{ matrix.project }}${{ matrix.step == 'player' && ' (Linux player)' || matrix.part && format(' ({0})', matrix.part) || '' }}
     needs: [plan, unity-purr]
     strategy:
       fail-fast: false
@@ -353,7 +362,10 @@ jobs:
     steps:
       - name: Room
         run: |
-          sudo rm -rf /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          # Minutes of deleting, so only where the disk is a small one
+          if [ "$(df --output=avail -BG / | tail -1 | tr -dc 0-9)" -lt 50 ]; then
+            sudo rm -rf /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          fi
           df -h /
       - uses: actions/checkout@v4
         with:
@@ -387,7 +399,7 @@ jobs:
             -w "$GITHUB_WORKSPACE" -v "$node_dir:/opt/node:ro" -e RUNNER_TEMP -e PURR_HIDDEN -e PURR_EXTERNAL_DIRS \
             -e UNITY_LICENSE -e UNITY_EMAIL -e UNITY_PASSWORD \
             -e PATH=/opt/node/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
-            "$IMAGE" .github/unity-image.sh "${{ matrix.step }}" "${{ matrix.project }}" "${{ matrix.editor }}"
+            "$IMAGE" .github/unity-image.sh "${{ matrix.step }}" "${{ matrix.project }}" "${{ matrix.editor }}" "${{ matrix.part }}"
       # The projects compile with no warning; PurrNet's own are PurrNet's
       - name: No warnings
         run: |
@@ -424,7 +436,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: unity-${{ matrix.editor }}-${{ matrix.project }}-${{ matrix.step }}
+          name: unity-${{ matrix.editor }}-${{ matrix.project }}-${{ matrix.step }}-${{ strategy.job-index }}
           path: |
             build/unity-work/${{ matrix.editor }}/*.log
             build/unity-work/${{ matrix.editor }}/*-results.xml
@@ -621,14 +633,20 @@ jobs:
           PURR_IOS_SIMULATOR="$device" ctest --preset ios-simulator --timeout 900 --no-tests=error \
             -R "$(cat build/ios-simulator/cpu_tests.txt)"
 
-  # Godot and Unreal's engine-independent tests share the Windows toolchain and installed purr.
+  # Godot and Unreal's engine-independent tests share the Windows toolchain and installed purr: Unreal's, Godot's in
+  # shards (one test at a time in each: some share ports and folders) and every front end compared, side by side.
   windows-frontends:
-    name: Windows frontend tests
+    name: Windows frontend tests (${{ matrix.part }}${{ matrix.shard && format(' {0}/{1}', matrix.shard, matrix.shards) || '' }})
     needs: plan
     if: needs.plan.outputs.godot == 'yes' || needs.plan.outputs.unreal == 'yes'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.frontends) }}
     runs-on: windows-2025
     timeout-minutes: 120
     env:
+      # Games lowered and built at once (compiler/unreal/tests/run.mjs): the machine is this job's alone
+      PURR_TEST_JOBS: '3'
       GODOT_VERSION: 4.7.2
       CMAKE_C_COMPILER_LAUNCHER: ccache
       CMAKE_CXX_COMPILER_LAUNCHER: ccache
@@ -650,7 +668,7 @@ jobs:
           check-latest: true
       # Godot C# tests need the SDK for the packaged compiler.
       - uses: actions/setup-dotnet@v4
-        if: needs.plan.outputs.godot == 'yes'
+        if: matrix.part != 'unreal'
         with:
           dotnet-version: '8.0.x'
       - name: LLVM version
@@ -701,14 +719,15 @@ jobs:
           path: build/wasi-sdk-*
           key: wasi-sdk-${{ runner.os }}-${{ hashFiles('cmake/wasi-toolchain.cmake') }}
       - name: Cache compiled objects
-        uses: actions/cache@v4
+        id: compiled-objects
+        uses: actions/cache/restore@v4
         with:
           path: build/ccache
           key: ccache-godot-${{ env.LLVM_VERSION }}-${{ needs.plan.outputs.sha }}
           restore-keys: ccache-godot-${{ env.LLVM_VERSION }}-
       # GDScript server authentication requires standard Godot. Live C# tests require Mono.
       - name: Godot
-        if: needs.plan.outputs.godot == 'yes'
+        if: matrix.part != 'unreal'
         run: |
           mkdir -p "$RUNNER_TEMP/godot"
           curl -fsSL -o "$RUNNER_TEMP/godot.zip" \
@@ -740,20 +759,24 @@ jobs:
           fi
           cmake --preset release "-DPURR_GODOT=${GODOT:-}" "-DPURR_GODOT_DOTNET=${GODOT_DOTNET:-}" "-DPURR_TEST_INSTALLATION=$purr"
       - name: Unreal C++ compiler and native bridge
-        if: needs.plan.outputs.unreal == 'yes'
+        if: matrix.part == 'unreal'
         run: |
           cmake --build --preset release --target purr_cli purrc purr_unreal purr_unreal_bridge purr_unreal_crowd purr_unreal_shown purr_unreal_rules \
             purr_cli_edits_bench purr_cli_build_compiler purr_cli_unity_schema_library
           ctest --preset release -j 2 --no-tests=error -L unreal
-      - name: Godot tests
-        if: needs.plan.outputs.godot == 'yes'
+      - name: Build Godot's addon
+        if: matrix.part != 'unreal'
         run: |
           cmake --build --preset release --target purr_godot_addon purr_cli purrc purr_godot_csharp_embed_host \
             purr_cli_edits_bench purr_cli_build_compiler purr_cli_unity_schema_library
-          ctest --preset release -L godot
-      # This job already has the native installation, both C# hosts and Godot.
+      - name: Godot tests
+        if: matrix.part == 'godot'
+        run: |
+          node .github/ctest-shard.mjs --preset release --times godot-windows --label godot \
+            --shard ${{ matrix.shard }}/${{ matrix.shards }} > build/shard.txt
+          ctest --preset release --no-tests=error --tests-from-file "$PWD/build/shard.txt"
       - name: Compare every frontend in live simulations
-        if: needs.plan.outputs.godot == 'yes'
+        if: matrix.part == 'conformance'
         run: |
           (cd web && npm ci && npm run build)
           ctest --preset release --no-tests=error -L conformance
@@ -761,10 +784,17 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: log-windows-frontends
+          name: log-windows-frontends-${{ strategy.job-index }}
           path: build/release/Testing/Temporary/LastTest*.log
           if-no-files-found: ignore
           retention-days: 7
+      # One saves for all of them: the first, whichever suites are asked for
+      - name: Save compiled objects
+        if: always() && !cancelled() && strategy.job-index == 0 && steps.compiled-objects.outputs.cache-primary-key != '' && steps.compiled-objects.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: build/ccache
+          key: ${{ steps.compiled-objects.outputs.cache-primary-key }}
 
   # Manual only. The runner group allows this workflow on dev in Cheetah alone.
   unreal-linux:
@@ -863,12 +893,18 @@ jobs:
   # The Web (Three.js) frontend packages (web/tests/run.mjs: @purrnet/cheetah, @purrnet/three, @purrnet/vite,
   # create-purr, fetch, view_want, bench, lowering, and headless Chrome) plus frontend registry & conformance checks.
   web-packages:
-    name: Web packages
+    name: Web packages (${{ matrix.part }}/2)
     needs: plan
     if: needs.plan.outputs.web_packages == 'yes'
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
+      # Games built at once by a step that builds many (web/tests/lower.mjs)
+      PURR_TEST_JOBS: '4'
       CMAKE_C_COMPILER_LAUNCHER: ccache
       CMAKE_CXX_COMPILER_LAUNCHER: ccache
       CCACHE_DIR: ${{ github.workspace }}/build/ccache
@@ -903,7 +939,8 @@ jobs:
           path: build/wasi-sdk-*
           key: wasi-sdk-${{ runner.os }}-${{ hashFiles('cmake/wasi-toolchain.cmake') }}
       - name: Cache compiled objects
-        uses: actions/cache@v4
+        id: compiled-objects
+        uses: actions/cache/restore@v4
         with:
           path: build/ccache
           key: ccache-web-packages-${{ env.LLVM_VERSION }}-${{ needs.plan.outputs.sha }}
@@ -918,13 +955,25 @@ jobs:
           nice -n 10 cmake --build --preset web-package --target purr_platform -j "$(nproc)"
           cmake --install build/web-package --prefix "$purr" --component purr
           echo "PURR_BIN=$purr/bin/purr" >> "$GITHUB_ENV"
-      - name: Test web packages & frontend checks
+      - name: Save compiled objects
+        if: matrix.part == 1 && steps.compiled-objects.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: build/ccache
+          key: ${{ steps.compiled-objects.outputs.cache-primary-key }}
+      - name: Frontend checks
+        if: matrix.part == 1
         run: |
           node tools/frontends.mjs --check
           node tools/targets.mjs --check
           node tools/icons/render.mjs --check
           node tools/conformance.mjs --check
           node --test tools/frontends.test.mjs tools/test_program.test.mjs tools/fetch_conformance.test.mjs
+      - name: Test web packages
+        run: |
           (cd web && npm ci)
-          node web/tests/run.mjs --purr "$PURR_BIN"
-          node --test tools/install.test.mjs tools/performance.test.mjs
+          node web/tests/run.mjs --purr "$PURR_BIN" --part ${{ matrix.part }}/2
+      # (They need the packages built)
+      - name: Installs and measures
+        if: matrix.part == 1
+        run: node --test tools/install.test.mjs tools/performance.test.mjs

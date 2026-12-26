@@ -5,12 +5,12 @@
 import { readFileSync } from "node:fs";
 
 const os = { windows: "windows-2025", linux: "ubuntu-24.04", "linux-arm": "ubuntu-24.04-arm", macos: "macos-latest" };
-// Each suite: its preset, the one system it runs on (none: every system asked for), and whether it is one machine
+// Each suite: its preset, and the one system it runs on (none: every system asked for)
 const kinds = {
     native: { preset: "sanitize" },
     web: { preset: "web-debug" },
     mingw: { preset: "mingw-release", only: "windows" },
-    tsan: { preset: "tsan", only: "linux", whole: true },
+    tsan: { preset: "tsan", only: "linux" },
 };
 const registry = JSON.parse(readFileSync("frontends/registry.json", "utf8"));
 const frontendIds = new Set(registry.frontends.map((f) => f.id));
@@ -31,7 +31,7 @@ for (const s of systems) if (!(s in os)) throw new Error(`there is no system ${s
 const include = [];
 for (const system of systems)
     for (const suite of suites.filter((s) => s in kinds && (!kinds[s].only || kinds[s].only === system))) {
-        const shards = kinds[suite].whole ? 1 : Number(process.env.SHARDS || 1);
+        const shards = Number(process.env.SHARDS || 1);
         for (let shard = 1; shard <= shards; shard++)
             include.push({ system, os: os[system], suite, preset: kinds[suite].preset, shard, shards });
     }
@@ -44,7 +44,10 @@ const editors = (process.env.EDITORS ?? "").trim() ? process.env.EDITORS.trim().
 const unity = [];
 if (suites.includes("unity"))
     for (const editor of editors)
-        for (const project of projects) unity.push({ editor, project, step: "test" });
+        for (const project of projects)
+            // Identities' tests are twice as long as any other's: on two machines
+            if (project === "Identities") for (const part of ["1/2", "2/2"]) unity.push({ editor, project, step: "test", part });
+            else unity.push({ editor, project, step: "test" });
 if (suites.includes("players"))
     for (const editor of editors) unity.push({ editor, project: "Identities", step: "player" });
 
@@ -54,6 +57,12 @@ console.log("unity=" + JSON.stringify({ include: unity }));
 console.log("editor=" + editors[0]);
 console.log("godot=" + (suites.includes("godot") && systems.includes("windows") ? "yes" : "no"));
 console.log("unreal=" + (suites.includes("unreal") && systems.includes("windows") ? "yes" : "no"));
+// The Windows machines those two run on: how every front end's simulation compares needs what Godot's tests do
+const frontends = [];
+if (systems.includes("windows") && suites.includes("godot"))
+    frontends.push({ part: "conformance" }, ...[1, 2, 3].map((shard) => ({ part: "godot", shard, shards: 3 })));
+if (systems.includes("windows") && suites.includes("unreal")) frontends.push({ part: "unreal" });
+console.log("frontends=" + JSON.stringify({ include: frontends }));
 console.log("unreal_editor=" + (suites.includes("unreal-editor") ? "yes" : "no"));
 // The full Linux suite includes the smoke tests. Only ever request one larger machine.
 console.log("unreal_linux=" + (suites.includes("unreal-linux") ? "editor" : suites.includes("unreal-linux-smoke") ? "smoke" : "no"));

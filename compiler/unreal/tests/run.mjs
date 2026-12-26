@@ -165,9 +165,9 @@ async function lower(name) {
     }
     console.log(`ok   ${name}`);
 }
-// Several at once, as each waits on programs of its own: a quarter of the machine, which others test on too
+// Several at once, as each waits on programs of its own: PURR_TEST_JOBS, or a quarter of the machine, which others test on too
 const left = readdirSync(here, { withFileTypes: true }).filter((entry) => entry.isDirectory() && (!only || only.includes(entry.name))).map((entry) => entry.name);
-await Promise.all(Array.from({ length: Math.max(1, Math.floor(availableParallelism() / 4)) }, async () => {
+await Promise.all(Array.from({ length: Number(process.env.PURR_TEST_JOBS) || Math.max(1, Math.floor(availableParallelism() / 4)) }, async () => {
     while (left.length) await lower(left.shift());
 }));
 // What a developer copies from the plugin's README first: each block its text names a file for, and the arena
