@@ -18817,6 +18817,37 @@ static void check_dont_extrapolate_attribute(const decl *d, const field *f, cons
     }
 }
 
+// What a frontend calls an input's field that it made for the game's code: [Reads("jump.performed")] bool action0
+const attribute *input_reads(const field *f)
+{
+    for (int i = 0; i < f->attributes.count; i++) {
+        const attribute *a = &f->attributes.items[i];
+        if (str_eq_c(a->name, "Reads") && a->values.count == 1 && a->values.items[0]->kind == E_STRING) return a;
+    }
+    return NULL;
+}
+
+static void check_reads_attribute(const decl *d, const field *f, const attribute *a)
+{
+    if (d->kind != DECL_INPUT) {
+        diag_error(a->at, "[Reads] can only go on an input's own fields");
+        return;
+    }
+    if (a->args.count || a->values.count != 1 || a->values.items[0]->kind != E_STRING || !a->values.items[0]->text.len) {
+        diag_error(a->at, "[Reads] needs what the game's code reads there, in quotes: [Reads(\"jump.performed\")]");
+        return;
+    }
+    const str said = a->values.items[0]->text;
+    for (int i = 0; i < d->fields.count; i++) {
+        const field *other = &d->fields.items[i];
+        const attribute *reads = input_reads(other);
+        if (reads == a || (!str_eq(other->name, said) && (!reads || other > f || !str_eq(reads->values.items[0]->text, said)))) continue;
+        diag_error(a->values.items[0]->at, "'" STR_FMT "' already has a field called \"" STR_FMT "\": '" STR_FMT "'",
+                   STR_ARG(d->name), STR_ARG(said), STR_ARG(other->name));
+        return;
+    }
+}
+
 // [Precision(0.001)] on a TrackedTransform: how many metres a step of its place is, where the 0.0001 it has is finer than
 // the game needs. Its rotation's steps are coarser by as much (codegen.c's tracked_steps)
 static void check_precision_attribute(const decl *d, field *f, const attribute *a)
@@ -18983,6 +19014,10 @@ static void check_field_attributes(checker *c, const decl *d, field *f)
             check_dont_extrapolate_attribute(d, f, a);
             continue;
         }
+        if (str_eq_c(a->name, "Reads")) {
+            check_reads_attribute(d, f, a);
+            continue;
+        }
         if (str_eq_c(a->name, "DontPredict")) {
             diag_error(a->at, "[DontPredict] is now [DontExtrapolate]");
             continue;
@@ -19011,6 +19046,7 @@ static void check_field_attributes(checker *c, const decl *d, field *f)
             suggest_consider_c(&s, "Max");
             suggest_consider_c(&s, "Absolute");
             suggest_consider_c(&s, "Precision");
+            suggest_consider_c(&s, "Reads");
             suggest_consider_c(&s, "Gather");
             suggest_consider_c(&s, "Snap");
             suggest_consider_c(&s, "Position");

@@ -96,8 +96,8 @@ work later. `usage()` says how many checks the project had this month and what t
 ## On your own machines
 
 `checkHere` runs a match on this machine and answers as `check` does, so you need nobody's word for a result. It takes a
-**replay file** (`.prw`) of each build you released, which has the simulation of that build and the names of its state's fields, in a folder
-you name: `new ConsensusServer({ secretKey, replays: "replays" })`. A match of any other build is `unknown-build`.
+**replay file** (`.prw`) of each build you released, which has the simulation of that build and the names of its state's
+fields, inputs and commands, in a folder you name: `new ConsensusServer({ secretKey, replays: "replays" })`. A match of any other build is `unknown-build`.
 
 For each release, play one match with it and save its file:
 
@@ -107,6 +107,24 @@ npx purr-consensus add <the match's name, room or ID>
 
 Keep the folder with your server's code. `purr replay <the game's folder> --simulation <ID> -o <file>` makes the same file
 from source.
+
+## Play a match from code
+
+A replay file also plays: take over a player of a recorded match at any tick, or start a match and control everyone in it.
+
+```ts
+import { PlayableBuild } from "@purrnet/consensus";   // or "@purrnet/consensus/play", which runs in a page too
+
+const build = await PlayableBuild.load(await consensus.replayFile(recorded));
+const match = build.resume(recorded, await consensus.inputs(recorded));   // or build.start({ players: 2 })
+match.run(1200);                              // everyone does what they did
+match.control(2).input(2, { move: [0, 1] });  // from here player 2 is yours
+match.run(300);
+console.log(match.entities("Health"), match.result());
+```
+
+`rewind` goes back to any tick, `fork` makes a second match from here on, and `recording` gives what you played.
+[Playing matches from code](https://purrnet.dev/docs/cheetah/play-from-code) has the rest.
 
 ## From another language
 

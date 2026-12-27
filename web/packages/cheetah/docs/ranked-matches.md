@@ -155,8 +155,8 @@ curl https://purrnet.dev/api/consensus/matches/$ID -H "Authorization: Bearer $PU
 
 You can also run matches again yourself, and need nobody's word for a result. Your server then needs the simulation of each
 build you released. That is a **replay file** (`.prw`). Of the rest of your game it has only the names of the match's
-singletons, components, inputs and their fields, which a recording of a match shows them by. The game you release has
-none of that. After each release, play one match with it and save its file:
+singletons, components, inputs, commands and their fields, which a recording of a match shows them by. The game you
+release has none of that. After each release, play one match with it and save its file:
 
 ```bash
 npx purr-consensus add <the match's name, room or ID>
@@ -174,6 +174,9 @@ The answer is the same as from `check`. A match of a build that isn't in the fol
 `npx purr-consensus check <match> --here` prints it as JSON.
 
 A long match or a heavy game takes a while. Time one of yours before you size your servers.
+
+The same file can do more than check. [Playing matches from code](play-from-code.md) takes over a player of a recorded
+match, or starts a match of its own.
 
 ## Good to know
 

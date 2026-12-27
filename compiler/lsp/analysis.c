@@ -4450,6 +4450,8 @@ static void describe(const occurrence *o, sb *out)
             {"Absolute", "[Absolute]", "An absolute value, like an aim or a pointer position. When a machine guesses "
                                        "another player's input, other fields return to their defaults after a while, "
                                        "as if the player let go. This one is kept."},
+            {"Reads", "[Reads(\"what\")]", "What the game's own code reads in this input field, where a tool made the field for it. A replay "
+                                          "file has the field by this name, for a script that plays a match."},
             {"Precision", "[Precision(metres)]", "How finely this TrackedTransform's place is sent: metres a step, from 0.0001 (what it "
                                                  "has without this) to 0.1. Coarser takes less to send, and its turn is rounded more too."},
             {"Gather", "[Gather]", "For a local singleton's field that another program writes each frame: what it writes "

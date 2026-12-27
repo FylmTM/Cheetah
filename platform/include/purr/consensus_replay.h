@@ -12,6 +12,7 @@
 #include "purr/pack.h"
 #endif
 #include <stddef.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -35,16 +36,13 @@ void purr_replay_rate(uint32_t rate)
     purr_replay_input.record.rate = rate;
 }
 
-__attribute__((export_name("purr_replay_begin")))
-uint32_t purr_replay_begin(uint32_t ticks, uint32_t players, uint32_t seed, uint32_t capacity,
-                           uint32_t decision_bytes, uint32_t pack_bytes)
+static uint32_t purr_replay_give(uint32_t ticks, uint32_t players, uint32_t seed, uint32_t capacity,
+                                 uint32_t decision_bytes, uint32_t pack_bytes, bool compact)
 {
     static bool begun;
     if (begun) return 0;
     begun = true;
-    const bool compact = (players & PURR_REPLAY_COMPACT) != 0;
-    players &= ~PURR_REPLAY_COMPACT;
-    if (!purr_consensus_record_limit(ticks, players, decision_bytes, false, compact) || !seed || seed > INT32_MAX ||
+    if (!seed || seed > INT32_MAX ||
         players > capacity || capacity > PURR_PLAYERS_MOST || capacity != purr_game_players(&purr_game_api) ||
         (pack_bytes != 0) != PURR_SERVER_HAS_ASSETS) return 0;
 
@@ -63,6 +61,16 @@ uint32_t purr_replay_begin(uint32_t ticks, uint32_t players, uint32_t seed, uint
     };
     purr_replay_input.pack_size = pack_bytes;
     return (uint32_t)(uintptr_t)bytes;
+}
+
+__attribute__((export_name("purr_replay_begin")))
+uint32_t purr_replay_begin(uint32_t ticks, uint32_t players, uint32_t seed, uint32_t capacity,
+                           uint32_t decision_bytes, uint32_t pack_bytes)
+{
+    const bool compact = (players & PURR_REPLAY_COMPACT) != 0;
+    players &= ~PURR_REPLAY_COMPACT;
+    if (!purr_consensus_record_limit(ticks, players, decision_bytes, false, compact)) return 0;
+    return purr_replay_give(ticks, players, seed, capacity, decision_bytes, pack_bytes, compact);
 }
 
 // WebAssembly stores these in little-endian order. Only the applied ticks
@@ -107,6 +115,7 @@ static bool purr_replay_keep_result(const void *world)
     const uint32_t size = purr_game_api.match_result(world, NULL, 0);
     purr_replay_result_text *kept = malloc(sizeof *kept + size);
     if (!kept) return false;
+    free(purr_replay_kept_result);
     kept->size = purr_game_api.match_result(world, kept->json, size);
     purr_replay_kept_result = kept;
 #else
@@ -181,47 +190,41 @@ _Static_assert(offsetof(purr_replay_frame, active) == 16 && offsetof(purr_replay
 // What purr_replay_next plays, for the exports beside it
 static struct {
     purr_world *world;
-    purr_replay_frame *frame; // NULL: no tick to say the state of
+    purr_replay_frame *made;
+    purr_replay_frame *frame; // `made`, or NULL: no tick to say the state of
     void *input;
 } purr_replay_now;
 
-// Instead of verify, pull until 1 (complete), 2 (finished) or 3 (the room's
-// players changed the game's code here: every tick before it is this build's,
-// none after it). Only this terminal call permits closing the file.
-// The worker discards the whole instance on every terminal or error path.
-__attribute__((export_name("purr_replay_next")))
-uint32_t purr_replay_next(void)
+static bool purr_replay_opens(void)
 {
-    static purr_consensus_playback play;
-    static purr_world *world;
-    static purr_replay_frame *frame;
-    static void *input;
-    purr_replay_now.frame = NULL;
     const purr_game *game = &purr_game_api;
     const purr_consensus_record *record = &purr_replay_input.record;
-    if (!play.client) {
-        if (!purr_replay_input.allocation) return 0;
-        purr_replay_input.allocation = NULL;
-        if (record->players > 64 || game->max_input_bytes > 255 || !purr_replay_ready()) return 0;
-        world = calloc(1, sizeof *world);
-        frame = calloc(1, sizeof *frame);
-        if (game->world_input && !(input = malloc(game->input_size))) return 0;
-        if (!world || !frame || !purr_consensus_playback_open(&play, game, record, world)) return 0;
-        frame->version = 3;
-        frame->input_bytes = (uint16_t)game->max_input_bytes;
-    }
-    const int step = purr_consensus_playback_next(&play, &frame->hash);
-    if (step <= 0) {
-        purr_consensus_playback_close(&play);
-        if (play.changed) return 3u;
-        return step < 0 || !purr_replay_keep_result(world) ? 0u : play.finished ? 2u : 1u;
-    }
-    frame->active = play.active;
-    frame->rejoined = play.rejoined;
+    if (!purr_replay_input.allocation) return false;
+    purr_replay_input.allocation = NULL;
+    if (record->players > 64 || game->max_input_bytes > 255 || !purr_replay_ready()) return false;
+    if (game->world_input && !(purr_replay_now.input = malloc(game->input_size))) return false;
+    purr_replay_now.world = calloc(1, sizeof *purr_replay_now.world);
+    purr_replay_now.made = calloc(1, sizeof *purr_replay_now.made);
+    if (!purr_replay_now.world || !purr_replay_now.made) return false;
+    purr_replay_now.made->version = 3;
+    purr_replay_now.made->input_bytes = (uint16_t)game->max_input_bytes;
+    return true;
+}
+
+// The tick the world just ran, whose hash is in its frame already: the frame's address, 0 where it doesn't fit one
+static uint32_t purr_replay_show(uint64_t active, uint64_t rejoined)
+{
+    const purr_game *game = &purr_game_api;
+    const purr_consensus_record *record = &purr_replay_input.record;
+    purr_world *world = purr_replay_now.world;
+    purr_replay_frame *frame = purr_replay_now.made;
+    void *input = purr_replay_now.input;
+    frame->active = active;
+    frame->rejoined = rejoined;
     if (input) {
         const uint32_t stride = frame->input_bytes + 1u;
         memset(frame->input, 0, record->players * stride);
-        for (uint32_t p = 0; p < record->players; ++p) if (play.active & (UINT64_C(1) << p)) {
+        for (uint32_t p = 0; p < record->players; ++p) if (active & (UINT64_C(1) << p)) {
             game->world_input(world, p, input);
             uint8_t *row = frame->input + p * stride;
             const uint32_t n = game->write_input(input, row + 1, frame->input_bytes);
@@ -247,10 +250,29 @@ uint32_t purr_replay_next(void)
         frame->poses[frame->count++] = row;
     }
 #endif
-    purr_replay_now.world = world;
     purr_replay_now.frame = frame;
-    purr_replay_now.input = input;
     return (uint32_t)(uintptr_t)frame;
+}
+
+// Instead of verify, pull until 1 (complete), 2 (finished) or 3 (the room's
+// players changed the game's code here: every tick before it is this build's,
+// none after it). Only this terminal call permits closing the file.
+// The worker discards the whole instance on every terminal or error path.
+__attribute__((export_name("purr_replay_next")))
+uint32_t purr_replay_next(void)
+{
+    static purr_consensus_playback play;
+    const purr_consensus_record *record = &purr_replay_input.record;
+    purr_replay_now.frame = NULL;
+    if (!play.client && (!record->ticks || !purr_replay_opens() ||
+                         !purr_consensus_playback_open(&play, &purr_game_api, record, purr_replay_now.world))) return 0;
+    const int step = purr_consensus_playback_next(&play, &purr_replay_now.made->hash);
+    if (step <= 0) {
+        purr_consensus_playback_close(&play);
+        if (play.changed) return 3u;
+        return step < 0 || !purr_replay_keep_result(purr_replay_now.world) ? 0u : play.finished ? 2u : 1u;
+    }
+    return purr_replay_show(play.active, play.rejoined);
 }
 
 // The match's state, for whoever looks into it: what the game's own code has in its singletons, its players' inputs and
@@ -296,5 +318,203 @@ uint32_t purr_replay_state(void)
     head[0] = changes.size - (uint32_t)sizeof head;
     memcpy(changes.bytes, head, sizeof head);
     return (uint32_t)(uintptr_t)changes.bytes;
+}
+#endif
+
+// The match played by hand instead: a new one, or a recording's whose players are taken over. purr_play_begin for a new
+// one, or purr_replay_begin for a recording, whose region is filled as it says; then purr_play_open, and a tick at a time.
+// Nothing here checks a match, so nothing that checks one calls it. Every call that gives 0 for failure leaves why in
+// purr_play_error. All there is of a match is in this instance's memory: a copy of it between two calls, put in a new
+// instance of the module grown as large, is the same match again, to go on from there another way.
+#ifdef PURR_REPLAY_PLAY
+static struct {
+    purr_consensus_hand *hand;
+    uint8_t *text;
+    uint32_t text_size;
+    purr_play_reader reader;
+    struct { uint32_t size; char text[512]; } error;
+    struct { uint32_t size; uint8_t bytes[]; } *row;
+    uint32_t row_room;
+    struct { uint32_t ticks, finished, over, reserved; uint64_t active, taken; uint8_t digest[32]; } said;
+} purr_play;
+
+static uint32_t purr_play_fails(const char *error)
+{
+    snprintf(purr_play.error.text, sizeof purr_play.error.text, "%s", error);
+    purr_play.error.size = (uint32_t)strlen(purr_play.error.text);
+    return 0;
+}
+
+// {u32 size; UTF-8}: why the last call that failed did
+__attribute__((export_name("purr_play_error")))
+uint32_t purr_play_error(void)
+{
+    return (uint32_t)(uintptr_t)&purr_play.error;
+}
+
+// As purr_replay_schema: {u32 size; UTF-8 JSON}: {"version":1,"players","tickRate","input":[field]|null,"commands":[{"name",
+// "fields":[field]}]}, a field {"name","type","values"?,"of"?,"length"?,"fields"?,"optional"?}. Before anything has begun, too.
+__attribute__((export_name("purr_play_schema")))
+uint32_t purr_play_schema(void)
+{
+    return (uint32_t)(uintptr_t)purr_play_schema_text();
+}
+
+// As purr_replay_begin, of a match that has no decisions yet: its region has the simulation ID in it already, then 32 bytes
+// of nothing, and the pack is all there is to fill in
+__attribute__((export_name("purr_play_begin")))
+uint32_t purr_play_begin(uint32_t seed, uint32_t pack_bytes)
+{
+    const uint32_t players = purr_game_players(&purr_game_api);
+    const uint32_t at = purr_replay_give(0, players, seed, players, 0, pack_bytes, true);
+    if (at) memcpy((uint8_t *)(uintptr_t)at, purr_game_simulation(&purr_game_api), 32);
+    return at;
+}
+
+__attribute__((export_name("purr_play_open")))
+uint32_t purr_play_open(void)
+{
+    if (purr_play.hand) return purr_play_fails("This match is open already.");
+    if (!purr_replay_opens()) return purr_play_fails("This isn't a match of this build, or there is no memory for it.");
+#ifdef PURR_PLAY_INPUTS
+    purr_play.hand = purr_consensus_hand_open(&purr_game_api, &purr_replay_input.record, purr_replay_now.world, purr_play_let_go);
+#else
+    purr_play.hand = purr_consensus_hand_open(&purr_game_api, &purr_replay_input.record, purr_replay_now.world, NULL);
+#endif
+    return purr_play.hand ? 1u : purr_play_fails("This isn't a match of this build: its inputs, players or tick rate aren't ones it can have.");
+}
+
+// `seat`, from 0: 0 follows the recording, 1 is taken over (and joins, if they aren't there), 2 leaves
+__attribute__((export_name("purr_play_seat")))
+uint32_t purr_play_seat(uint32_t seat, uint32_t does)
+{
+    purr_consensus_hand *hand = purr_play.hand;
+    if (!hand) return purr_play_fails("No match is open.");
+    if (does == 0 ? purr_consensus_hand_give(hand, seat) : does == 1 ? purr_consensus_hand_take(hand, seat) : purr_consensus_hand_leave(hand, seat)) return 1;
+    return purr_play_fails(purr_consensus_hand_error(hand));
+}
+
+// Where `size` bytes of JSON go, for the next of the two below
+__attribute__((export_name("purr_play_text")))
+uint32_t purr_play_text_of(uint32_t size)
+{
+    free(purr_play.text);
+    purr_play.text = size < PURR_JSON_LIMIT ? malloc((size_t)size + 1u) : NULL;
+    purr_play.text_size = purr_play.text ? size : 0;
+    return purr_play.text ? (uint32_t)(uintptr_t)purr_play.text : purr_play_fails("There is no memory for this text.");
+}
+
+#if defined(PURR_PLAY_INPUTS) || defined(PURR_PLAY_COMMANDS)
+static purr_play_reader *purr_play_reads(void)
+{
+    purr_play_reader *p = &purr_play.reader;
+    memset(p, 0, sizeof *p);
+    const char *text = (const char *)purr_play.text;
+    const int32_t size = (int32_t)purr_play.text_size;
+    purr_json_begin(&p->j, (purr_str){text ? text : "", size, text && purr_utf8_valid(text, size) ? purr_utf8_chars(text, size) : 0});
+    return p;
+}
+
+static bool purr_play_read_whole(purr_play_reader *p, bool read)
+{
+    if (read && !purr_json_end(&p->j)) purr_play_wrong(p, "There is more after the end of the JSON.");
+    if (read && !p->error[0]) return true;
+    purr_play_fails(p->error[0] ? p->error : "This is no JSON of what it's for.");
+    return false;
+}
+#endif
+
+// The fields of the seat's input that the text says, held from the next tick on. The others stay as they are
+__attribute__((export_name("purr_play_input")))
+uint32_t purr_play_input(uint32_t seat)
+{
+    if (!purr_play.hand) return purr_play_fails("No match is open.");
+    void *input = purr_consensus_hand_input(purr_play.hand, seat);
+    if (!input) return purr_play_fails(purr_consensus_hand_error(purr_play.hand));
+#ifdef PURR_PLAY_INPUTS
+    const uint32_t size = purr_game_api.input_size;
+    uint8_t *fresh = malloc(size);
+    if (!fresh) return purr_play_fails("There is no memory for this input.");
+    memcpy(fresh, input, size); // One that can't be read whole changes nothing
+    const uint64_t mark = purr_scratch_mark();
+    purr_play_reader *p = purr_play_reads();
+    const bool read = purr_play_read_whole(p, purr_play_read_input(p, fresh));
+    purr_scratch_reset(mark);
+    if (read) memcpy(input, fresh, size);
+    free(fresh);
+    if (!read) return 0;
+    if (purr_consensus_hand_set(purr_play.hand, seat)) return 1;
+#endif
+    return purr_play_fails(purr_consensus_hand_error(purr_play.hand));
+}
+
+// ["Name", the entity it's sent to or null, {its values}], in the next tick
+__attribute__((export_name("purr_play_command")))
+uint32_t purr_play_command(uint32_t seat)
+{
+    if (!purr_play.hand) return purr_play_fails("No match is open.");
+#ifdef PURR_PLAY_COMMANDS
+    static uint8_t bytes[4096];
+    const uint64_t mark = purr_scratch_mark();
+    purr_play_reader *p = purr_play_reads();
+    const uint32_t size = purr_play_read_command(p, bytes, sizeof bytes);
+    if (size && purr_json_item(&p->j, 0)) purr_play_wrong(p, "A command is its name, its target and its values.");
+    const bool read = purr_play_read_whole(p, size != 0);
+    purr_scratch_reset(mark);
+    if (!read) return 0;
+    if (purr_consensus_hand_command(purr_play.hand, seat, bytes, size)) return 1;
+    return purr_play_fails(purr_consensus_hand_error(purr_play.hand));
+#else
+    (void)seat;
+    return purr_play_fails("This game has no commands.");
+#endif
+}
+
+// Runs a tick: its frame, as purr_replay_next gives one, 2 once the match has finished (no tick ran), 0 on failure
+__attribute__((export_name("purr_play_tick")))
+uint32_t purr_play_tick(void)
+{
+    if (!purr_play.hand) return purr_play_fails("No match is open.");
+    const int step = purr_consensus_hand_tick(purr_play.hand, &purr_replay_now.made->hash);
+    if (!step) return 2; // The last tick is still the one there is to look at
+    purr_replay_now.frame = NULL;
+    if (step < 0) return purr_play_fails(purr_consensus_hand_error(purr_play.hand));
+    const purr_consensus_hand_state now = purr_consensus_hand_said(purr_play.hand);
+    const uint32_t frame = purr_replay_show(now.active, now.rejoined);
+    return frame ? frame : purr_play_fails("This tick has more in it than a recording can show.");
+}
+
+// {u32 size; bytes}: the last tick's decision, protocol 4. All of them, one after another, are the match's inputs
+__attribute__((export_name("purr_play_row")))
+uint32_t purr_play_row(void)
+{
+    if (!purr_play.hand) return purr_play_fails("No match is open.");
+    const purr_consensus_hand_state now = purr_consensus_hand_said(purr_play.hand);
+    if (now.row_size > purr_play.row_room || !purr_play.row) {
+        free(purr_play.row);
+        purr_play.row_room = now.row_size + 1024u;
+        purr_play.row = malloc(sizeof *purr_play.row + purr_play.row_room);
+        if (!purr_play.row) return purr_play_fails("There is no memory for this tick.");
+    }
+    purr_play.row->size = now.row_size;
+    if (now.row_size) memcpy(purr_play.row->bytes, now.row, now.row_size);
+    return (uint32_t)(uintptr_t)purr_play.row;
+}
+
+// {u32 ticks, finished, over, 0; u64 who is in the match, who is taken over; the inputs' SHA-256}: how the match stands.
+// `over`: the recording has no more for those who followed it. The result (purr_replay_result) is this moment's, too
+__attribute__((export_name("purr_play_state")))
+uint32_t purr_play_state(void)
+{
+    if (!purr_play.hand) return purr_play_fails("No match is open.");
+    const purr_consensus_hand_state now = purr_consensus_hand_said(purr_play.hand);
+    purr_play.said.ticks = now.ticks;
+    purr_play.said.finished = now.finished;
+    purr_play.said.over = now.over;
+    purr_play.said.active = now.active;
+    purr_play.said.taken = now.taken;
+    purr_consensus_hand_digest(purr_play.hand, purr_play.said.digest);
+    if (now.ticks && !purr_replay_keep_result(purr_replay_now.world)) return purr_play_fails("There is no memory for the match's result.");
+    return (uint32_t)(uintptr_t)&purr_play.said;
 }
 #endif
