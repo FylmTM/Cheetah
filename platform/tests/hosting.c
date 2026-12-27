@@ -7,11 +7,12 @@
 PURR_TEST(hosting_two_matches_over_real_udp_without_a_graphics_context)
 {
     purr_transport listener = {0};
-    uint16_t port = (uint16_t)(30000u + purr_platform_entropy() % 20000u);
-    for (int i = 0; i < 32 && !listener.send; i++, port++)
+    uint16_t port = 0;
+    // Another port at random each time, not the next one: Windows can keep a hundred in a row for itself
+    for (int i = 0; i < 32 && !listener.send; i++) {
+        port = (uint16_t)(30000u + purr_platform_entropy() % 20000u);
         (void)purr_platform_udp_open(port, &listener);
-    // The loop increments once after a successful open.
-    port--;
+    }
     PURR_REQUIRE(listener.send);
     double now = (double)purr_time_now_ns() * 1e-9;
     const purr_hosting_desc hd = {.game = &purr_game_api, .transport = listener,
