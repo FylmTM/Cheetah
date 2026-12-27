@@ -9924,7 +9924,7 @@ static type check_flags_test(checker *c, expr *e, const type flags)
 static bool names_own_member(const checker *c, const expr *owner, const str name)
 {
     if (owner->kind != E_NAME || find_local(c, owner->name) || find_param(c, owner->name) || field_in_scope(c, owner->name)
-        || !is_builtin_name(owner->name)) return false;
+        || !(is_builtin_name(owner->name) || builtin_spoken(owner->name))) return false;
     static const name_kind kinds[] = {NAME_FUNCTION, NAME_TYPE, NAME_CONST, NAME_ASSET};
     for (size_t i = 0; i < sizeof kinds / sizeof kinds[0]; i++) {
         const decl *const d = find_in(c->prog, owner->name, name, kinds[i]);

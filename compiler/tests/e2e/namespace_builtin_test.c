@@ -20,4 +20,6 @@ PURR_TEST(a_namespace_can_have_a_built_in_name)
     PURR_CHECK(world.Seen.owned); // In a game with no shards, every machine's
     PURR_CHECK(world.Seen.rolled == 1);
     PURR_CHECK(world.Seen.kept.value == 5);
+    PURR_CHECK(world.Seen.spoken == 3 + 20 + 200 + 2000 + 20000);
+    PURR_CHECK((uint32_t)world.Seen.seed == (uint32_t)world.Time.seed);
 }

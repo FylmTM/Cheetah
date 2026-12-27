@@ -4222,6 +4222,40 @@ PURR_TEST(lsp_rename_namespace)
     PURR_CHECK(count(renamed, "Play.Combat") == 4 && !has(renamed, "Game"));
 }
 
+// A namespace named as something the language has: its own and the language's are both offered after the '.', each
+// says what it is, and a rename leaves the language's alone
+#define SHARED                                             \
+    "namespace Math\n"                                     \
+    "{\n"                                                  \
+    "    int Twice(int value) { return value * 2; }\n"     \
+    "    namespace Fine { int Half(int x) { return x / 2; } }\n" \
+    "}\n"                                                  \
+    "namespace Session { int Length(int x) { return x; } }\n" \
+    "scene Main { }\n"                                     \
+    "singleton Seen { int n; }\n"
+
+PURR_TEST(lsp_namespace_named_as_the_language)
+{
+    start();
+    open_document(SHARED "system Look(mut Seen seen) { seen.n = Math.Twice(Math.Max(1, 2)) + Session.Length(3); }\n");
+    PURR_CHECK(has(last_sent(), "\"diagnostics\":[]"));
+    PURR_CHECK(has(hover_at(8, 45), "Twice(int value)") && has(hover_at(8, 56), "Max"));
+
+    const char *reply = complete(SHARED "system Look(mut Seen seen) { seen.n = Math.$ }\n");
+    PURR_CHECK(offers(reply, "Twice") && offers(reply, "Fine") && offers(reply, "Max") && offers(reply, "PI"));
+    reply = complete(SHARED "system Look(mut Seen seen) { seen.n = Math.Fine.$ }\n");
+    PURR_CHECK(offers(reply, "Half") && !offers(reply, "Twice") && !offers(reply, "Max"));
+    reply = complete(SHARED "view Draw() { Session.$ }\n");
+    PURR_CHECK(offers(reply, "Length") && offers(reply, "KickAll"));
+
+    open_document("namespace Ma$th\n{\n    int Twice(int value) { return value * 2; }\n}\nscene Main { }\nsingleton Seen { int n; }\n"
+                  "system Look(mut Seen seen) { seen.n = Math.Twice(Math.Max(1, 2)); }\n");
+    request_with("textDocument/rename", "\"newName\":\"Sums\"");
+    const char *renamed = apply_reply("namespace Math\n{\n    int Twice(int value) { return value * 2; }\n}\nscene Main { }\nsingleton Seen { int n; }\n"
+                                      "system Look(mut Seen seen) { seen.n = Math.Twice(Math.Max(1, 2)); }\n", "file:///test.purr");
+    PURR_CHECK(has(renamed, "namespace Sums\n") && has(renamed, "Sums.Twice(Math.Max(1, 2))"));
+}
+
 // `namespace Name { ... }`: a file's declarations in several namespaces.
 #define BLOCKS                                                    \
     "namespace Combat\n"                                          \

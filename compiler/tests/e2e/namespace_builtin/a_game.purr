@@ -16,6 +16,8 @@ singleton Seen
     bool owned;
     int rolled;
     Shards.on kept;
+    int spoken;
+    int seed;
 }
 
 namespace Math
@@ -46,6 +48,30 @@ namespace Visibility
     int Twice(int x) { return x * 200; }
 }
 
+// Names whose members the language takes one by one
+namespace Session
+{
+    const int LIMIT = 1;
+    int Twice(int x) { return x * 2 + LIMIT; }
+}
+
+namespace Random
+{
+    const int LIMIT = 10;
+    int Twice(int x) { return NextOf(x) * 2; }
+    int NextOf(int x) { return x + Random.NextInt(1); }
+}
+
+namespace Wait
+{
+    enum Kind { Short, Long }
+    int Twice(int x) { return x * 200; }
+}
+
+namespace Clipboard { int Twice(int x) { return x * 2000; } }
+
+namespace Grid2 { int Twice(int x) { return x * 20000; } }
+
 event(EarlySpawned spawned) Begin(with Main)
 {
     Spawn(Math.Gauge { value = 4, mode = Math.Mode.On });
@@ -69,4 +95,6 @@ system Look(Math.Gauge gauge, mut Seen seen)
     seen.owned = Shards.Owns(this);
     seen.rolled = Rolled();
     seen.kept = Shards.on { value = 5 };
+    seen.spoken = Session.Twice(1) + Random.Twice(1) * Random.LIMIT + int(Wait.Kind(1)) * Wait.Twice(1) + Clipboard.Twice(1) + Grid2.Twice(1);
+    seen.seed = Random.seed;
 }

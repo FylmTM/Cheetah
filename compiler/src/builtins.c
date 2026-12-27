@@ -1391,22 +1391,38 @@ bool builtin_describe(const str owner, const str name, sb *out)
     return false;
 }
 
+// What the checker takes by its name (check_method), which has no signature here
+static const struct {
+    const char *owner, *names[16];
+} spoken[] = {
+    {"Task", {"Count", "CancelAll"}},
+    {"Scene", {"Load", "Switch", "Unload", "IsPrepared", "Finish", "JoinAgain", "Keep", "Of"}},
+    {"Session", {"Start", "Open", "Close", "Kick", "KickAll", "Ban", "Unban", "End", "Join", "Connect", "Leave", "Watch", "Unwatch"}},
+    {"Wait", {"Ticks", "Frames", "Seconds", "UnscaledSeconds", "Steps"}},
+    {"Random", {"seed"}},
+    {"Clipboard", {"Copy"}},
+    {"PurrPlayerCamera", {"Of"}},
+    {"Json", {"Read", "Write"}},
+    {"Audience", {"All", "None", "Only", "From"}},
+    {"Visibility", {"CreateGroup", "Set", "DestroyGroup", "IsClientHidden"}},
+    {"Web", {"Request"}},
+    {"Storage", {"Save", "Load", "Delete", "List"}},
+    {"Application", {"Quit"}},
+    {"Grid2", {"FromBytes"}},
+    {"Grid3", {"FromBytes"}},
+    {"string", {"FromBytes"}},
+};
+
+bool builtin_spoken(const str owner)
+{
+    for (size_t i = 0; i < sizeof spoken / sizeof spoken[0]; i++) {
+        if (str_eq_c(owner, spoken[i].owner)) return true;
+    }
+    return false;
+}
+
 bool builtin_has(const str owner, const str name)
 {
-    // What the checker takes by its name (check_method), which has no signature here
-    static const struct {
-        const char *owner, *names[16];
-    } spoken[] = {
-        {"Task", {"Count", "CancelAll"}},
-        {"Scene", {"Load", "Switch", "Unload", "IsPrepared", "Finish", "JoinAgain", "Keep", "Of"}},
-        {"Json", {"Read", "Write"}},
-        {"Audience", {"All", "None", "Only", "From"}},
-        {"Visibility", {"CreateGroup", "Set", "DestroyGroup", "IsClientHidden"}},
-        {"Web", {"Request"}},
-        {"Storage", {"Save", "Load", "Delete", "List"}},
-        {"Application", {"Quit"}},
-        {"string", {"FromBytes"}},
-    };
     for (size_t i = 0; i < sizeof spoken / sizeof spoken[0]; i++) {
         if (!str_eq_c(owner, spoken[i].owner)) continue;
         for (int k = 0; k < 16 && spoken[i].names[k]; k++) {

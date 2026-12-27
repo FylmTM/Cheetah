@@ -8121,6 +8121,9 @@ static void complete_members(completion *c, const int dot, const loc at, const o
     if (t.kind == TY_ERROR) t = loop_variable_type(&sc, ids[n - 1]);
     if (t.kind == TY_ERROR) t = out_variable_type(ids[n - 1], at);
     if (t.kind == TY_ERROR) {
+        // Math., in a game with a `namespace Math`: what it declares there, then what the language has
+        const bool shared = n == 1 && (builtin_owner(base) || builtin_spoken(base));
+        if (shared) complete_in_namespace(c, base, ORDER_NONE);
         if (n == 1 && (str_eq_c(base, "HumanoidRig") || str_eq_c(base, "RetargetMap"))) {
             const method_form *form = str_eq_c(base, "HumanoidRig") ? &humanoid_rig_calls[0] : &retarget_map_calls[0];
             sb detail = {0}, snippet = {0};
@@ -8293,7 +8296,7 @@ static void complete_members(completion *c, const int dot, const loc at, const o
         for (int k = n - 1; k >= 0; k--) {
             sb_printf(&ns, "%s" STR_FMT, k == n - 1 ? "" : ".", STR_ARG(DOC->toks[ids[k]].text));
         }
-        complete_in_namespace(c, (str){ns.data, (int)ns.len}, ORDER_NONE);
+        if (!shared) complete_in_namespace(c, (str){ns.data, (int)ns.len}, ORDER_NONE);
         return;
     }
     type owner = {TY_ERROR, NULL};

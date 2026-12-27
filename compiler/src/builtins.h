@@ -14,6 +14,9 @@ bool builtin_owner(str name);
 // is, and what it declares under any other name is its own.
 bool builtin_has(str owner, str name);
 
+// Whether the language has members of `owner` that have no signature: Session.Kick, Wait.Ticks, Scene.Load.
+bool builtin_spoken(str owner);
+
 // Whether `name` is a clock's, as code asks Frame for one, in any case:
 // Frame.time, Frame.elapsed, Frame.Now(). Frame has 'dt' alone, so the error
 // says what to write instead.
