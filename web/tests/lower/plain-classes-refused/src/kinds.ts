@@ -17,7 +17,7 @@ export class Mind {
     say(): void { document.title = "mind"; } // expect: PTS0003
 }
 
-export class Deep extends Mind { depth: i32 = 0; } // expect: PTS0001
+export class Deep extends Mind { depth: i32 = 0; }
 export abstract class Shape { size: i32 = 0; } // expect: PTS0001
 export class Of<T> { value: T | null = null; } // expect: PTS0001, PTS0001
 export class Empty { go(): void {} } // expect: PTS0001

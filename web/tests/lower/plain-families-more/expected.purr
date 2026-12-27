@@ -1,0 +1,340 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "plain-families-more";
+}
+
+scene Main { }
+
+component Guard
+{
+    Order order;
+    List<Order> orders;
+    Map<string, Order> named;
+    Weapon weapon = Weapon { kind = 1, ammo = 6 };
+    Weapon best = Weapon { kind = 2, ammo = 2, level = 3 };
+    Slot slot = Slot { weapon = Weapon { kind = 2, ammo = 2, level = 2 }, count = 1 };
+    Hands hands;
+    Alarm alarm;
+    List<Alarm> alarms;
+    int steps;
+    int why;
+    int hits;
+    string says;
+}
+
+void Guard_give(Order order) given (mut Guard purrSelf, Entity<Guard> purrEntity)
+{
+    if (purrSelf.order.purrKind != 0 && purrSelf.order.purrKind == 2)
+    {
+        Walk_end(purrSelf.order, purrEntity, 1);
+    }
+    purrSelf.order = order;
+}
+
+/// One of its own, made here.
+Order Guard_next() given (Guard purrSelf)
+{
+    if (purrSelf.steps > 5)
+    {
+        return Walk_home();
+    }
+    return Order { purrKind = 1, name = "stand" };
+}
+
+[Tick]
+system Guard_work(mut Guard purrSelf)
+{
+    if (purrSelf.order.purrKind == 0)
+    {
+        Guard_give(Guard_next());
+    }
+    else
+    {
+        if (Order_run_any(purrSelf.order, this))
+        {
+            purrSelf.says = purrSelf.order.name;
+            Guard_give(Order { });
+        }
+    }
+    purrSelf.orders.Add(Walk_constructor(float3(1.0, 0.0, 0.0), 0.5));
+    purrSelf.orders.Add(Order { purrKind = 1, name = "stand" });
+    for (mut int purrAt2 = 0; purrAt2 < purrSelf.orders.count; purrAt2++)
+    {
+        if (purrSelf.orders[purrAt2].purrKind == 2)
+        {
+            purrSelf.orders[purrAt2].left += 1.0;
+        }
+        purrSelf.says += purrSelf.orders[purrAt2].name;
+        purrSelf.steps += Order_rate_any(purrSelf.orders[purrAt2], 2);
+    }
+    purrSelf.named["a"] = Guard_next();
+    var a = purrSelf.named.Get("a");
+    if (a != null)
+    {
+        purrSelf.says += a!.name;
+    }
+    mut Order last = default;
+    last = purrSelf.orders[purrSelf.orders.count - 1];
+    purrSelf.orders.RemoveAt(purrSelf.orders.count - 1);
+    if (last.purrKind != 0)
+    {
+        Guard_give(last);
+    }
+}
+
+[Tick]
+system Guard_arm(mut Guard purrSelf)
+{
+    if (Weapon_fire_any(purrSelf.weapon))
+    {
+        purrSelf.hits += Weapon_damage_any(purrSelf.weapon);
+    }
+    if (purrSelf.weapon.kind == 2 && purrSelf.weapon.level > 1)
+    {
+        purrSelf.hits += 1;
+    }
+    purrSelf.weapon = Weapon_of(purrSelf.hits);
+    _ = Weapon_fire_any(purrSelf.slot.weapon);
+    purrSelf.slot.spare = purrSelf.slot.spare.kind == 0 ? Rocket_constructor(4) : Weapon { };
+    _ = Weapon_fire_any(purrSelf.slot.spare);
+    Hands_swap(purrSelf.hands, Rocket_constructor(1));
+    purrSelf.hits += Hands_shoot(purrSelf.hands);
+    purrSelf.hits += (purrSelf.hands.held.kind != 0 ? purrSelf.hands.held.ammo : 0);
+    mut Weapon mine = purrSelf.hits > 4 ? Rocket_constructor(1) : Weapon { kind = 1, ammo = 6 };
+    _ = Weapon_fire_any(mine);
+    purrSelf.best = mine;
+}
+
+[Tick]
+system Guard_ring(mut Guard purrSelf)
+{
+    if (purrSelf.alarm.kind == 0)
+    {
+        purrSelf.alarm = Alarm_constructor(true);
+    }
+    Alarm_ring(purrSelf.alarm);
+    if (purrSelf.alarm.kind != 0)
+    {
+        Alarm_ring(purrSelf.alarm);
+    }
+    if (purrSelf.alarm.rings > 8)
+    {
+        purrSelf.alarm = Alarm { };
+    }
+    purrSelf.alarms.Add(Alarm_constructor(false));
+    mut Alarm purrItem2 = purrSelf.alarms[0];
+    Alarm_ring(purrItem2);
+    purrSelf.alarms[0] = purrItem2;
+    purrSelf.steps += purrSelf.alarm.kind != 0 ? purrSelf.alarm.rings : 0;
+}
+
+event(PlayerJoined _e) Guard_joined()
+{
+    Spawn(Guard { order = Order { purrKind = 1, name = "stand" }, weapon = Rocket_constructor(1) }, Transform);
+}
+
+void Walk_end(Order purrMe, Entity<Guard> guard, int why) given (mut World purrWorld)
+{
+    purrWorld.Edit<Guard>(guard, purrEdit1)
+    {
+        purrEdit1.why = why;
+    }
+}
+
+Order Walk_home()
+{
+    return Walk_constructor(float3(0, 0, 0), 2.0);
+}
+
+/// Order.run: the body of the class it's of
+bool Order_run_any(mut Order purrMe, Entity<Guard> guard)
+{
+    if (purrMe.purrKind == 1) return Stand_run(purrMe);
+    if (purrMe.purrKind == 2) return Walk_run(purrMe, guard);
+    return false;
+}
+
+Order Walk_constructor(float3 to, float seconds)
+{
+    mut Order purrMe = Order { purrKind = 2, name = "walk", kind = 3 };
+    Walk_constructor_run(purrMe, to, seconds);
+    return purrMe;
+}
+
+/// Order.rate: the body of the class it's of
+int Order_rate_any(Order purrMe, int by)
+{
+    if (purrMe.purrKind == 1) return Stand_rate(purrMe);
+    if (purrMe.purrKind == 2) return Walk_rate(purrMe, by);
+    return 0;
+}
+
+/// Weapon.fire: the body of the class it's of
+bool Weapon_fire_any(mut Weapon purrMe)
+{
+    if (purrMe.kind == 1) return Weapon_fire(purrMe);
+    if (purrMe.kind == 2) return Rocket_fire(purrMe);
+    return false;
+}
+
+/// Weapon.damage: the body of the class it's of
+int Weapon_damage_any(Weapon purrMe)
+{
+    if (purrMe.kind == 1) return Weapon_damage(purrMe);
+    if (purrMe.kind == 2) return Rocket_damage(purrMe);
+    return 0;
+}
+
+Weapon Weapon_of(int level)
+{
+    return level > 1 ? Rocket_constructor(level) : Weapon { kind = 1, ammo = 6 };
+}
+
+Weapon Rocket_constructor(int level)
+{
+    mut Weapon purrMe = Weapon { kind = 2, ammo = 2 };
+    Rocket_constructor_run(purrMe, level);
+    return purrMe;
+}
+
+void Hands_swap(mut Hands purrMe, Weapon to)
+{
+    purrMe.held = to;
+    purrMe.swaps += 1;
+}
+
+int Hands_shoot(mut Hands purrMe)
+{
+    return purrMe.held.kind != 0 && Weapon_fire_any(purrMe.held) ? Weapon_damage_any(purrMe.held) : 0;
+}
+
+/// One class, which may be null.
+Alarm Alarm_constructor(bool loud)
+{
+    mut Alarm purrMe = Alarm { kind = 1 };
+    Alarm_constructor_run(purrMe, loud);
+    return purrMe;
+}
+
+void Alarm_ring(mut Alarm purrMe)
+{
+    purrMe.rings += purrMe.loud ? 2 : 1;
+}
+
+bool Stand_run(Order purrMe)
+{
+    return false;
+}
+
+bool Walk_run(mut Order purrMe, Entity<Guard> guard) given (Time purrTime, mut World purrWorld)
+{
+    purrMe.left -= purrTime.delta;
+    purrWorld.Edit<Guard>(guard, purrEdit1)
+    {
+        purrEdit1.steps += purrMe.kind;
+    }
+    return purrMe.left <= 0.0;
+}
+
+void Walk_constructor_run(mut Order purrMe, float3 to, float seconds)
+{
+    purrMe.to = to;
+    purrMe.left = seconds;
+}
+
+int Stand_rate(Order purrMe)
+{
+    return 1;
+}
+
+int Walk_rate(Order purrMe, int by)
+{
+    return by * purrMe.kind;
+}
+
+bool Weapon_fire(mut Weapon purrMe)
+{
+    if (purrMe.ammo <= 0)
+    {
+        return false;
+    }
+    purrMe.ammo -= 1;
+    return true;
+}
+
+bool Rocket_fire(mut Weapon purrMe)
+{
+    return Weapon_fire(purrMe) && Rocket_reload(purrMe);
+}
+
+int Weapon_damage(Weapon purrMe)
+{
+    return 1;
+}
+
+int Rocket_damage(Weapon purrMe)
+{
+    return Weapon_damage(purrMe) * 5 * purrMe.level;
+}
+
+void Rocket_constructor_run(mut Weapon purrMe, int level)
+{
+    purrMe.level = level;
+}
+
+void Alarm_constructor_run(mut Alarm purrMe, bool loud)
+{
+    purrMe.loud = loud;
+}
+
+bool Rocket_reload(mut Weapon purrMe)
+{
+    purrMe.ammo += purrMe.level > 2 ? 1 : 0;
+    return true;
+}
+
+/// What a guard's order can do. Not every one has an end.
+struct Order
+{
+    /// Which it is: 1 for Stand, 2 for Walk, 0 for null. The fields are every class's, zero where its class has none
+    [Kind("Stand", "Walk")] int purrKind;
+    string name;
+    /// A field of its own called what the family's is.
+    int kind;
+    float left;
+    float3 to;
+}
+
+/// One that isn't abstract, and one under it.
+struct Weapon
+{
+    /// Which it is: 1 for Weapon, 2 for Rocket, 0 for null. The fields are every class's, zero where its class has none
+    [Kind("Weapon", "Rocket")] int kind;
+    int ammo;
+    int level;
+}
+
+struct Slot
+{
+    Weapon weapon;
+    Weapon spare;
+    int count;
+}
+
+/// A class of its own that keeps one of a family.
+struct Hands
+{
+    Weapon held;
+    int swaps;
+}
+
+/// One class, which may be null.
+struct Alarm
+{
+    /// Which it is: 1 for Alarm, 0 for null. The fields are every class's, zero where its class has none
+    [Kind("Alarm")] int kind;
+    int rings;
+    bool loud;
+}

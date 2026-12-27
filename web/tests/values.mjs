@@ -8,6 +8,8 @@ import { array, byte, char, color, ensureMockWindow, float3, grid, int, list, ma
 
 ensureMockWindow();
 const { Quat, Simulation, Vec2, Vec3 } = await import(new URL('../packages/cheetah/dist/index.js', import.meta.url).href);
+const { bindFamilies, bindPlain } = await import(new URL('../packages/cheetah/dist/binding.js', import.meta.url).href);
+const { hasClasses, keepFamilies } = await import(new URL('../packages/cheetah/dist/values.js', import.meta.url).href);
 
 let passed = 0;
 async function test(name, body) {
@@ -170,6 +172,92 @@ await test('a value that is wrong is refused, saying what is taken, where and wh
         sim.send(command('Take'), { tint: { r: 1, g: 1, b: 1 }, turn: { elements: new Array(16).fill(0) }, crate, all: [], who: null }); // As three.js has them
     } finally {
         sim.close();
+    }
+});
+
+// A wolf's state is of one of the classes of its family (`state: WolfState | null`), kept as one struct with every class's fields
+class WolfState { name() { return 'state'; } }
+class Hunt extends WolfState { name() { return `hunt ${this.speed}`; } }
+class Wander extends WolfState { name() { return `wander ${this.left}`; } }
+bindPlain(Hunt, 'Hunt', 'WolfState');
+bindPlain(Wander, 'Wander', 'WolfState');
+const HUNT = ['Hunt', ['since', 'speed']], WANDER = ['Wander', ['since', 'left', 'seen']];
+
+/** A match with one wolf, whose state's bytes are `state`: the numbers of its kind, since, speed and left. `sent` has a command's. */
+function wolf(name, kinds, state) {
+    const build = { ...game, name, typesHash: name };
+    if (kinds) bindFamilies(build, { WolfState: { tag: 'kind', kinds } });
+    const { fields, size } = fieldsOf([['kind', int], ['since', int], ['speed', int], ['left', int], ['seen', grid(byte)]]);
+    SIZES.WolfState = size;
+    const holds = kind => ({ kind, size, ...fieldsOf([['state', struct('WolfState')]]) });
+    const schema = { typesHash: name, enums: [], types: [TRANSFORM_TYPE, { name: 'WolfState', kind: 'struct', size, fields },
+        { name: 'Wolf', ...holds('component') }, { name: 'Become', ...holds('command'), defaults: 'ff'.repeat(size) }] };
+    const sent = [];
+    const embed = new MockEmbed({ schema, writeScene: w => {
+        w.writeEntities(1);
+        w.writeComponent(2, size, [0], (out, at) => state.forEach((n, i) => out.setInt32(at + i * 8, n, true)));
+    } });
+    const page = embed.page();
+    const sim = Simulation.create(build, pageOver({ ...page.exports(), purr_page_command(type, _b, _c, _l, _m, at) {
+        const view = new DataView(page.memory().buffer);
+        sent.push([0, 8, 16, 24].map(i => view.getInt32(at + i, true)));
+        return type === 3 ? 1 : 0;
+    } }, page.frame), schema, {});
+    sim.frame();
+    return { build, sim, sent, state: () => sim.valuesByName(sim.entities({ kind: 'component', name: 'Wolf', game: build })[0], 'Wolf').state };
+}
+
+await test('a value of a family is an object of the class it is of, with the fields that class has', () => {
+    const open = [];
+    const of = (name, kinds, state) => { open.push(wolf(name, kinds, state)); return open.at(-1).state(); };
+    try {
+        const hunt = of('wolf-1', [HUNT, WANDER], [1, 5, 7, 9]);
+        assert.ok(hunt instanceof Hunt && hunt instanceof WolfState && !(hunt instanceof Wander));
+        assert.deepEqual({ ...hunt }, { since: 5, speed: 7 });
+        assert.equal(hunt.name(), 'hunt 7');
+        const wander = of('wolf-2', [HUNT, WANDER], [2, 5, 7, 9]);
+        assert.ok(wander instanceof Wander);
+        assert.deepEqual({ ...wander }, { since: 5, left: 9 });
+        assert.equal(wander.name(), 'wander 9');
+        assert.throws(() => wander.seen, { code: 'PWB0076', message: /^PWB0076: WolfState's seen is a Grid2<byte>, which the page isn't given\./ });
+        for (const none of [0, 3, -1]) assert.equal(of(`wolf-of-${none}`, [HUNT, WANDER], [none, 5, 7, 9]), null);
+        // Each build has its own numbers: another class before Hunt in the files makes it the second
+        assert.ok(of('wolf-3', [WANDER, HUNT], [1, 5, 7, 9]) instanceof Wander);
+        assert.ok(open[0].state() instanceof Hunt);
+    } finally {
+        for (const { sim } of open) sim.close();
+    }
+});
+
+await test("a family's value is sent as the class it's of, and one of no class of it is refused", () => {
+    const { sim, sent, build } = wolf('wolf-sent', [HUNT, WANDER], [0, 0, 0, 0]);
+    const become = state => sim.sendCommand({ ...command('Become'), game: build, perEntity: true }, { state }, sim.entities({ kind: 'component', name: 'Wolf', game: build })[0]);
+    try {
+        become(Object.assign(new Hunt(), { since: 3, speed: 4 }));
+        become(null);
+        assert.deepEqual(sent, [[1, 3, 4, 0], [0, 0, 0, 0]]);
+        for (const wrong of [{ since: 3, speed: 4 }, new WolfState(), 3]) assert.throws(() => become(wrong), { code: 'PWB0013' });
+        assert.throws(() => become(new Hunt()), { code: 'PWB0013', message: 'PWB0013: Become was given no `state.since`: a `WolfState` needs each of its fields' });
+    } finally {
+        sim.close();
+    }
+});
+
+await test("a build with a class the page hasn't loaded needs the page loaded again", () => {
+    const flee = wolf('wolf-flee', [HUNT, WANDER, ['Flee', ['since']]], [3, 5, 7, 9]), old = wolf('wolf-old', [HUNT, WANDER], [1, 5, 7, 9]);
+    try {
+        assert.equal(hasClasses(old.build), true);
+        assert.equal(hasClasses(flee.build), false);
+        assert.throws(() => flee.state(), { code: 'PWB0013', message: "PWB0013: This page hasn't loaded the class `Flee`, which a `WolfState` of the match is. Reload the page." });
+        const none = { ...game, name: 'wolf-edited' };
+        assert.equal(hasClasses(none), true);
+        keepFamilies(flee.build, none); // The host's edit, built here, says none of its own
+        assert.equal(hasClasses(none), false);
+        keepFamilies(flee.build, old.build);
+        assert.equal(hasClasses(old.build), true, 'its own are kept');
+    } finally {
+        flee.sim.close();
+        old.sim.close();
     }
 });
 

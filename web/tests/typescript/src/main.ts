@@ -3,11 +3,13 @@
 // model, keeping @local fields; statics read the match's; what's simulated code's is refused on the page.
 import { Terrain } from "./terrain.js";
 import { Group, Scene } from "three";
-import { Input, PurrError, Session, Vec2, Workers } from "@purrnet/cheetah";
+import { Input, PurrError, Session, Vec2, Vec3, Workers } from "@purrnet/cheetah";
 import { Simulation } from "@purrnet/three";
 import { game } from "./game/game.js";
 import { Aim, Ball, Board, Hit, overlay, Seat, seen, Spark, Stride } from "./ball.js";
 import { Thinker, thoughts } from "./thinker.js";
+import { Doze, Flight, type Dream } from "./dreams.js";
+import { Dreamer, dreamt } from "./dreamer.js";
 import { Cat, Dog, Pet, petSeen, Puppy } from "./pets.js";
 
 declare const __TEST_DEV__: boolean;
@@ -64,6 +66,7 @@ check("independent result survives starting a match", await pending === 14.25);
 const models: Group[] = [];
 let given: unknown = null;
 sim.models(Thinker, () => new Group());
+sim.models(Dreamer, () => new Group());
 sim.models(Ball, (ball) => {
     given = ball;
     const model = new Group();
@@ -94,6 +97,26 @@ try {
         && thinker.more[0]!.said() === "first is calm after 2" && thinker.named.get("gone")!.said() === "kept is calm after 3", thinker.left.said());
     check("so do a @view and a View(() => ...)", thoughts.shown === "left is calm after 2, right is calm after 1"
         && thoughts.sent[0] === "left is calm after 2", JSON.stringify(thoughts));
+    const dreamer = sim.entities(Dreamer)[0]!;
+    await frames("the match ran the states of a base class", () => dreamer.ticks === 9 && dreamt.sent.length === 2);
+    const [doze, flight] = dreamer.all as [Doze, Flight], last = dreamer.named.get("last")!;
+    check("each is run by its own class's methods, and null by none", dreamer.dream === null && dreamer.ends === 11
+        && dreamt.sent.join() === "flying at 2, 2 in, 1 beats,awake", JSON.stringify([dreamer.ends, dreamt.sent]));
+    check("the page reads each as one of its class, with the fields it has", dreamer.kept instanceof Flight && doze instanceof Doze && !(doze instanceof Flight)
+        && Object.keys(doze).join() === "age" && flight instanceof Flight && flight.age === 80 && last instanceof Flight && last.speed === 2 && last.at.y === 9,
+        JSON.stringify([dreamer.kept, dreamer.all, last]));
+    check("...and with its methods, in a @view too", doze.said() === "9 in" && doze.depth === 1 && flight.said() === "flying at 0, 80 in, 0 beats"
+        && dreamt.shown === "awake/flying at 5, 9 in, 0 beats!", JSON.stringify([doze.said(), flight.said(), dreamt.shown]));
+    dreamer.tell(new Flight(new Vec3(1, 2, 3), 3));
+    await frames("a command took one the page made", () => dreamer.told !== null);
+    check("a command is given one of its class", dreamer.told instanceof Flight && dreamer.told.age === 100 && dreamer.told.speed === 3 && dreamer.told.at.z === 3,
+        JSON.stringify(dreamer.told));
+    dreamer.tell(new Doze());
+    await frames("...and one of another", () => dreamer.told instanceof Doze);
+    check("...with nothing of the last one", dreamer.told!.age === 1000 && Object.keys(dreamer.told!).join() === "age", JSON.stringify(dreamer.told));
+    dreamer.tell(null);
+    await frames("...and null", () => dreamer.told === null);
+    refused("...and refuses what is of none", "PWB0013", () => dreamer.tell({ age: 1, depth: 1 } as Dream), "Dream");
     function press(code: string, extra: KeyboardEventInit = {}) {
         window.dispatchEvent(new KeyboardEvent("keydown", { code, key: code, bubbles: true, ...extra }));
     }

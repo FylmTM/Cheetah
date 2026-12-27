@@ -7,7 +7,7 @@ export class Fox extends Simulated {
     minds: Mind[] = [];
     named = new Map<string, Mind>();
     deep = new Deep();
-    shape: Shape | null = null; // expect: PTS0001
+    shape: Shape | null = null;
     of = new Of<i32>();
     empty = new Empty();
     odd = new Odd();

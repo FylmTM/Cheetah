@@ -47,6 +47,90 @@ export class Zombie extends Simulated {
 }
 ```
 
+## A class for each state
+
+When states have fields of their own, make each a plain class. The base class and the method that changes state are
+your code, so add what your game needs:
+
+```ts
+import { Match, type f32 } from "@purrnet/cheetah";
+import type { Wolf } from "./wolf.js";
+
+export abstract class WolfState {
+    enter(wolf: Wolf): void {}
+    tick(wolf: Wolf): void {}
+    exit(wolf: Wolf): void {}
+}
+
+export class WanderState extends WolfState {
+    override tick(wolf: Wolf): void {
+        if (wolf.seesPrey) wolf.changeState(new HuntState());
+    }
+}
+
+export class HuntState extends WolfState {
+    time: f32 = 0;
+
+    override enter(wolf: Wolf): void {
+        wolf.speed = 6;
+        wolf.howl();
+    }
+
+    override tick(wolf: Wolf): void {
+        this.time += Match.deltaTime;
+        if (this.time > 3) wolf.changeState(new WanderState());
+    }
+
+    override exit(wolf: Wolf): void {
+        wolf.speed = 0;
+    }
+}
+```
+
+The wolf holds its state, and hands itself to it:
+
+```ts
+import { Events, on, Simulated, simulate, viewCall } from "@purrnet/cheetah";
+import { howling } from "./sounds.js";
+import { WanderState, type WolfState } from "./wolf-state.js";
+
+export class Wolf extends Simulated {
+    seesPrey = false;
+    speed = 0;
+    state: WolfState | null = null;
+
+    @on(Events.EarlySpawned) begin(): void {
+        this.changeState(new WanderState());
+    }
+
+    @simulate think(): void {
+        this.state?.tick(this);
+    }
+
+    changeState(next: WolfState): void {
+        this.state?.exit(this);
+        this.state = next;
+        this.state.enter(this);
+    }
+
+    @viewCall howl(): void {
+        howling.play();
+    }
+}
+```
+
+Changing state replaces the state object at once. A method that changes its state's own fields can't use `this` after
+`changeState` (`PTS0002`): `return` right after the change, or do that work before it.
+
+- Ask which state is on with `instanceof`: `this.state instanceof HuntState`. The page can too: what it reads is an
+  object of that class, with its methods.
+- An interface does in place of the base class: `class HuntState implements WolfState`.
+- States that keep what they remember between visits can be made once, in a list, with a number that says which is on:
+  `this.states[this.current]!.tick(this)`. A state's method may change that number, and not the list.
+- Fields of one name in two of the classes need the same type. A method that overrides another takes and gives the
+  same types.
+- The classes can't have type parameters (`State<T>`), setters or `#private` fields.
+
 ## A machine to use again
 
 Write the machine as a small class, and give an object as many as it needs:
@@ -72,7 +156,7 @@ export class Machine {
 export enum Walk { Stand, Run }
 export enum Bite { Ready, Rest }
 
-export class Wolf extends Simulated {
+export class Bear extends Simulated {
     walk = new Machine();
     bite = new Machine();
     seesPrey = false;
@@ -95,7 +179,7 @@ export class Wolf extends Simulated {
 The class needs nothing from Cheetah: its fields are rolled back with the object that has it. A method can be handed
 that object, `this.brain.tick(this)`, and change it. A list or a `Map` holds them too: `this.brains[i]!.go(next)`.
 
-- It can't extend a class, be abstract or have type parameters (`PTS0001`).
+- It can't have type parameters (`PTS0001`).
 - Each belongs to the field, list or `Map` it is in. `const walk = this.walk` is refused (`PTS0002`): write `this.walk`
   where you use it.
 - A method called on one in a list can't change that list. Return what to change, and change it after the call.

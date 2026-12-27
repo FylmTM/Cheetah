@@ -218,7 +218,14 @@ export default function purr(options: PurrOptions = {}): Plugin {
         lowered = kept ? kept.lowered : frontend.lower(settings(), shared);
         if (kept) builtOnDisk = kept.built;
         const inputs = kept ? kept.inputs : BuildCache.inputs(read(frontend.inputs(lowered)));
+        const before = bindings;
         bindings = new Map([...lowered.files].map(([file, list]) => [pathKey(file), list]));
+        for (const [file, list] of server ? lowered.files : []) {
+            // Vite keeps the module of a file that didn't change, and another file's edit may have changed what it's bound to
+            const was = before.get(pathKey(file));
+            if (!was || JSON.stringify(was) === JSON.stringify(list)) continue;
+            for (const mod of server!.moduleGraph.getModulesByFile(file.replace(/\\/g, "/")) ?? []) server!.moduleGraph.invalidateModule(mod);
+        }
         texts = new Map([...lowered.texts].map(([file, text]) => [pathKey(file), text]));
         const names = [...lowered.files.values()].flat().filter(b => b.kind === "simulated").map(b => b.name);
         extendsKnown = names.length ? new RegExp(`\\bextends\\s+(${names.join("|")})\\b`) : null;
@@ -486,7 +493,7 @@ export default function purr(options: PurrOptions = {}): Plugin {
                 s.overwrite(start, body, `static { __purrLocal(this, ${key}, ${JSON.stringify(args)}, ${isStatic}, ${page}); } ${track}`);
             }
             if (c.kind === "plain") {
-                lines.push(`__purrBindPlain(${c.name}, ${JSON.stringify(c.name)});`);
+                lines.push(`__purrBindPlain(${c.name}, ${JSON.stringify(c.name)}${c.family ? `, ${JSON.stringify(c.family)}` : ""});`);
                 continue;
             }
             if (c.kind === "event") {
@@ -594,14 +601,19 @@ export default function purr(options: PurrOptions = {}): Plugin {
 
         async transform(code, id) {
             if (id.startsWith("\0")) return null;
-            if (authenticator && pathKey(id) === pathKey(join(out, "game.js"))) return `${code}\n${authenticator}`;
+            if (pathKey(id) === pathKey(join(out, "game.js"))) {
+                if (building) await building;
+                const families = Object.keys(lowered?.families ?? {}).length ? 'import { bindFamilies as __purrBindFamilies } from "@purrnet/cheetah/binding";\n' +
+                    `__purrBindFamilies(game, ${JSON.stringify(lowered!.families)});\n` : "";
+                return authenticator || families ? `${code}\n${families}${authenticator}` : null;
+            }
             if (!/\.(m|c)?tsx?(\?|$)/.test(id)) return null;
             if (building) await building;
             const key = pathKey(id);
             // A file saved since the last lowering (or a new one with a simulated class) is lowered again first, so
             // its classes are where its code has them
-            const lowered = texts.get(key);
-            if (lowered === undefined ? maySimulate(code) : lowered !== code) await build();
+            const known = texts.get(key);
+            if (known === undefined ? maySimulate(code) : known !== code) await build();
             const classes = bindings.get(key);
             if (!classes?.length) return null;
             if (texts.get(key) !== code) {

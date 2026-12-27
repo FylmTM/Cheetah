@@ -1,0 +1,306 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "plain-families";
+}
+
+scene Main { }
+
+component Prey
+{
+    int hp = 5;
+}
+
+component Wolf
+{
+    WolfState state = WolfState { kind = 1, heading = float3(0, 0, 1) };
+    WolfState before = WolfState { kind = 3, left = 4.0, naps = 1 };
+    int changes;
+    int howls;
+    int total;
+    string said;
+    float pace;
+}
+
+component Pack
+{
+}
+
+void Prey_hurt(int by) given (mut Prey purrSelf, Entity<Prey> purrEntity)
+{
+    purrSelf.hp -= by;
+    if (purrSelf.hp <= 0)
+    {
+        purrEntity.Destroy();
+    }
+}
+
+void Wolf_changeState(WolfState next) given (mut Wolf purrSelf, Entity<Wolf> purrEntity)
+{
+    WolfState_exit_any(purrSelf.state, purrEntity);
+    purrSelf.state = next;
+    WolfState_enter_any(purrSelf.state, purrEntity);
+    if (next.kind == 0 || next.kind == 3)
+    {
+        purrSelf.changes -= 1;
+    }
+}
+
+/// One that is entered before it's kept.
+void Wolf_change(WolfState next) given (mut Wolf purrSelf, Entity<Wolf> purrEntity)
+{
+    WolfState_enter_any(next, purrEntity);
+    purrSelf.state = next;
+}
+
+Entity<Prey> Wolf_nearest(float within) given (Transform purrTransform, query (with Prey) purrAllPrey, World purrWorld)
+{
+    mut Entity<Prey> best = default;
+    mut float far = within;
+    foreach (var purrRow1 in purrAllPrey)
+    {
+        float away = Math.Length((purrWorld.Get<Transform>(purrRow1.entity).localPosition - purrTransform.localPosition));
+        if (away >= far)
+        {
+            continue;
+        }
+        far = away;
+        best = purrRow1.entity;
+    }
+    return best;
+}
+
+[Tick]
+system Wolf_tick(mut Wolf purrSelf, Time purrTime, World purrWorld)
+{
+    WolfState_tick_any(purrSelf.state, this, purrTime.delta);
+    purrSelf.said = (purrSelf.state.kind != 0 ? WolfState_label_any(purrSelf.state) : "nothing");
+    purrSelf.pace = (purrSelf.state.kind != 0 ? WolfState_speed_any(purrSelf.state) : 0.0);
+    if (purrSelf.state.kind == 0)
+    {
+        Wolf_change(WolfState { kind = 1, heading = float3(0, 0, 1) });
+    }
+    if (purrSelf.state.kind == 2 && purrWorld.Exists(purrSelf.state.prey))
+    {
+        purrSelf.total += 1;
+    }
+    if (purrSelf.state.kind != 0 && purrSelf.state.timer > 3.0)
+    {
+        Wolf_changeState(WolfState { });
+    }
+    WolfState next = purrSelf.total > 10 ? Rest_constructor(1.0) : WolfState { };
+    if (next.kind != 0)
+    {
+        Wolf_changeState(next);
+    }
+}
+
+event(PlayerJoined _e) Pack_joined()
+{
+    Spawn(Prey, Transform { localPosition = float3(4.0, 0.0, 0.0) });
+    Spawn(Wolf, Transform { localPosition = float3(0.0, 0.0, 0.0) });
+    Spawn(Wolf { state = Hunt_constructor(default, 2.0), before = Rest_constructor(1.0) }, Transform);
+    Spawn(Wolf { state = WolfState { } }, Transform);
+}
+
+/// WolfState.exit: the body of the class it's of
+void WolfState_exit_any(WolfState purrMe, Entity<Wolf> _wolf)
+{
+    if (purrMe.kind == 1 || purrMe.kind == 3) WolfState_exit(purrMe, _wolf);
+    else if (purrMe.kind == 2) Hunt_exit(purrMe, _wolf);
+}
+
+/// WolfState.enter: the body of the class it's of
+void WolfState_enter_any(WolfState purrMe, Entity<Wolf> wolf)
+{
+    if (purrMe.kind == 1 || purrMe.kind == 3) WolfState_enter(purrMe, wolf);
+    else if (purrMe.kind == 2) Hunt_enter(purrMe, wolf);
+}
+
+/// WolfState.tick: the body of the class it's of
+void WolfState_tick_any(mut WolfState purrMe, Entity<Wolf> wolf, float dt)
+{
+    if (purrMe.kind == 1) Wander_tick(purrMe, wolf, dt);
+    else if (purrMe.kind == 2) Hunt_tick(purrMe, wolf, dt);
+    else if (purrMe.kind == 3) Rest_tick(purrMe, wolf, dt);
+}
+
+/// WolfState.label: the body of the class it's of
+string WolfState_label_any(WolfState purrMe)
+{
+    if (purrMe.kind == 1 || purrMe.kind == 3) return WolfState_label(purrMe);
+    if (purrMe.kind == 2) return Hunt_label(purrMe);
+    return "";
+}
+
+/// WolfState.speed: the body of the class it's of
+float WolfState_speed_any(WolfState purrMe)
+{
+    if (purrMe.kind == 1) return Wander_speed(purrMe);
+    if (purrMe.kind == 2) return Hunt_speed(purrMe);
+    if (purrMe.kind == 3) return Rest_speed(purrMe);
+    return 0.0;
+}
+
+WolfState Rest_constructor(float seconds)
+{
+    mut WolfState purrMe = WolfState { kind = 3 };
+    Timed_constructor_run(purrMe, seconds);
+    purrMe.naps = 1;
+    return purrMe;
+}
+
+WolfState Hunt_constructor(Entity<Prey> prey, float pace)
+{
+    mut WolfState purrMe = WolfState { kind = 2 };
+    Hunt_constructor_run(purrMe, prey, pace);
+    return purrMe;
+}
+
+void WolfState_exit(WolfState purrMe, Entity<Wolf> _wolf)
+{
+}
+
+void Hunt_exit(WolfState purrMe, Entity<Wolf> wolf) given (mut World purrWorld)
+{
+    purrWorld.Edit<Wolf>(wolf, purrEdit1)
+    {
+        purrEdit1.total += purrMe.bites;
+    }
+}
+
+void WolfState_enter(WolfState purrMe, Entity<Wolf> wolf) given (mut World purrWorld)
+{
+    purrWorld.Edit<Wolf>(wolf, purrEdit1)
+    {
+        purrEdit1.changes += 1;
+    }
+}
+
+void Hunt_enter(WolfState purrMe, Entity<Wolf> wolf) given (mut World purrWorld)
+{
+    WolfState_enter(purrMe, wolf);
+    purrWorld.Edit<Wolf>(wolf, purrEdit1)
+    {
+        purrEdit1.howls += 1;
+    }
+}
+
+void Wander_tick(mut WolfState purrMe, Entity<Wolf> wolf, float dt) given (mut World purrWorld)
+{
+    float3 purrValue1 = (purrWorld.Get<Transform>(wolf).localPosition + (purrMe.heading * (Wander_speed(purrMe) * dt)));
+    purrWorld.Edit<Transform>(wolf, purrEdit1)
+    {
+        purrEdit1.localPosition = purrValue1;
+    }
+    Entity<Prey> near = (Wolf_nearest(10.0) at wolf);
+    if (purrWorld.Exists(near))
+    {
+        Wolf_changeState(Hunt_constructor(near, 5.0)) at wolf;
+        return;
+    }
+    if (WolfState_wait(purrMe, dt))
+    {
+        purrMe.timer = 0.0;
+        purrMe.heading = (purrMe.heading * -1.0);
+    }
+}
+
+void Hunt_tick(mut WolfState purrMe, Entity<Wolf> wolf, float dt) given (mut World purrWorld)
+{
+    if (!purrWorld.Exists(purrMe.prey) || !purrWorld.Has<Prey>(purrMe.prey))
+    {
+        Wolf_changeState(WolfState { }) at wolf;
+        return;
+    }
+    float3 step = (purrWorld.Get<Transform>(purrMe.prey).localPosition - purrWorld.Get<Transform>(wolf).localPosition);
+    if (Math.Length(step) < 1.0)
+    {
+        purrMe.bites += 1;
+        Prey_hurt(1) at purrMe.prey;
+        if (purrMe.bites == 3)
+        {
+            Wolf_changeState(Rest_constructor(2.0)) at wolf;
+        }
+        return;
+    }
+    float3 purrValue1 = (purrWorld.Get<Transform>(wolf).localPosition + (Math.Normalize(step) * (Hunt_speed(purrMe) * dt)));
+    purrWorld.Edit<Transform>(wolf, purrEdit1)
+    {
+        purrEdit1.localPosition = purrValue1;
+    }
+}
+
+void Rest_tick(mut WolfState purrMe, Entity<Wolf> wolf, float dt)
+{
+    if (Timed_done(purrMe, dt))
+    {
+        Wolf_changeState(WolfState { kind = 1, heading = float3(0, 0, 1) }) at wolf;
+    }
+}
+
+string WolfState_label(WolfState purrMe)
+{
+    return "wolf";
+}
+
+string Hunt_label(WolfState purrMe)
+{
+    return "hunting (" + (purrMe.bites) + ")";
+}
+
+float Wander_speed(WolfState purrMe)
+{
+    return 2.0;
+}
+
+float Hunt_speed(WolfState purrMe)
+{
+    return purrMe.pace;
+}
+
+float Rest_speed(WolfState purrMe)
+{
+    return 0.0;
+}
+
+void Timed_constructor_run(mut WolfState purrMe, float seconds)
+{
+    purrMe.left = seconds;
+}
+
+void Hunt_constructor_run(mut WolfState purrMe, Entity<Prey> prey, float pace)
+{
+    purrMe.prey = prey;
+    purrMe.pace = pace;
+    purrMe.timer = -1.0;
+}
+
+/// Changes itself.
+bool WolfState_wait(mut WolfState purrMe, float dt)
+{
+    purrMe.timer += dt;
+    return purrMe.timer > 1.0;
+}
+
+bool Timed_done(mut WolfState purrMe, float dt)
+{
+    purrMe.left -= dt;
+    return purrMe.left <= 0.0;
+}
+
+/// What a wolf is doing.
+struct WolfState
+{
+    /// Which it is: 1 for Wander, 2 for Hunt, 3 for Rest, 0 for null. The fields are every class's, zero where its class has none
+    [Kind("Wander", "Hunt", "Rest")] int kind;
+    /// How long it has been.
+    float timer;
+    float3 heading;
+    int bites;
+    Entity<Prey> prey;
+    float pace;
+    float left;
+    int naps;
+}
