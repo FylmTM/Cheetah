@@ -3046,6 +3046,7 @@ purr_e2e_test(long_constants) # List constants of thousands of numbers, the pack
 purr_e2e_test(settings SOURCES e2e/settings.purr e2e/settings_more.purr) # Several blocks, in two files, are one list
 purr_e2e_test(profile SOURCES e2e/profile.purr e2e/profile_combat.purr) # What ticks and frames say to a host's profiler
 purr_e2e_test(handover)
+purr_e2e_test(upload_lost)
 purr_e2e_test(players) # 270 loopback players, including indices beyond a byte
 purr_e2e_test(players_ceiling) # Exact shared ceiling, sparse highest-slot connection and recovery
 purr_e2e_test(delta)

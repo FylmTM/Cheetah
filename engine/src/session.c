@@ -339,6 +339,7 @@ static double timeout_of(const purr_game *game, const uint32_t said)
 #define HELLO_EVERY 0.2 // Seconds between HELLOs until the server answers
 #define WAITS 960.0     // The parts of a second a server says an input's wait in: a 16th of a 60th
 #define WAIT_MOST 30000 // The longest wait it says, either way...
+#define SILENT_SECONDS 0.1 // How long after a player was last heard what it sends is lost, rather than late (gone_quiet)
 #define WAIT_UNKNOWN (-WAIT_MOST - 1) // ...and what it says while it has none of the player's inputs to go by
 #define EARLY_FRAME (1.0 / 60.0) // Seconds a client that joins a room starts its inputs earlier by, until it knows how long they wait
 #define EARLY_LOOK 2.0  // Seconds a client hears how long its inputs wait before it sends them later
@@ -1545,6 +1546,7 @@ typedef struct connection {
     // among them: how late it is goes by this. None before its first, as a
     // player who's still being sent the world has no tick to sample one for.
     uint32_t newest_sent;
+    uint32_t heard_from; // The tick that was next as it was heard again after it had gone quiet
     bool sent_input;
     uint32_t *input_tick;
     uint16_t *input_size;
@@ -3648,6 +3650,20 @@ static void frames_had(const purr_server *s, connection *c, const uint32_t frame
     }
 }
 
+// A player that turned down the world it was sent, as its own is fine: it was thought to be too far behind while nothing it
+// sent came. The ticks from the last it has go to it again, if they're all kept. Taken to have the world's tick, it was
+// sent none before that one, and stood still until it was sent a world again, four seconds later.
+static void resume_ticks(const purr_server *s, connection *c, const uint32_t frame_ack, const uint64_t mask)
+{
+    if (s->game->client_state || frame_ack >= c->frame_ack || s->tick - frame_ack >= s->w.history) return;
+    for (uint32_t tick = frame_ack; tick < c->frame_ack; tick++) {
+        const stored_frame *f = &s->frames[tick % s->w.history];
+        if (f->tick != tick || !f->data) return;
+    }
+    c->frame_ack = frame_ack;
+    c->frame_mask = mask;
+}
+
 // How many datagrams in a row a tick has to go in for it to be lost in all of
 // them no more than once in FRAME_LOST_ONE_IN, where `lost` of `sent` are
 static uint8_t copies_for(const uint32_t lost, const uint32_t sent)
@@ -3713,6 +3729,14 @@ static void servers_read(connection *c, const uint16_t echo, const uint8_t read)
     const uint8_t soon = copies_for(c->soon_lost, LOSS_SOON);
     if (soon > c->frame_copies) c->frame_copies = soon;
     if (c->soon_sent >= LOSS_SOON) c->soon_sent = c->soon_lost = 0;
+}
+
+// Whether nothing at all has come from a player for longer than its packets, one a tick, are apart. A slow match's are
+// further apart than SILENT_SECONDS.
+static bool gone_quiet(const purr_server *s, const connection *c)
+{
+    const double apart = 3.0 / (double)s->desc.tick_rate;
+    return s->now - c->last_heard > (apart > SILENT_SECONDS ? apart : SILENT_SECONDS);
 }
 
 static void on_client(purr_server *s, connection *c, purr_reader *r)
@@ -3871,6 +3895,7 @@ static void on_client(purr_server *s, connection *c, purr_reader *r)
     // Whether it wants the world goes by the newest it sent: an older one can come late
     const bool newest = (int16_t)(uint16_t)(their_time - c->their_time) >= 0;
     const bool wants = (flags & CLIENT_WANTS_WORLD) != 0;
+    if (gone_quiet(s, c)) c->heard_from = s->tick;
     c->last_heard = s->now;
     if (newest) {
         if (asset_pack) memcpy(c->asset_pack, asset_pack, 32);
@@ -3960,7 +3985,9 @@ static void on_client(purr_server *s, connection *c, purr_reader *r)
                    // wrote before it heard of it says nothing about it, and stopping on that left it with neither
                    // the world nor the ticks before it, for good
                    || (newest && !wants && (!c->sending_world || c->welcome_heard))) {
+            const bool refused = c->sending_world && c->chunk_ack < c->chunk_count;
             stop_sending(s, c); // It has the world, or one that needs nothing: ticks from here
+            if (refused) resume_ticks(s, c, frame_ack, frame_mask);
         }
     }
     if (s->game->client_state && repair_tick && newest) {
@@ -4750,6 +4777,11 @@ uint64_t purr_server_cookie(const purr_server *s, const purr_player_id player)
 // come two ticks late is two ticks late, however long that has gone on. Of the
 // ticks one update runs, the least is what's told.
 //
+// A player who isn't heard at all (gone_quiet) is told nothing, and once it is again, the ticks that ran meanwhile
+// don't count: what it sent for them is lost, not late, and its clock may be right. Told it was later with each of them, a
+// player whose line was gone for a second put its clock a second ahead, and what it did from then on got into the match a
+// second later.
+//
 // A player who has sent no input yet is told nothing: the ticks that run while
 // its world is on its way are ticks it couldn't have sampled an input for, and
 // counting them as late by as long as the world took had a client that joined
@@ -4759,8 +4791,14 @@ static void note_wait(purr_server *s, connection *c, const uint32_t tick, const 
     double wait;
     if (has) wait = clock_of(&s->desc.transports[c->transport], s->now) - c->input_arrived[tick % s->w.inputs];
     else if (!c->sent_input) return;
-    else if (c->newest_sent <= tick) wait = -(double)(tick + 1u - c->newest_sent) / (double)s->desc.tick_rate;
-    else return; // A newer one came: this one went missing, which sending earlier doesn't mend
+    else if (c->newest_sent <= tick) {
+        if (gone_quiet(s, c)) {
+            c->waited_known = c->waited_acked_valid = false;
+            return;
+        }
+        const uint32_t from = c->heard_from > c->newest_sent ? c->heard_from : c->newest_sent;
+        wait = from <= tick ? -(double)(tick + 1u - from) / (double)s->desc.tick_rate : 0.0;
+    } else return; // A newer one came: this one went missing, which sending earlier doesn't mend
     const double parts = wait * WAITS + 1e-4;
     int32_t waited = parts <= -(double)WAIT_MOST ? -WAIT_MOST : parts >= (double)WAIT_MOST ? WAIT_MOST : (int32_t)parts;
     if ((double)waited > parts) waited--; // Down, under 0 too: never more than it waited

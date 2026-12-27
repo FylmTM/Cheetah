@@ -1,0 +1,29 @@
+// What a player sends is lost for a while, though it hears the host: once the line is back, the match has what the
+// player does now about as soon as after losing both ways, and the player's clock hasn't run ahead meanwhile.
+
+settings
+{
+    tickRate = 30;
+}
+
+input Pad
+{
+    int count; // One more every frame of its machine
+}
+
+component Hand
+{
+    int count; // The last its player's input said
+}
+
+scene Main { }
+
+event(PlayerJoined joined) Join()
+{
+    Spawn(Hand { }, Owner { player = joined.player });
+}
+
+system Hold(Pad pad, mut Hand hand, with Owner)
+{
+    hand.count = pad.count;
+}
