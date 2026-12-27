@@ -168,6 +168,7 @@ const written = () => copies().map(path => statSync(join(staged, path), { bigint
 const first = written();
 await stage();
 assert.deepEqual(written(), first, "nothing changed, and nothing is written");
+await new Promise(done => setTimeout(done, 20)); // Past one step of the clock files are timed by, or the new time is the old one
 put("A.purr", one("A", 2));
 assert.equal((await stage()).code, 0);
 assert.deepEqual(written().map((t, i) => t === first[i]), [false, true, true, true]);
