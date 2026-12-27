@@ -1,0 +1,19 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "int.Heroes.Hero", "class": "int.Heroes.Hero", "file": "Hero.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "health", "key": "health", "kind": "state", "serialized": true, "shape": 0, "default": "3" },
+        { "name": "rank", "key": "rank", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "int.Heroes.Hero_Rise", "method": "Rise", "kind": "simulate", "line": 12 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "struct", "type": "int.Rank", "fields": [{ "name": "level", "key": "level", "shape": 0 }] }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "int.Ranks", "class": "int.Ranks", "file": "Rank.cs", "line": 11, "methods": [{ "purr": "int.Ranks_Setup", "method": "Setup", "kind": "on", "line": 14 }], "commands": [] }
+  ] }

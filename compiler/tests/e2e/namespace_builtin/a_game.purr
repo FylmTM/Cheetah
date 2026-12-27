@@ -1,0 +1,72 @@
+// Namespaces named as something the language has: what the language has there is still
+// its own, and what else they declare is theirs.
+using Ranges;
+
+scene Main { }
+
+singleton Seen
+{
+    int twice;
+    int most;
+    int package;
+    int nested;
+    int mode;
+    int whole;
+    bool sharded;
+    bool owned;
+    int rolled;
+    Shards.on kept;
+}
+
+namespace Math
+{
+    const int LIMIT = 7;
+    enum Mode { Off, On }
+    component Gauge { int value; Mode mode; }
+
+    int Twice(int x) { return x * 2; }
+    int Rolled(int sides) { return Random.NextInt(sides) + 1; }
+}
+
+namespace Math.Fine
+{
+    int Half(int x) { return x / 2; }
+}
+
+namespace Shards
+{
+    // A type may have the name of what the language has in `Shards`, which stays what a value is
+    struct on { int value; }
+
+    int Twice(int x) { return x * 20; }
+}
+
+namespace Visibility
+{
+    int Twice(int x) { return x * 200; }
+}
+
+event(EarlySpawned spawned) Begin(with Main)
+{
+    Spawn(Math.Gauge { value = 4, mode = Math.Mode.On });
+}
+
+// Not a constant, though it is in `Math`: what it rolls is this system's
+int Rolled()
+{
+    return Math.Rolled(1);
+}
+
+system Look(Math.Gauge gauge, mut Seen seen)
+{
+    seen.twice = Math.Twice(gauge.value) + Shards.Twice(gauge.value) + Visibility.Twice(gauge.value);
+    seen.most = Math.LIMIT + Math.Min(3, 9);
+    seen.package = Ranges.Largest(1, 2);
+    seen.nested = Math.Fine.Half(8);
+    seen.mode = Math.Mode(1) == gauge.mode ? 1 : 0;
+    seen.whole = int(Math.Floor(Math.PI));
+    seen.sharded = Shards.on;
+    seen.owned = Shards.Owns(this);
+    seen.rolled = Rolled();
+    seen.kept = Shards.on { value = 5 };
+}

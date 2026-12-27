@@ -20,7 +20,9 @@ namespace PurrNet.Cheetah.CSharp
 {
     public sealed partial class Lowerer
     {
-        // A namespace is emitted once. Only its first segment competes with built-in names.
+        // A namespace is emitted once. A word of Purr's can only start one written `@word`, which its types' names,
+        // as the host asks for them, would not have; after a `.` it is a name like any other. What the language has
+        // built in (`Shards`) may start one: purrc tells the two apart.
         void CheckNamespace(INamespaceSymbol ns, string emitted, SyntaxToken fallback)
         {
             for (int end = emitted.Length; end > 0 && ns != null && !ns.IsGlobalNamespace; ns = ns.ContainingNamespace)
@@ -31,7 +33,6 @@ namespace PurrNet.Cheetah.CSharp
                     : start != 0 ? null
                     : part.StartsWith("purr_", StringComparison.Ordinal) ? "Names starting with `purr_` are reserved for generated code."
                     : PurrWords.Words.Contains(part) ? $"It is a reserved word there. Rename it, for example to `Game{Capitalize(part)}`."
-                    : PurrWords.Builtin.Contains(part) ? $"It is a built-in name there. Rename it, for example to `Game{Capitalize(part)}`."
                     : null;
                 if (why != null)
                 {

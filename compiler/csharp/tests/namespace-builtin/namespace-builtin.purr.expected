@@ -1,0 +1,81 @@
+scene Main { }
+
+namespace Shards
+{
+    component on
+    {
+        bool seen;
+    }
+
+    component Gun
+    {
+        int ammo;
+        Mode mode;
+        Entity held;
+    }
+
+    event Fired
+    {
+        int count;
+    }
+
+    enum Mode
+    {
+        Idle,
+        Firing,
+    }
+
+    int Rules_Clip(int ammo)
+    {
+        return ammo > Rules_Most ? Rules_Most : ammo;
+    }
+
+    const int Rules_Most = 30;
+}
+
+namespace Shards.Weapons
+{
+    component Rack
+    {
+        int guns;
+    }
+
+    event(EarlySpawned) Racks_Setup(with Main)
+    {
+        Spawn(Shards.Gun { ammo = 40 }, Rack { guns = 1 }, Shards.on);
+    }
+
+    command(int ammo) Racks_Refill(mut Shards.Gun gun, with ownership)
+    {
+        gun.ammo = Shards.Rules_Clip(ammo);
+    }
+
+    [Tick]
+    system Racks_Fire(mut Shards.Gun gun)
+    {
+        if (Shards.on && !Shards.Owns(gun.held)) return;
+        gun.ammo = Shards.Rules_Clip(gun.ammo) - 1;
+        gun.mode = Shards.Mode.Firing;
+        this.Send(Shards.Fired { count = 1 });
+    }
+}
+
+namespace Yard
+{
+    singleton Total
+    {
+        int fired;
+    }
+
+    [Tick]
+    system Scores_Mark(mut Shards.on part)
+    {
+        part.seen = true;
+    }
+
+    event(Shards.Fired fired) Scores_Heard(mut Shards.Gun gun, mut Total total)
+    {
+        total.fired += Shards.Rules_Clip(fired.count) + Shards.Rules_Most;
+        gun.mode = Shards.Mode((total.fired % 2));
+    }
+}

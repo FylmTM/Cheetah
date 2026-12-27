@@ -1,8 +1,8 @@
 using PurrNet.Cheetah;
 
-namespace Storage // expect: PCS0038
+namespace component // expect: PCS0038
 {
-    public partial class BadStorage : SimulatedIdentity
+    public partial class BadNamespace : SimulatedIdentity
     {
         public int Hp;
 

@@ -538,6 +538,7 @@ static int first_c_named(const decl_index *index, const char *bytes, const size_
 }
 
 static decl *find_in(const program *prog, str ns, str name, name_kind kind);
+static bool is_builtin_name(str name);
 
 // Where purr unity declares a project's prefabs and scenes, each in a namespace of its folders under one of these
 static const char *const folder_roots[] = {"UnityEngine.Prefabs", "UnityEngine.Scenes", "UnityEngine.SceneContents"};
@@ -9917,6 +9918,75 @@ static type check_flags_test(checker *c, expr *e, const type flags)
     return T_BOOL_;
 }
 
+// Shards.Rules_Twice(2), of a game's `namespace Shards`: whether `owner`, a name the language has too, is here the
+// namespace that declares `name`. What the language has there (Shards.Owns) stays its own, whatever the game declares,
+// and a package's code never means the game's.
+static bool names_own_member(const checker *c, const expr *owner, const str name)
+{
+    if (owner->kind != E_NAME || find_local(c, owner->name) || find_param(c, owner->name) || field_in_scope(c, owner->name)
+        || !is_builtin_name(owner->name)) return false;
+    static const name_kind kinds[] = {NAME_FUNCTION, NAME_TYPE, NAME_CONST, NAME_ASSET};
+    for (size_t i = 0; i < sizeof kinds / sizeof kinds[0]; i++) {
+        const decl *const d = find_in(c->prog, owner->name, name, kinds[i]);
+        if (d) return !builtin_has(owner->name, name) && !(games_own(d) && c->unit && c->unit->src && c->unit->src->package);
+    }
+    return false;
+}
+
+// Combat.Heal(...): a function in a namespace, or an enum or a command there. False where the object names none.
+static bool check_namespaced_call(checker *c, expr *e, type *out)
+{
+    const expr *root = chain_root(e->object);
+    str ns;
+    if (root->kind == E_NAME && !find_local(c, root->name) && !find_param(c, root->name)
+        && !field_in_scope(c, root->name) && qualified_text(e->object, &ns) && is_namespace(c->prog, ns)) {
+        char *text = arena_alloc((size_t)ns.len + (size_t)e->name.len + 2);
+        memcpy(text, ns.ptr, (size_t)ns.len);
+        text[ns.len] = '.';
+        memcpy(text + ns.len + 1, e->name.ptr, (size_t)e->name.len);
+        const str qualified = {text, ns.len + 1 + e->name.len};
+        decl *const fn = find_named(c, qualified, e->at, NAME_FUNCTION);
+        if (fn) {
+            mark_namespaces(e->object);
+            *out = check_function_call(c, e, fn);
+            return true;
+        }
+        // Combat.Stance(2): an enum in a namespace, converting an int.
+        decl *const named = find_type(c, qualified, e->at);
+        if (named && named->kind == DECL_EVENT && named->is_command) { // Shop.Buy(1): a command there, for no entity named
+            refuse_type_args(e, named);
+            mark_namespaces(e->object);
+            e->command_namespace = e->object;
+            e->kind = E_CALL;
+            e->object = NULL;
+            *out = check_command_call(c, e, named);
+            return true;
+        }
+        if (named && named->kind == DECL_ENUM) {
+            refuse_type_args(e, named);
+            mark_namespaces(e->object);
+            *out = check_enum_conversion(c, e, named);
+            return true;
+        }
+        if (!named && !is_namespace(c->prog, qualified)) { // Nothing there to call: maybe misspelled
+            mark_namespaces(e->object);
+            for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
+            diag_error(e->at, "namespace '" STR_FMT "' has no function '" STR_FMT "'", STR_ARG(ns), STR_ARG(e->name));
+            suggestion s = suggest_start(e->name);
+            for (int i = 0; i < c->prog->decls.count; i++) {
+                const decl *other = c->prog->decls.items[i];
+                if ((other->kind == DECL_FUNCTION || other->kind == DECL_ENUM) && str_eq(decl_ns(other), ns)) {
+                    suggest_consider(&s, other->name);
+                }
+            }
+            suggest_note(&s);
+            *out = T_ERR;
+            return true;
+        }
+    }
+    return false;
+}
+
 static type check_method(checker *c, expr *e)
 {
     // A qualified primitive alias's constructor has the parser's method form.
@@ -9934,6 +10004,8 @@ static type check_method(checker *c, expr *e)
         if (e->type_alias && e->type_alias->alias_type.kind == TY_GRID) return check_new_grid(c, e, e->type_alias->alias_type);
     }
     alias_receiver(c, e);
+    type namespaced;
+    if (names_own_member(c, e->object, e->name) && check_namespaced_call(c, e, &namespaced)) return namespaced;
     if (visibility_owner(c, e->object, "Visibility") || visibility_owner(c, e->object, "Audience"))
         return check_visibility_static(c, e);
     if (storage_call(c, e)) return check_storage_static(c, e);
@@ -10133,51 +10205,7 @@ static type check_method(checker *c, expr *e)
         return result;
     }
 
-    // Combat.Heal(...): a function in a namespace.
-    const expr *root = chain_root(e->object);
-    str ns;
-    if (root->kind == E_NAME && !find_local(c, root->name) && !find_param(c, root->name)
-        && !field_in_scope(c, root->name) && qualified_text(e->object, &ns) && is_namespace(c->prog, ns)) {
-        char *text = arena_alloc((size_t)ns.len + (size_t)e->name.len + 2);
-        memcpy(text, ns.ptr, (size_t)ns.len);
-        text[ns.len] = '.';
-        memcpy(text + ns.len + 1, e->name.ptr, (size_t)e->name.len);
-        const str qualified = {text, ns.len + 1 + e->name.len};
-        decl *const fn = find_named(c, qualified, e->at, NAME_FUNCTION);
-        if (fn) {
-            mark_namespaces(e->object);
-            return check_function_call(c, e, fn);
-        }
-        // Combat.Stance(2): an enum in a namespace, converting an int.
-        decl *const named = find_type(c, qualified, e->at);
-        if (named && named->kind == DECL_EVENT && named->is_command) { // Shop.Buy(1): a command there, for no entity named
-            refuse_type_args(e, named);
-            mark_namespaces(e->object);
-            e->command_namespace = e->object;
-            e->kind = E_CALL;
-            e->object = NULL;
-            return check_command_call(c, e, named);
-        }
-        if (named && named->kind == DECL_ENUM) {
-            refuse_type_args(e, named);
-            mark_namespaces(e->object);
-            return check_enum_conversion(c, e, named);
-        }
-        if (!named && !is_namespace(c->prog, qualified)) { // Nothing there to call: maybe misspelled
-            mark_namespaces(e->object);
-            for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
-            diag_error(e->at, "namespace '" STR_FMT "' has no function '" STR_FMT "'", STR_ARG(ns), STR_ARG(e->name));
-            suggestion s = suggest_start(e->name);
-            for (int i = 0; i < c->prog->decls.count; i++) {
-                const decl *other = c->prog->decls.items[i];
-                if ((other->kind == DECL_FUNCTION || other->kind == DECL_ENUM) && str_eq(decl_ns(other), ns)) {
-                    suggest_consider(&s, other->name);
-                }
-            }
-            suggest_note(&s);
-            return T_ERR;
-        }
-    }
+    if (check_namespaced_call(c, e, &namespaced)) return namespaced;
 
     // fighter.Shop.Buy(1): a command of a namespace that isn't the code's own, for that entity
     str within = {0};
@@ -11500,6 +11528,7 @@ static type check_member(checker *c, expr *e)
         return check_method(c, e);
     }
     alias_receiver(c, e);
+    if (e->object && names_own_member(c, e->object, e->member)) return check_namespace_member(c, e);
     if (visibility_owner(c, e->object, "Audience")) {
         ensure_visibility(c->prog);
         e->object->bind = BIND_TYPE;
@@ -17416,10 +17445,13 @@ static bool is_constant(const checker *c, const expr *e)
             && all_constant(c, e);
     case E_METHOD: // Math.Max(...), and Combat.Stance(2)
         if ((str_eq_c(e->name, "Count") || str_eq_c(e->name, "Values")) && named_enum(c, e->object)) return all_constant(c, e);
-        return ((e->object->kind == E_NAME && builtin_owner(e->object->name)) || converted_enum(c, e)
+        return ((e->object->kind == E_NAME && builtin_owner(e->object->name) && !names_own_member(c, e->object, e->name))
+                || converted_enum(c, e)
                 || constant_alias_call(c, e)) && all_constant(c, e);
     case E_MEMBER: // Checking tells a member of an enum or a constant from anything else
-        return e->enum_shorthand || (e->object->kind == E_NAME && builtin_owner(e->object->name)) || is_constant(c, e->object) || names_only(e);
+        return e->enum_shorthand || (e->object->kind == E_NAME && builtin_owner(e->object->name)
+                                     && !names_own_member(c, e->object, e->member))
+            || is_constant(c, e->object) || names_only(e);
     case E_LITERAL:
         for (int i = 0; i < e->inits.count; i++) { // null: the nothing of a T? field, which checking the literal tells
             const expr *value = e->inits.items[i].value;
@@ -22750,6 +22782,13 @@ static void collect_decls(program *prog)
                                                                     || str_eq_c(d->name, "void")))) {
                 diag_error(d->at, "'" STR_FMT "' is a built-in name. Rename it", STR_ARG(d->name));
             }
+            // Max in a `namespace Math`: Math.Max would still be the language's. An enum and a command are called as a
+            // function is (Math.Max(1)), and any other type's name is only a type's
+            if ((is_kind(d, NAME_FUNCTION) || is_kind(d, NAME_CONST) || is_kind(d, NAME_ASSET) || d->kind == DECL_ENUM
+                 || (d->kind == DECL_EVENT && d->is_command))
+                && is_builtin_name(ns) && builtin_has(ns, d->name)) {
+                diag_error(d->at, "'" STR_FMT "' is a built-in name. Rename it", STR_ARG(d->qualified));
+            }
             // The World a system takes, 'World world': a game's own goes in a namespace
             if (ns.len == 0 && str_eq_c(d->name, "World") && is_kind(d, NAME_TYPE)) {
                 diag_error(d->at, "'" STR_FMT "' is a built-in name. Rename it", STR_ARG(d->name));
@@ -24502,14 +24541,7 @@ static void check_units(const program *prog)
 {
     for (int i = 0; i < prog->units.count; i++) {
         const unit *u = prog->units.items[i];
-        const bool inside = u->outer && u->outer->ns.len > 0;
         if (u->ns.len > 0) {
-            const char *dot = memchr(u->ns.ptr, '.', (size_t)u->ns.len);
-            const str root = {u->ns.ptr, dot ? (int)(dot - u->ns.ptr) : u->ns.len};
-            const bool own = u->src && u->src->path && strncmp(u->src->path, "<purr>/", 7) == 0; // Purr's own: Time.Scale
-            if (!inside && !own && is_builtin_name(root)) {
-                diag_error(u->ns_at, "'" STR_FMT "' is a built-in name, so it can't be a namespace", STR_ARG(root));
-            }
             check_reserved(u->outer ? u->ns_written : u->ns, u->ns_at);
         }
         if (u->outer) continue; // Its `using`s are its file's

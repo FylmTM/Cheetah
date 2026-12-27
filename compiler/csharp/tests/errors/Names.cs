@@ -1,7 +1,8 @@
 // Names the simulation's code can't have: a type, a method or a constant named as something it has built in or with one
-// of its words, a name that starts `purr_`. Each is refused where it is declared, in C#'s terms (says.expected has the
-// words), before the simulation's compiler would say it of text nobody here wrote. Anything else may be named with a
-// word of its own (../escaped-names).
+// of its words, a name that starts `purr_`, a namespace that starts with one of those words or `purr_`. Each is refused
+// where it is declared, in C#'s terms (says.expected has the words), before the simulation's compiler would say it of
+// text nobody here wrote. Anything else may be named with a word of its own (../escaped-names), and a namespace as what
+// is built in (../namespace-builtin).
 
 using System.Collections.Generic;
 using PurrNet.Cheetah;
@@ -10,6 +11,16 @@ using UnityEngine;
 namespace system // expect: PCS0038
 {
     public struct Rank : IComponent { public int value; }
+}
+
+namespace purr_yard // expect: PCS0038
+{
+    public struct Shed : IComponent { public int value; }
+}
+
+namespace Dépôt // expect: PCS0038
+{
+    public struct Crate : IComponent { public int value; }
 }
 
 public struct ViewTime : IComponent // expect: PCS0038
