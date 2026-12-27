@@ -1,0 +1,72 @@
+import { Simulated, simulate, View, view, type i32 } from "@purrnet/cheetah";
+import { Busy, Deep, Empty, Hud, Mind, Odd, Of, type Shape } from "./kinds.js";
+
+export class Fox extends Simulated {
+    mind = new Mind();
+    other = new Mind();
+    minds: Mind[] = [];
+    named = new Map<string, Mind>();
+    deep = new Deep();
+    shape: Shape | null = null; // expect: PTS0001
+    of = new Of<i32>();
+    empty = new Empty();
+    odd = new Odd();
+    hud = new Hud();
+    busy = new Busy(4); // expect: PTS0002
+    made = new Busy(0); // expect: PTS0002
+    started = Fox.first(); // expect: PTS0002
+    static first(): Mind { return new Mind(); }
+
+    @simulate tick() {
+        this.busy = new Busy(4);
+        this.mind.twice();
+        this.mind.say();
+    }
+    @simulate share() {
+        this.mind = this.other; // expect: PTS0002
+    }
+    @simulate alias() {
+        const mind = this.mind; // expect: PTS0002
+        mind.go(1);
+    }
+    @simulate copy() {
+        this.change(this.mind);
+        Fox.first().go(1); // expect: PTS0002
+    }
+    change(mind: Mind): void {
+        mind.go(1); // expect: PTS0002
+    }
+    @simulate held() {
+        const mind = this.named.get("a")!;
+        mind.go(2); // expect: PTS0002
+    }
+    @simulate order() {
+        if (this.mind.is(1) && this.minds[0]!.go(1)) this.busy = new Busy(1); // expect: PTS0002
+    }
+    @simulate loop() {
+        for (const mind of this.minds) {
+            if (mind.go(1)) this.minds.pop(); // expect: PTS0002
+        }
+    }
+    @simulate lose() {
+        this.minds[1]!.jump(this); // expect: PTS0002
+    }
+    @simulate wait() {
+        this.mind.later(); // expect: PTS0002
+    }
+    @simulate method() {
+        const is = this.mind.is; // expect: PTS0002
+    }
+    @simulate shows() {
+        View(() => console.log(this.mind.go(1))); // expect: PTS0007
+    }
+    @view draw() {
+        this.mind.go(3); // expect: PTS0007
+        document.title = String(this.mind.since()); // expect: PTS0007
+    }
+}
+
+export function page(fox: Fox): void {
+    fox.mind.go(4); // expect: PTS0007
+    new Mind().since(); // expect: PTS0007
+}

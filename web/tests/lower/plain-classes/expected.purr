@@ -1,0 +1,317 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "plain-classes";
+}
+
+scene Main { }
+
+component Player
+{
+    int hp = 100;
+}
+
+component Zombie
+{
+    Entity<Player> target;
+    int bites;
+    Machine brain = Machine { state = State.Idle, slow = 1.0 };
+    Machine legs = Machine { state = State.Chase, slow = 0.5 };
+    List<Machine> parts = [Machine { state = State.Idle, slow = 1.0 }, Machine { state = State.Attack, slow = 1.0 }];
+    List<Slot> slots = [Slot { place = float3(0.0, 1.0, 0.0), brain = Machine { state = State.Chase, slow = 1.0 } }];
+    Map<string, Machine> byName;
+    int current;
+}
+
+/// Zombie's statics: one value of each for the match
+singleton ZombieStatics
+{
+    Machine boss = Machine { state = State.Idle, slow = 1.0 };
+}
+
+[Tick]
+system Player_walk(with Player, mut Transform purrTransform, Time purrTime)
+{
+    purrTransform.localPosition = (purrTransform.localPosition + float3(0.0, 0.0, purrTime.delta));
+}
+
+event(EarlySpawned) Zombie_started(with Main)
+{
+    Spawn(Player, Transform { localPosition = float3(0.0, 0.0, 3.0) });
+    Spawn(Zombie, Transform { localPosition = float3(0, 0, 0) });
+}
+
+bool Zombie_near(float reach) given (Zombie purrSelf, Transform purrTransform, World purrWorld)
+{
+    return purrWorld.Exists(purrSelf.target) && Math.Distance(purrWorld.Get<Transform>(purrSelf.target).localPosition, purrTransform.localPosition) < reach;
+}
+
+event(Spawned) Zombie_spawned(mut Zombie purrSelf)
+{
+    purrSelf.byName["spare"] = Machine_constructor(State.Attack, 1.0);
+    purrSelf.byName["dead"] = Machine_dead();
+    purrSelf.parts.Add(Machine_constructor(State.Idle, 1.0));
+}
+
+[Tick]
+system Zombie_tick(mut Zombie purrSelf, mut ZombieStatics purrZombieStatics)
+{
+    Machine_tick(purrSelf.brain, this);
+    Machine_tick(purrSelf.legs, this);
+    if (Machine_busy(purrSelf.brain) && !Machine_is(purrSelf.legs, State.Dead))
+    {
+        purrSelf.bites += purrSelf.brain.changes;
+    }
+    if (Machine_go(purrSelf.brain, State.Dead) && Machine_go(purrSelf.legs, State.Dead))
+    {
+        Send(PurrShown_Zombie_0 { self = this, line = 0, a0 = purrSelf.brain });
+    }
+    _ = Machine_go(purrZombieStatics.boss, State.Chase);
+    int purrKey2 = purrSelf.current;
+    mut Machine purrItem1 = purrSelf.parts[purrKey2];
+    Machine_tick(purrItem1, this);
+    purrSelf.parts[purrKey2] = purrItem1;
+    mut bool purrGave3 = false;
+    mut Machine purrItem3 = purrSelf.parts[0];
+    purrGave3 = Machine_go(purrItem3, State.Idle);
+    purrSelf.parts[0] = purrItem3;
+    bool moved = purrGave3;
+    if (moved)
+    {
+        purrSelf.current += 1;
+    }
+    mut bool purrGave4 = false;
+    mut Slot purrItem4 = purrSelf.slots[0];
+    purrGave4 = Machine_go(purrItem4.brain, State.Dead);
+    purrSelf.slots[0] = purrItem4;
+    if (purrGave4)
+    {
+        purrSelf.bites = 0;
+    }
+    for (mut int purrAt5 = 0; purrAt5 < purrSelf.parts.count; purrAt5++)
+    {
+        if (Machine_is(purrSelf.parts[purrAt5], State.Dead))
+        {
+            continue;
+        }
+        mut Machine purrItem6 = purrSelf.parts[purrAt5];
+        Machine_tick(purrItem6, this);
+        purrSelf.parts[purrAt5] = purrItem6;
+        purrSelf.parts[purrAt5].changes = 0;
+    }
+    string purrKey8 = "spare";
+    if (purrSelf.byName.Has(purrKey8))
+    {
+        mut Machine purrItem7 = purrSelf.byName[purrKey8];
+        _ = Machine_go(purrItem7, State.Chase);
+        purrSelf.byName[purrKey8] = purrItem7;
+    }
+    mut Machine spare = Machine_constructor(State.Dead, 1.0);
+    _ = Machine_go(spare, State.Idle);
+    mut Timer timer = Timer { };
+    Timer_restart(timer);
+    Zombie_settle(Machine_age(spare) + Timer_since(timer));
+}
+
+/// Another entity's.
+void Zombie_wake(Entity<Zombie> other) given (mut Zombie purrSelf, mut World purrWorld)
+{
+    purrWorld.Edit<Zombie>(other, purrEdit1)
+    {
+        _ = Machine_go(purrEdit1.brain, State.Chase);
+    }
+    mut bool purrGave2 = false;
+    purrWorld.Edit<Zombie>(other, purrEdit2)
+    {
+        purrGave2 = Machine_go(purrEdit2.legs, State.Chase);
+    }
+    bool woke = purrGave2;
+    purrWorld.Edit<Zombie>(other, purrEdit3)
+    {
+        mut Machine purrItem3 = purrEdit3.parts[0];
+        _ = Machine_go(purrItem3, State.Chase);
+        purrEdit3.parts[0] = purrItem3;
+    }
+    if (woke)
+    {
+        purrSelf.bites = 0;
+    }
+}
+
+void Zombie_settle(float after) given (mut Zombie purrSelf, World purrWorld)
+{
+    if (after > 3.0)
+    {
+        purrSelf.brain = Machine_constructor(State.Idle, 1.0);
+    }
+    if (purrWorld.Exists(purrSelf.target))
+    {
+        _ = Machine_go(purrSelf.brain, State.Chase);
+    }
+}
+
+command() Zombie_calm(mut Zombie purrSelf, query (with Zombie) purrAllZombie, PlayerID sender)
+{
+    _ = Machine_go(purrSelf.brain, State.Idle);
+    if (Machine_shoved(purrSelf.legs, this))
+    {
+        purrSelf.bites -= 1;
+    }
+    foreach (var purrRow1 in purrAllZombie)
+    {
+        if (purrRow1.entity != this)
+        {
+            Zombie_wake(purrRow1.entity);
+        }
+    }
+}
+
+Machine Machine_constructor(State start, float slow)
+{
+    mut Machine purrMe = Machine { state = State.Idle };
+    purrMe.slow = slow;
+    purrMe.state = start;
+    return purrMe;
+}
+
+Machine Machine_dead()
+{
+    mut Machine one = Machine_constructor(State.Dead, 1.0);
+    one.changes = 1;
+    return one;
+}
+
+/// Runs the state it is in, for the zombie that has it.
+void Machine_tick(mut Machine purrMe, Entity<Zombie> self) given (World purrWorld)
+{
+    switch (purrMe.state)
+    {
+        case State.Idle:
+            if (purrWorld.Exists(purrWorld.Get<Zombie>(self).target))
+            {
+                _ = Machine_go(purrMe, State.Chase);
+            }
+            break;
+        case State.Chase:
+            if (!purrWorld.Exists(purrWorld.Get<Zombie>(self).target))
+            {
+                _ = Machine_go(purrMe, State.Idle);
+            }
+            else
+            {
+                if ((Zombie_near(2.0) at self))
+                {
+                    _ = Machine_go(purrMe, State.Attack);
+                }
+            }
+            break;
+        case State.Attack:
+            if (Machine_age(purrMe) > 0.5)
+            {
+                Machine_hit(purrMe, self);
+            }
+            break;
+        case State.Dead:
+            break;
+    }
+}
+
+bool Machine_busy(Machine purrMe)
+{
+    return purrMe.state != State.Idle;
+}
+
+bool Machine_is(Machine purrMe, State state)
+{
+    return purrMe.state == state;
+}
+
+/// Whether it wasn't there yet.
+bool Machine_go(mut Machine purrMe, State next)
+{
+    if (Machine_is(purrMe, next))
+    {
+        return false;
+    }
+    purrMe.trail.Add(purrMe.state);
+    purrMe.state = next;
+    purrMe.changes += 1;
+    Timer_restart(purrMe.timer);
+    return true;
+}
+
+void Timer_restart(mut Timer purrMe) given (Time purrTime)
+{
+    purrMe.at = purrTime.now;
+}
+
+float Machine_age(Machine purrMe)
+{
+    return Timer_since(purrMe.timer) * purrMe.slow;
+}
+
+float Timer_since(Timer purrMe) given (Time purrTime)
+{
+    return purrTime.now - purrMe.at;
+}
+
+/// Changes nothing of its own by name, and looks at itself again after what may have (a copy would have the old).
+bool Machine_shoved(mut Machine purrMe, Entity<Zombie> self) given (mut World purrWorld)
+{
+    int was = purrMe.changes;
+    purrWorld.Edit<Zombie>(self, purrEdit1)
+    {
+        _ = Machine_go(purrEdit1.brain, State.Idle);
+    }
+    return purrMe.changes > was;
+}
+
+void Machine_hit(mut Machine purrMe, Entity<Zombie> self) given (mut World purrWorld)
+{
+    purrWorld.Edit<Zombie>(self, purrEdit1)
+    {
+        purrEdit1.bites += 1;
+    }
+    _ = Machine_go(purrMe, (Zombie_near(2.0) at self) ? State.Attack : State.Chase);
+}
+
+/// Zombie's View(() => ...) in tick: sent at its line, heard by the page
+[Shown]
+event PurrShown_Zombie_0
+{
+    Entity self;
+    int line;
+    Machine a0;
+}
+
+enum State
+{
+    Idle = 0,
+    Chase = 1,
+    Attack = 2,
+    Dead = 3
+}
+
+/// One state at a time, and how long it has been.
+struct Machine
+{
+    State state;
+    int changes;
+    Timer timer;
+    List<State> trail;
+    float slow;
+}
+
+/// How long, in seconds, since something began.
+struct Timer
+{
+    float at;
+}
+
+struct Slot
+{
+    float3 place;
+    Machine brain;
+    string name;
+}

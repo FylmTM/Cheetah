@@ -863,6 +863,8 @@ For a HUD that needs live elements, see [Reading a collection from a HUD](collec
 - `Vec2`, `Vec3` and `Quat`, which never change in place: each method gives a new one.
 - `PlayerID`, and another simulated object (`Enemy | null`).
 - `T[]`, `Map<K, V>` and `Set<T>` of those (see [Collections](collections.md)).
+- A small class of your own, with its methods: `brain = new Machine()` (see
+  [A machine to use again](state-machines.md)).
 
 A literal whole number beside an `i32` is an `i32`; `/` of two `i32`s gives a float, and a float goes into an `i32`
 through `Math.floor`, `Math.ceil`, `Math.round` or `Math.trunc`. For a remainder, give the local an

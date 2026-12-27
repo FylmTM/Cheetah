@@ -467,9 +467,13 @@ export default function purr(options: PurrOptions = {}): Plugin {
         if (!module.startsWith(".")) module = `./${module}`;
         const lines = [
             "",
-            `import { bindWorkers as __purrBindWorkers, workerHost as __purrWorkerHost, bindNative as __purrNative, bindEntity as __purrBindEntity, bindEvent as __purrBindEvent, bindInput as __purrBindInput, bindSimulated as __purrBind } from "@purrnet/cheetah/binding";`,
-            `import * as __purrGame from ${JSON.stringify(module)};`,
+            `import { bindWorkers as __purrBindWorkers, workerHost as __purrWorkerHost, bindNative as __purrNative, bindEntity as __purrBindEntity, bindEvent as __purrBindEvent, bindPlain as __purrBindPlain, bindInput as __purrBindInput, bindSimulated as __purrBind } from "@purrnet/cheetah/binding";`,
+            ...classes.every(c => c.kind === "plain") ? [] : [`import * as __purrGame from ${JSON.stringify(module)};`],
         ];
+        for (const file of new Set(classes.flatMap(c => c.plain ?? []))) {
+            const from = relative(dirname(id.split("?")[0]!), file).split(sep).join("/");
+            lines.push(`import ${JSON.stringify(from.startsWith(".") ? from : `./${from}`)};`);
+        }
         const debug = modeFor(config.command) === "debug";
         if (debug && classes.some(c => c.locals?.length))
             s.prepend('import { bindLocal as __purrLocal, trackLocal as __purrTrack } from "@purrnet/cheetah/binding";\n');
@@ -480,6 +484,10 @@ export default function purr(options: PurrOptions = {}): Plugin {
                 const page = c.kind === "console";
                 const track = page && !isStatic ? `#purrLocal${start} = __purrTrack(this, ${key});` : "";
                 s.overwrite(start, body, `static { __purrLocal(this, ${key}, ${JSON.stringify(args)}, ${isStatic}, ${page}); } ${track}`);
+            }
+            if (c.kind === "plain") {
+                lines.push(`__purrBindPlain(${c.name}, ${JSON.stringify(c.name)});`);
+                continue;
             }
             if (c.kind === "event") {
                 lines.push(`__purrBindEvent(${c.name}, { name: ${JSON.stringify(c.name)}, game: __purrGame.game, ` +
