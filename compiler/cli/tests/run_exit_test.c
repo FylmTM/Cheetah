@@ -106,6 +106,8 @@ int purr_runtime(const int argc, char **argv) { (void)argc; (void)argv; abort();
 int purr_unreal(const int argc, char **argv) { (void)argc; (void)argv; abort(); }
 int purr_edits(const int argc, char **argv) { (void)argc; (void)argv; abort(); }
 int purr_register(const int argc, char **argv) { (void)argc; (void)argv; abort(); }
+bool purr_register_can(const char *project, const bool fed) { (void)project; (void)fed; abort(); }
+int purr_register_built(const build_options *opts, const char *project, const bool fed) { (void)opts; (void)project; (void)fed; abort(); }
 int purr_server_check(const int argc, char **argv) { (void)argc; (void)argv; abort(); }
 void purr_register_take_token(void) { }
 char *unity_kinds(const char *names) { (void)names; abort(); }
