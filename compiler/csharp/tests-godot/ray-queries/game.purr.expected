@@ -1,0 +1,141 @@
+settings
+{
+    title = "RayQueries";
+    tickRate = 60;
+}
+
+scene Main { }
+
+component Seer
+{
+    float Ahead;
+    float Masked;
+    float Behind;
+    float Own;
+    float Past;
+    float PastInCast;
+    bool Inside;
+    float3 InsideAt;
+    bool InsidePast;
+    float Clear;
+    int Near;
+    int Others;
+    bool Stuck;
+    bool Shot;
+}
+
+event(EarlySpawned) Seer_Setup(with Main)
+{
+    Spawn(Seer, Box3D.Body);
+}
+
+[Tick]
+system Seer_InTheCast(Box3D.Body body, mut Seer seer, Box3D.Physics physics)
+{
+    mut float3 purrRay_from = body.position;
+    mut float3 purrRay_to = body.position + float3(0, 0, -1) * 10.0;
+    mut long purrRay_mask = 0xFFFFFFFFL;
+    mut bool purrRay_areas = false;
+    bool ahead_found = physics.Raycast(purrRay_from, purrRay_to, out var ahead, default, purrRay_areas, Box3D.QueryFilter { category = -1, mask = purrRay_mask });
+    if ((ahead_found ? 1 : 0) > 0) seer.Ahead = ahead.point.z;
+    mut float3 purrRay2_from = body.position;
+    mut float3 purrRay2_to = body.position + float3(0, 0, -1) * 10.0;
+    mut long purrRay2_mask = long(4) & 0xFFFFFFFFL;
+    mut bool purrRay2_areas = false;
+    bool masked_found = physics.Raycast(purrRay2_from, purrRay2_to, out var masked, default, purrRay2_areas, Box3D.QueryFilter { category = -1, mask = purrRay2_mask });
+    if ((masked_found ? 1 : 0) > 0) seer.Masked = masked.point.z;
+    mut float3 purrRay3_from = body.position + float3(0, 0, 1) * 10.0;
+    mut float3 purrRay3_to = body.position;
+    mut long purrRay3_mask = long(4) & 0xFFFFFFFFL;
+    mut bool purrRay3_areas = false;
+    bool behind_found = physics.Raycast(purrRay3_from, purrRay3_to, out var behind, default, purrRay3_areas, Box3D.QueryFilter { category = -1, mask = purrRay3_mask });
+    if ((behind_found ? 1 : 0) > 0) seer.Behind = behind.point.z;
+    mut float3 purrRay4_from = float3(0, 1, 0) * 3.0;
+    mut float3 purrRay4_to = float3(0, -1, 0) * 5.0;
+    mut long purrRay4_mask = long(1) & 0xFFFFFFFFL;
+    mut bool purrRay4_areas = false;
+    bool past_found = physics.Raycast(purrRay4_from, purrRay4_to, out var past, body, purrRay4_areas, Box3D.QueryFilter { category = -1, mask = purrRay4_mask });
+    if ((past_found ? 1 : 0) > 0) seer.PastInCast = past.point.y;
+}
+
+[Tick]
+system Seer_PastItself(Box3D.Body body, mut Seer seer, Box3D.Physics physics)
+{
+    mut float3 ray_from = float3(0, 1, 0) * 3.0;
+    mut float3 ray_to = float3(0, -1, 0) * 5.0;
+    mut long ray_mask = 0xFFFFFFFFL;
+    mut bool ray_areas = false;
+    bool own_found = physics.Raycast(ray_from, ray_to, out var own, default, ray_areas, Box3D.QueryFilter { category = -1, mask = ray_mask });
+    if ((own_found ? 1 : 0) > 0) seer.Own = own.point.y;
+    bool past_found = physics.Raycast(ray_from, ray_to, out var past, body, ray_areas, Box3D.QueryFilter { category = -1, mask = ray_mask });
+    if ((past_found ? 1 : 0) > 0) seer.Past = past.point.y;
+}
+
+[Tick]
+system Seer_FromInside(mut Seer seer, Box3D.Physics physics)
+{
+    mut float3 ray_from = float3(0.0, 0.25, 0.0);
+    mut float3 ray_to = float3(0, 1, 0) * 5.0;
+    mut long ray_mask = 0xFFFFFFFFL;
+    mut bool ray_areas = false;
+    bool hit_found = physics.Cast(Box3D.Sphere { radius = 0.0 }, ray_from, quaternion.identity, ray_to, out var hit, default, ray_areas, true, Box3D.QueryFilter { category = -1, mask = ray_mask });
+    seer.Inside = (hit_found ? 1 : 0) > 0;
+    if ((hit_found ? 1 : 0) > 0) seer.InsideAt = hit.point;
+    bool past_found = physics.Raycast(ray_from, ray_to, out _, default, ray_areas, Box3D.QueryFilter { category = -1, mask = ray_mask });
+    seer.InsidePast = (past_found ? 1 : 0) > 0;
+}
+
+command() Seer_Shoot(Box3D.Body body, mut Seer seer, Box3D.Physics physics, ViewTime viewTime, with ownership)
+{
+    mut float3 purrRay_from = float3(0, 0, 0);
+    mut float3 purrRay_to = float3(1, 1, 1);
+    mut long purrRay_mask = 0xFFFFFFFFL;
+    mut bool purrRay_areas = false;
+    mut bool shot_found = false;
+    if (physics.Rewind(viewTime, out var purrRw))
+        shot_found = purrRw.Cast(Box3D.Sphere { radius = 0.0 }, purrRay_from, quaternion.identity, purrRay_to, out _, body, purrRay_areas, true, Box3D.QueryFilter { category = -1, mask = purrRay_mask });
+    seer.Shot = (shot_found ? 1 : 0) > 0;
+}
+
+[Tick]
+system Seer_Around(Box3D.Body body, mut Seer seer, Box3D.Physics physics)
+{
+    mut float3 query_pos = float3(0, 0, 0);
+    mut quaternion query_rot = quaternion.identity;
+    mut long query_mask = long(1) & 0xFFFFFFFFL;
+    mut bool query_areas = false;
+    mut float3 query_motion = float3(0, -1, 0) * 3.0;
+    bool cast_hit = physics.Cast(Box3D.Box { size = float3(1, 1, 1) }, query_pos, query_rot, query_pos + query_motion, out var cast_cast, body, query_areas, true, Box3D.QueryFilter { category = -1, mask = query_mask });
+    float cast_fraction = cast_hit ? cast_cast.fraction : 1.0;
+    seer.Clear = cast_fraction;
+    query_pos = float3(0, 0, 0);
+    query_rot = quaternion.identity;
+    physics.Overlap(Box3D.Box { size = float3(1, 1, 1) }, query_pos, query_rot, out var near, query_areas, Box3D.QueryFilter { category = -1, mask = query_mask });
+    seer.Near = near.count;
+}
+
+[Tick]
+system Seer_Beside(mut Seer seer, Box3D.Physics physics)
+{
+    mut float3 query_pos = float3(0, -1, 0);
+    mut quaternion query_rot = quaternion.identity;
+    mut long query_mask = 0xFFFFFFFFL;
+    mut bool query_areas = false;
+    physics.Overlap(Box3D.Box { size = float3(1.0, 3.0, 1.0) }, query_pos, query_rot, out mut var purrOverlap, query_areas, Box3D.QueryFilter { category = -1, mask = query_mask });
+    purrOverlap.Remove(this);
+    seer.Others = purrOverlap.count;
+    mut float3 way_pos = float3(0, -1, 0);
+    mut quaternion way_rot = quaternion.identity;
+    mut long way_mask = 0xFFFFFFFFL;
+    mut bool way_areas = false;
+    mut float3 way_motion = float3(0, 1, 0);
+    bool cast_hit = physics.Cast(Box3D.Box { size = float3(1, 1, 1) }, way_pos, way_rot, way_pos + way_motion, out var cast_cast, default, way_areas, true, Box3D.QueryFilter { category = -1, mask = way_mask });
+    float cast_fraction = cast_hit ? cast_cast.fraction : 1.0;
+    seer.Stuck = cast_fraction < 1.0;
+    physics.Overlap(Box3D.Box { size = float3(1, 1, 1) }, way_pos, way_rot, out mut var purrOverlap2, way_areas, Box3D.QueryFilter { category = -1, mask = way_mask });
+    purrOverlap2.Remove(this);
+    seer.Others += purrOverlap2.count;
+}
+
+// A query's mask may leave layer 1 out, so every body has its layer
+// @layers masks

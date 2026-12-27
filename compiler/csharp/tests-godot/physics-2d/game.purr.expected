@@ -77,6 +77,7 @@ system Kicker2D_Kick(mut Box2D.Body body, Kicker2D kicker2D, Time time, mut Worl
 component Prober2D
 {
     float Clear = 1.0;
+    bool Hit;
 }
 
 event(PlayerJoined) Prober2D_Join()
@@ -95,6 +96,23 @@ system Prober2D_Probe(Box2D.Body body, mut Prober2D prober2D, Box2D.Physics phys
     bool cast_hit = physics2D.Cast(Box2D.Box { size = float2(8.0, 8.0) }, query_pos, query_rot, query_pos + query_motion, out var cast_cast, body, query_areas, Box2D.QueryFilter { category = -1, mask = query_mask });
     float cast_fraction = cast_hit ? cast_cast.fraction : 1.0;
     prober2D.Clear = cast_fraction;
+}
+
+[Tick]
+system Prober2D_Look(Box2D.Body body, mut Prober2D prober2D, Box2D.Physics physics2D)
+{
+    mut float2 purrRay_from = body.position;
+    mut float2 purrRay_to = body.position + float2(1, 0) * 40.0;
+    mut long purrRay_mask = 0xFFFFFFFFL;
+    mut bool purrRay_areas = false;
+    bool ahead_found = physics2D.Raycast(purrRay_from, purrRay_to, out _, default, purrRay_areas, Box2D.QueryFilter { category = -1, mask = purrRay_mask });
+    prober2D.Hit = (ahead_found ? 1 : 0) > 0;
+    mut float2 ray_from = float2(0, 0);
+    mut float2 ray_to = float2(1, 0);
+    mut long ray_mask = 0xFFFFFFFFL;
+    mut bool ray_areas = false;
+    bool inside_found = physics2D.Raycast(ray_from, ray_to, out _, body, ray_areas, Box2D.QueryFilter { category = -1, mask = ray_mask });
+    prober2D.Hit |= (inside_found ? 1 : 0) > 0;
 }
 
 scene Main { }

@@ -17,7 +17,7 @@ PCS0506 `Session.Disconnected` is for plain C#, such as a menu. In simulated cod
 PGC0008 `Shoot` is private or protected >> Make `Shoot` internal or public
 PCS0526 Move `Stray` from BadFiles.cs to its own file, `Stray.cs`. Godot attaches a script to a node by its file, whose class has the file's name.
 PCS0531 Send the entity an event (`Entity.Send(new Seated());`)
-PCS0200 Set the shape of `bare` >> `bare.Shape = new SphereShape3D
+PGC0003 Set the shape of `bare` >> `bare.Shape = new SphereShape3D
 PCS0200 Store the result first: `var cast = space.CastMotion(query);` >> `cast[0]`
 PCS0200 A cast's result has two fractions >> `cast[0]`
 PCS0597 `Hidden` is private or protected, so its calls can't start it on a worker thread >> Make `Hidden` internal or public
@@ -32,3 +32,16 @@ PCS0506 `Position` is the match's, and `_Process`, which runs on this machine on
 PCS0506 `LinearVelocity` is the match's >> [Simulate], [On<T>] or [Command]
 PGC0003 `Scale` of a physics body >> give it a collision shape of each size
 PGC0003 `Scale` of a physics body >> put it under a SimulatedIdentity and scale that
+PGC0003 Create the ray in the method that casts it >> `var ray = PhysicsRayQueryParameters3D.Create(from, to);`
+PGC0003 Create the query in the method that casts it >> `var ball = new PhysicsShapeQueryParameters3D
+PGC0003 A simulated query always hits bodies >> Remove `CollideWithBodies`
+PGC0003 A simulated ray always hits back faces >> Remove `HitBackFaces`
+PGC0003 `HitFromInside` >> `true` or `false`
+PGC0003 only exclude this body >> `Exclude = new Godot.Collections.Array<Rid> { GetRid() }`
+PGC0003 `HitFromInside` in the block that declares `ray` >> not under an `if` or a loop
+PGC0003 Create the query's BoxShape3D, SphereShape3D or CapsuleShape3D >> `new SphereShape3D { Radius = 0.5f }`
+PGC0003 no `Margin` >> larger
+PGC0003 Create the shape in this method >> `var ball = new SphereShape3D
+PCS0515 Set all of `ray.HitFromInside` at once
+PGC0003 Write the transform as >> `GlobalTransform` >> `new Transform3D(Basis.Identity, position)`
+PGC0003 `IntersectShape` needs a query from a local >> `var query = new PhysicsShapeQueryParameters3D

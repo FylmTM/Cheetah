@@ -374,13 +374,13 @@ namespace PurrNet.Cheetah.CSharp
             if (owner.Name == "PhysicsDirectSpaceState3D")
             {
                 Raise(ref f.Physics, Access.Read);
-                if (self && IsGodot3DBody(nodeType)) f.GodotBody3D = Max(f.GodotBody3D, Access.Read);
+                if (self && IsGodot3DBody(nodeType) || GodotCastsPastSelf(f, call, method)) f.GodotBody3D = Max(f.GodotBody3D, Access.Read);
                 return;
             }
             if (owner.Name == "PhysicsDirectSpaceState2D")
             {
                 Raise(ref f.Physics2D, Access.Read);
-                if (self && IsGodot2DBody(nodeType)) f.GodotBody2D = Max(f.GodotBody2D, Access.Read);
+                if (self && IsGodot2DBody(nodeType) || GodotCastsPastSelf(f, call, method)) f.GodotBody2D = Max(f.GodotBody2D, Access.Read);
                 return;
             }
         }
@@ -1289,8 +1289,10 @@ namespace PurrNet.Cheetah.CSharp
         readonly Dictionary<ISymbol, (string pos, string rot, bool is2d)> godotTransformVars = new Dictionary<ISymbol, (string, string, bool)>(SymbolEqualityComparer.Default);
         readonly Dictionary<ISymbol, string> godotShapeQueryShapes = new Dictionary<ISymbol, string>(SymbolEqualityComparer.Default);
         readonly HashSet<ISymbol> godotOverlapLists = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
-        // A shape query whose `Exclude` is this body's own `GetRid()` alone: its cast passes the body by
-        readonly HashSet<ISymbol> godotShapeQueryExcludesSelf = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
+        // A query whose `Exclude` is this body's own `GetRid()` alone: its cast passes the body by
+        readonly HashSet<ISymbol> godotQueryExcludesSelf = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
+        // A ray with `HitFromInside`: it meets what it starts in
+        readonly HashSet<ISymbol> godotRaysFromInside = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
         // `var f = space.CastMotion(query);`: `f[0]` and `f[1]` are its fraction
         readonly HashSet<ISymbol> godotCastMotions = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
 
@@ -1300,21 +1302,151 @@ namespace PurrNet.Cheetah.CSharp
                 c.ArgumentList.Arguments.Count == 1 && model.GetSymbolInfo(c).Symbol is IMethodSymbol m && IsGodot(m.ContainingType) && m.Name == "CastMotion"
                 && Same(model.GetSymbolInfo(Strip(c.ArgumentList.Arguments[0].Expression)).Symbol, query));
 
-        // `Exclude = new Godot.Collections.Array<Rid> { GetRid() }` (or `[GetRid()]`): this body's own, alone
+        // Whether a query's `Exclude` is this body's own, alone: `new Godot.Collections.Array<Rid> { GetRid() }` (or
+        // `[GetRid()]`). An empty one, or null, excludes nothing. Any other is refused
         bool GodotExcludesSelf(ExpressionSyntax value)
         {
             var given = Strip(value);
             List<ExpressionSyntax> items = null;
-            if (given is BaseObjectCreationExpressionSyntax made && made.Initializer != null && (made.ArgumentList == null || made.ArgumentList.Arguments.Count == 0))
-                items = made.Initializer.Expressions.ToList();
+            if (given is BaseObjectCreationExpressionSyntax made && (made.ArgumentList == null || made.ArgumentList.Arguments.Count == 0))
+                items = made.Initializer?.Expressions.ToList() ?? new List<ExpressionSyntax>();
             // `[GetRid()]`, by its kind's name: the analyzer's Roslyn has no collection expressions
             else if (given.GetType().Name == "CollectionExpressionSyntax")
                 items = given.ChildNodes().Select(element => element.ChildNodes().OfType<ExpressionSyntax>().FirstOrDefault()).ToList();
-            if (items != null && items.Any(i => i == null))
+            if (IsNull(given) || items != null && items.Count == 0)
                 return false;
-            return items != null && items.Count == 1 && Strip(items[0]) is InvocationExpressionSyntax rid && rid.ArgumentList.Arguments.Count == 0
-                && model.GetSymbolInfo(rid).Symbol is IMethodSymbol m && m.Name == "GetRid" && SelfEntity(ReceiverOf(rid), code);
+            if (items != null && items.Count == 1 && items[0] != null && Strip(items[0]) is InvocationExpressionSyntax rid && GodotOwnRid(rid, code))
+                return true;
+            RefuseAt(value, "PGC0003", "A simulated query can only exclude this body: `Exclude = new Godot.Collections.Array<Rid> { GetRid() }`.");
+            return false;
         }
+
+        // `GetRid()` of this body
+        bool GodotOwnRid(InvocationExpressionSyntax call, Facts of) =>
+            of.Model.GetSymbolInfo(call).Symbol is IMethodSymbol { Name: "GetRid" } m && IsGodot(m.ContainingType) && SelfEntity(ReceiverOf(call), of);
+
+        // Whether a cast is given a query that excludes this body, and so reads it. An overlap takes it out of what it found
+        bool GodotCastsPastSelf(Facts f, InvocationExpressionSyntax cast, IMethodSymbol method)
+        {
+            if (!(method.Name is "IntersectRay" or "CastMotion") || cast.ArgumentList.Arguments.Count != 1)
+                return false;
+            var given = Strip(cast.ArgumentList.Arguments[0].Expression);
+            bool excludes(SyntaxNode of) => of != null && of.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>().Any(c => GodotOwnRid(c, f));
+            if (!(f.Model.GetSymbolInfo(given).Symbol is ILocalSymbol query))
+                return excludes(given);
+            // What it excludes at the cast: the last set before it, or what it was made with
+            var last = f.Code?.Under<AssignmentExpressionSyntax>().LastOrDefault(set => set.SpanStart < cast.SpanStart
+                && Strip(set.Left) is MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "Exclude" } } } of
+                && Same(f.Model.GetSymbolInfo(Strip(of.Expression)).Symbol, query));
+            return excludes(last != null ? last.Right : query.DeclaringSyntaxReferences[0].GetSyntax());
+        }
+
+        // A query's setting that isn't a local of its own: whether it excludes this body, whether a ray meets what it
+        // starts in, and those the match has only Godot's default of
+        void GodotQuerySetting(ExpressionSyntax at, string prop, ExpressionSyntax value, ref bool excludesSelf, ref bool fromInside)
+        {
+            var constant = model.GetConstantValue(value).Value;
+            switch (prop)
+            {
+                case "Exclude":
+                    excludesSelf = GodotExcludesSelf(value);
+                    break;
+                case "HitFromInside" when constant is bool inside:
+                    fromInside = inside;
+                    break;
+                case "HitFromInside":
+                    RefuseAt(value, "PGC0003", "Set `HitFromInside` to `true` or `false` directly.");
+                    break;
+                case "CollideWithBodies" or "HitBackFaces" when constant is true:
+                case "Margin" when constant is 0 or 0f:
+                case "Motion": // Only `CastMotion` moves the shape
+                    break;
+                case "CollideWithBodies":
+                    RefuseAt(at, "PGC0003", "A simulated query always hits bodies. Remove `CollideWithBodies`.");
+                    break;
+                case "HitBackFaces":
+                    RefuseAt(at, "PGC0003", "A simulated ray always hits back faces. Remove `HitBackFaces`.");
+                    break;
+                case "Margin":
+                    RefuseAt(at, "PGC0003", "A simulated shape query has no `Margin`. Make its shape larger instead.");
+                    break;
+                default:
+                    RefuseAt(at, "PGC0003", $"A query's `{prop}` isn't supported in simulated code.");
+                    break;
+            }
+        }
+
+        void GodotKeepQuery(ISymbol query, bool excludesSelf, bool fromInside)
+        {
+            if (excludesSelf) godotQueryExcludesSelf.Add(query); else godotQueryExcludesSelf.Remove(query);
+            if (fromInside) godotRaysFromInside.Add(query); else godotRaysFromInside.Remove(query);
+        }
+
+        // `PhysicsRayQueryParameters3D.Create(from, to[, mask[, exclude]])` or `new PhysicsRayQueryParameters3D { ... }`, as
+        // the locals its cast reads. A ray from anywhere else, such as a helper, is refused: false
+        bool GodotRayQuery(ExpressionSyntax made, string qName, bool is2d, int depth, out bool excludesSelf, out bool fromInside)
+        {
+            excludesSelf = fromInside = false;
+            string type = is2d ? "PhysicsRayQueryParameters2D" : "PhysicsRayQueryParameters3D", vecType = is2d ? "float2" : "float3";
+            string fromE = is2d ? "float2(0, 0)" : "float3(0, 0, 0)";
+            string toE = fromE, maskE = "0xFFFFFFFFL", areasE = "false";
+            if (made is InvocationExpressionSyntax call && model.GetSymbolInfo(call).Symbol is IMethodSymbol { Name: "Create" } create && IsGodot(create.ContainingType))
+            {
+                foreach (var arg in call.ArgumentList.Arguments)
+                    switch (GodotParameter(create, call.ArgumentList.Arguments, arg)?.Name)
+                    {
+                        case "from": fromE = Expression(arg.Expression); break;
+                        case "to": toE = Expression(arg.Expression); break;
+                        case "collisionMask": maskE = GodotQueryMask(arg.Expression); break;
+                        case "exclude": excludesSelf = GodotExcludesSelf(arg.Expression); break;
+                    }
+            }
+            else if (made is BaseObjectCreationExpressionSyntax created)
+            {
+                foreach (var item in GodotSettings(created))
+                    switch (item.Left.ToString())
+                    {
+                        case "From": fromE = Expression(item.Right); break;
+                        case "To": toE = Expression(item.Right); break;
+                        case "CollisionMask": maskE = GodotQueryMask(item.Right); break;
+                        case "CollideWithAreas": areasE = Expression(item.Right); break;
+                        default: GodotQuerySetting(item, item.Left.ToString(), item.Right, ref excludesSelf, ref fromInside); break;
+                    }
+            }
+            else
+            {
+                RefuseAt(made, "PGC0003", $"Create the ray in the method that casts it: `var ray = {type}.Create(from, to);`. A helper can return its start, its end or its mask.");
+                return false;
+            }
+            Line(depth, $"mut {vecType} {qName}_from = {fromE};");
+            Line(depth, $"mut {vecType} {qName}_to = {toE};");
+            Line(depth, $"mut long {qName}_mask = {maskE};");
+            Line(depth, $"mut bool {qName}_areas = {areasE};");
+            return true;
+        }
+
+        // `{ Radius = 2f, ... }` of a `new`
+        static IEnumerable<AssignmentExpressionSyntax> GodotSettings(BaseObjectCreationExpressionSyntax made) =>
+            made.Initializer?.Expressions.OfType<AssignmentExpressionSyntax>() ?? Enumerable.Empty<AssignmentExpressionSyntax>();
+
+        // The shape of the query `IntersectShape` or `CastMotion` is given. Null where it isn't a local's, or has none, which is said
+        string GodotQueryShape(InvocationExpressionSyntax call, string name, bool is2d)
+        {
+            var given = Strip(call.ArgumentList.Arguments[0].Expression);
+            if (!(model.GetSymbolInfo(given).Symbol is ILocalSymbol query))
+                RefuseAt(call, "PGC0003", $"`{name}` needs a query from a local: `var query = new {(is2d ? "PhysicsShapeQueryParameters2D" : "PhysicsShapeQueryParameters3D")} {{ Shape = ..., Transform = GlobalTransform{(name == "CastMotion" ? ", Motion = ..." : "")} }};`.");
+            else if (godotShapeQueryShapes.TryGetValue(query, out var shape))
+                return shape;
+            else
+                RefuseAt(call, "PGC0003", $"Set the shape of `{given}` in this method first, e.g. `{given}.Shape = new {(is2d ? "CircleShape2D" : "SphereShape3D")} {{ Radius = 0.5f }};` ({(is2d ? "a rectangle, circle or capsule" : "a box, sphere or capsule")}).");
+            return null;
+        }
+
+        // `Shape = ...` of a query
+        void GodotSetQueryShape(ISymbol query, ExpressionSyntax value, bool is2d) =>
+            godotShapeQueryShapes[query] = GodotShapePurrExpr(value) ?? RefuseAt(value, "PGC0003", is2d
+                ? "Create the query's RectangleShape2D, CircleShape2D or CapsuleShape2D in this method: `new CircleShape2D { Radius = 8f }`."
+                : "Create the query's BoxShape3D, SphereShape3D or CapsuleShape3D in this method: `new SphereShape3D { Radius = 0.5f }`.");
 
         // `f[0]`, `f[1]` of a CastMotion's result: the fraction of the motion it makes before it meets something. Null
         // for any other element read.
@@ -1363,14 +1495,11 @@ namespace PurrNet.Cheetah.CSharp
             var sym = model.GetSymbolInfo(s).Symbol;
             if (sym != null && godotShapeVars.TryGetValue(sym, out var stored))
                 return FormatGodotShape(stored.kind, stored.props);
-            if (s is ObjectCreationExpressionSyntax obj && model.GetTypeInfo(obj).Type is INamedTypeSymbol st && IsGodot(st))
+            if (s is BaseObjectCreationExpressionSyntax obj && model.GetTypeInfo(obj).Type is INamedTypeSymbol st && IsGodot(st))
             {
                 var props = new Dictionary<string, string>(StringComparer.Ordinal);
-                if (obj.Initializer != null)
-                {
-                    foreach (var item in obj.Initializer.Expressions.OfType<AssignmentExpressionSyntax>())
-                        props[item.Left.ToString()] = Expression(item.Right);
-                }
+                foreach (var item in GodotSettings(obj))
+                    props[item.Left.ToString()] = Expression(item.Right);
                 return FormatGodotShape(st.Name, props);
             }
             return null;
@@ -1392,20 +1521,17 @@ namespace PurrNet.Cheetah.CSharp
                 && SelfEntity((s as MemberAccessExpressionSyntax)?.Expression, code)
                 && GodotOwnProperty(s, "GlobalPosition") is string place && GodotOwnProperty(s, is2d ? "Rotation" : "Quaternion") is string turn)
                 return (place, turn);
-            if (s is ObjectCreationExpressionSyntax obj)
+            if (s is BaseObjectCreationExpressionSyntax obj)
             {
-                if (obj.ArgumentList != null && obj.ArgumentList.Arguments.Count == 2)
+                if (obj.ArgumentList != null && obj.ArgumentList.Arguments.Count == 2 && obj.Initializer == null)
                 {
                     var args = obj.ArgumentList.Arguments;
                     if (!is2d)
-                    {
-                        string rotExpr = Strip(args[0].Expression).ToString() == "Basis.Identity"
-                            ? "quaternion.identity" : $"quaternion({Expression(args[0].Expression)})";
-                        return (Expression(args[1].Expression), rotExpr);
-                    }
+                        return (Expression(args[1].Expression), GodotTurn(args[0].Expression));
                     return (Expression(args[1].Expression), Expression(args[0].Expression));
                 }
-                if (obj.Initializer != null)
+                if (obj.Initializer != null && (obj.ArgumentList == null || obj.ArgumentList.Arguments.Count == 0)
+                    && GodotSettings(obj).All(item => item.Left.ToString() == "Origin" || item.Left.ToString() == "Basis" && !is2d))
                 {
                     string pos = is2d ? "float2(0, 0)" : "float3(0, 0, 0)";
                     string rot = is2d ? "0.0" : "quaternion.identity";
@@ -1413,16 +1539,26 @@ namespace PurrNet.Cheetah.CSharp
                     {
                         string k = item.Left.ToString();
                         if (k == "Origin") pos = Expression(item.Right);
-                        else if (k == "Basis" && !is2d)
-                            rot = Strip(item.Right).ToString() == "Basis.Identity" ? "quaternion.identity" : $"quaternion({Expression(item.Right)})";
+                        else rot = GodotTurn(item.Right);
                     }
                     return (pos, rot);
                 }
             }
+            // `Transform3D.Identity`, `new Transform3D()`, `default`
+            if (!(sym is { Name: "Identity" } && IsGodot(sym.ContainingType) || s is BaseObjectCreationExpressionSyntax { ArgumentList: { Arguments: { Count: 0 } }, Initializer: null }
+                || s is DefaultExpressionSyntax || s.IsKind(SyntaxKind.DefaultLiteralExpression)))
+                RefuseAt(expr, "PGC0003", "Write the transform as `GlobalTransform`, `GlobalTransform.Translated(offset)` or `new "
+                    + (is2d ? "Transform2D(angle, position)`." : "Transform3D(Basis.Identity, position)`, with `new Basis(quaternion)` to turn it."));
             if (!is2d)
                 return ("float3(0, 0, 0)", "quaternion.identity");
             return ("float2(0, 0)", "0.0");
         }
+
+        // A transform's basis, as a quaternion
+        string GodotTurn(ExpressionSyntax basis) =>
+            Strip(basis).ToString() == "Basis.Identity" ? "quaternion.identity"
+            : Strip(basis) is BaseObjectCreationExpressionSyntax { ArgumentList: { Arguments: { Count: 1 } of } } && model.GetTypeInfo(of[0].Expression).Type?.Name == "Quaternion" ? Expression(of[0].Expression)
+            : $"quaternion({Expression(basis)})";
 
         // A statement GodotWritten writes its own way, in an Edit or as several lines: another node's place,
         // turn or velocity set, and a layer or a mask set. Alone after an `if` or a `foreach`, it is a block there.
@@ -1596,13 +1732,13 @@ namespace PurrNet.Cheetah.CSharp
             // Property mutations on shape/transform/query objects (`sphere.Radius = ...; tr.Origin = ...; query.CollisionMask = ...;`)
             if (statements[index] is ExpressionStatementSyntax es && es.Expression is AssignmentExpressionSyntax assign)
             {
-                // `lhs = space.IntersectShape(query[, maxResults]).Count;`
+                // `lhs = space.IntersectShape(query[, maxResults]).Count;` (or `+=`)
                 if (Strip(assign.Right) is MemberAccessExpressionSyntax countMa && countMa.Name.Identifier.ValueText == "Count"
                     && Strip(countMa.Expression) is InvocationExpressionSyntax shapeCountCall
                     && model.GetSymbolInfo(shapeCountCall).Symbol is IMethodSymbol scm
                     && IsGodot(scm.ContainingType) && scm.Name == "IntersectShape" && shapeCountCall.ArgumentList.Arguments.Count >= 1)
                 {
-                    EmitGodotIntersectShapeCount(statements[index], shapeCountCall, scm, $"{Expression(assign.Left)} = ", depth);
+                    EmitGodotIntersectShapeCount(statements[index], shapeCountCall, scm, $"{Expression(assign.Left)} {assign.OperatorToken.Text} ", depth);
                     return 1;
                 }
             }
@@ -1613,6 +1749,15 @@ namespace PurrNet.Cheetah.CSharp
                 var qType = model.GetTypeInfo(Strip(lhs.Expression)).Type as INamedTypeSymbol;
                 string prop = lhs.Name.Identifier.ValueText;
 
+                bool shapeOrPlace = qSym != null && (godotShapeVars.ContainsKey(qSym) || godotTransformVars.ContainsKey(qSym));
+                bool query = qType != null && IsGodot(qType)
+                    && qType.Name is "PhysicsRayQueryParameters3D" or "PhysicsRayQueryParameters2D"
+                        or "PhysicsShapeQueryParameters3D" or "PhysicsShapeQueryParameters2D";
+                if ((shapeOrPlace || query && prop != "Motion") && !assign2.IsKind(SyntaxKind.SimpleAssignmentExpression))
+                {
+                    RefuseAt(assign2, "PCS0515", $"Set all of `{assign2.Left}` at once: `{assign2.Left} = ...;`.");
+                    return 1;
+                }
                 if (qSym != null && godotShapeVars.TryGetValue(qSym, out var sv))
                 {
                     sv.props[prop] = Expression(assign2.Right);
@@ -1623,13 +1768,14 @@ namespace PurrNet.Cheetah.CSharp
                     string pos = tv.pos, rot = tv.rot;
                     if (prop == "Origin") pos = Expression(assign2.Right);
                     else if (prop == "Basis" && !tv.is2d)
-                        rot = Strip(assign2.Right).ToString() == "Basis.Identity" ? "quaternion.identity" : $"quaternion({Expression(assign2.Right)})";
+                        rot = GodotTurn(assign2.Right);
+                    else
+                        RefuseAt(assign2, "PGC0003", tv.is2d ? "Turn a transform where it's made: `new Transform2D(angle, position)`."
+                            : $"Set a transform's `Origin` or `Basis` in simulated code, not its `{prop}`.");
                     godotTransformVars[qSym] = (pos, rot, tv.is2d);
                     return 1;
                 }
-                if (qType != null && IsGodot(qType)
-                    && qType.Name is "PhysicsRayQueryParameters3D" or "PhysicsRayQueryParameters2D"
-                        or "PhysicsShapeQueryParameters3D" or "PhysicsShapeQueryParameters2D")
+                if (query)
                 {
                     string qName = Strip(lhs.Expression).ToString();
                     bool is2d = qType.Name.EndsWith("2D", StringComparison.Ordinal);
@@ -1649,8 +1795,8 @@ namespace PurrNet.Cheetah.CSharp
                             Line(depth, $"{qName}_to = {Expression(assign2.Right)};");
                             return 1;
                         case "Shape":
-                            if (qSym != null && GodotShapePurrExpr(assign2.Right) is string se)
-                                godotShapeQueryShapes[qSym] = se;
+                            if (qSym != null)
+                                GodotSetQueryShape(qSym, assign2.Right, is2d);
                             return 1;
                         case "Transform":
                             var (p, r) = GodotTransformParts(assign2.Right, is2d);
@@ -1660,13 +1806,14 @@ namespace PurrNet.Cheetah.CSharp
                         case "Motion" when GodotCastsMotion(qSym):
                             Line(depth, $"{qName}_motion {assign2.OperatorToken.Text} {Expression(assign2.Right)};");
                             return 1;
-                        case "Exclude":
-                            if (qSym != null && GodotExcludesSelf(assign2.Right))
-                                godotShapeQueryExcludesSelf.Add(qSym);
-                            else if (qSym != null)
-                                godotShapeQueryExcludesSelf.Remove(qSym);
+                        // These two are no locals, so they hold for the whole block, and what's under it
+                        case "Exclude" or "HitFromInside" when !(qSym is ILocalSymbol && qSym.DeclaringSyntaxReferences[0].GetSyntax().FirstAncestorOrSelf<LocalDeclarationStatementSyntax>()?.Parent == statements[index].Parent):
+                            RefuseAt(assign2, "PGC0003", $"Set `{prop}` in the block that declares `{qName}`, not under an `if` or a loop there.");
                             return 1;
                     }
+                    bool excludesSelf = godotQueryExcludesSelf.Contains(qSym), fromInside = godotRaysFromInside.Contains(qSym);
+                    GodotQuerySetting(assign2, prop, assign2.Right, ref excludesSelf, ref fromInside);
+                    GodotKeepQuery(qSym, excludesSelf, fromInside);
                     return 1;
                 }
                 // `query.Transform.Origin = pos;`
@@ -1733,11 +1880,11 @@ namespace PurrNet.Cheetah.CSharp
                         or "CircleShape2D" or "RectangleShape2D" or "CapsuleShape2D")
                 {
                     var props = new Dictionary<string, string>(StringComparer.Ordinal);
-                    if (init is ObjectCreationExpressionSyntax obj && obj.Initializer != null)
-                    {
-                        foreach (var item in obj.Initializer.Expressions.OfType<AssignmentExpressionSyntax>())
+                    if (init is BaseObjectCreationExpressionSyntax obj)
+                        foreach (var item in GodotSettings(obj))
                             props[item.Left.ToString()] = Expression(item.Right);
-                    }
+                    else
+                        RefuseAt(init, "PGC0003", $"Create the shape in this method: `var {varDecl.Identifier.ValueText} = new {initType.Name} {{ ... }};`.");
                     if (varSym != null)
                         godotShapeVars[varSym] = (initType.Name, props);
                     return 1;
@@ -1746,43 +1893,10 @@ namespace PurrNet.Cheetah.CSharp
                 // `var query = PhysicsRayQueryParameters3D.Create(from, to[, mask]);`
                 if (initType != null && IsGodot(initType) && initType.Name is "PhysicsRayQueryParameters3D" or "PhysicsRayQueryParameters2D")
                 {
-                    string qName = varDecl.Identifier.ValueText;
-                    string vecType = initType.Name.EndsWith("2D", StringComparison.Ordinal) ? "float2" : "float3";
                     From(statements[index]);
-                    if (init is InvocationExpressionSyntax createCall && createCall.ArgumentList.Arguments.Count >= 2)
-                    {
-                        Line(depth, $"mut {vecType} {qName}_from = {Expression(createCall.ArgumentList.Arguments[0].Expression)};");
-                        Line(depth, $"mut {vecType} {qName}_to = {Expression(createCall.ArgumentList.Arguments[1].Expression)};");
-                        string maskExpr = createCall.ArgumentList.Arguments.Count >= 3
-                            ? GodotQueryMask(createCall.ArgumentList.Arguments[2].Expression)
-                            : "0xFFFFFFFFL";
-                        Line(depth, $"mut long {qName}_mask = {maskExpr};");
-                        Line(depth, $"mut bool {qName}_areas = false;");
-                        return 1;
-                    }
-                    if (init is ObjectCreationExpressionSyntax objCreate)
-                    {
-                        string fromE = vecType == "float2" ? "float2(0, 0)" : "float3(0, 0, 0)";
-                        string toE = fromE, maskE = "0xFFFFFFFFL", areasE = "false";
-                        if (objCreate.Initializer != null)
-                        {
-                            foreach (var item in objCreate.Initializer.Expressions.OfType<AssignmentExpressionSyntax>())
-                            {
-                                switch (item.Left.ToString())
-                                {
-                                    case "From": fromE = Expression(item.Right); break;
-                                    case "To": toE = Expression(item.Right); break;
-                                    case "CollisionMask": maskE = GodotQueryMask(item.Right); break;
-                                    case "CollideWithAreas": areasE = Expression(item.Right); break;
-                                }
-                            }
-                        }
-                        Line(depth, $"mut {vecType} {qName}_from = {fromE};");
-                        Line(depth, $"mut {vecType} {qName}_to = {toE};");
-                        Line(depth, $"mut long {qName}_mask = {maskE};");
-                        Line(depth, $"mut bool {qName}_areas = {areasE};");
-                        return 1;
-                    }
+                    GodotRayQuery(init, varDecl.Identifier.ValueText, initType.Name.EndsWith("2D", StringComparison.Ordinal), depth, out bool excludesSelf, out bool fromInside);
+                    GodotKeepQuery(varSym, excludesSelf, fromInside);
+                    return 1;
                 }
 
                 // `var query = new PhysicsShapeQueryParameters3D { Shape = ..., Transform = ..., CollisionMask = ... };`
@@ -1795,15 +1909,17 @@ namespace PurrNet.Cheetah.CSharp
                     string maskE = "0xFFFFFFFFL";
                     string areasE = "false";
                     string motionE = null;
-                    if (init is ObjectCreationExpressionSyntax objCreate && objCreate.Initializer != null)
+                    bool excludesSelf = false, fromInside = false;
+                    if (!(init is BaseObjectCreationExpressionSyntax objCreate))
+                        godotShapeQueryShapes[varSym] = RefuseAt(init, "PGC0003", $"Create the query in the method that casts it: `var {qName} = new {initType.Name} {{ Shape = ..., Transform = GlobalTransform }};`.");
+                    else
                     {
-                        foreach (var item in objCreate.Initializer.Expressions.OfType<AssignmentExpressionSyntax>())
+                        foreach (var item in GodotSettings(objCreate))
                         {
                             switch (item.Left.ToString())
                             {
                                 case "Shape":
-                                    if (varSym != null && GodotShapePurrExpr(item.Right) is string se)
-                                        godotShapeQueryShapes[varSym] = se;
+                                    GodotSetQueryShape(varSym, item.Right, is2d);
                                     break;
                                 case "Transform":
                                     (posE, rotE) = GodotTransformParts(item.Right, is2d);
@@ -1817,13 +1933,13 @@ namespace PurrNet.Cheetah.CSharp
                                 case "Motion":
                                     motionE = Expression(item.Right);
                                     break;
-                                case "Exclude":
-                                    if (varSym != null && GodotExcludesSelf(item.Right))
-                                        godotShapeQueryExcludesSelf.Add(varSym);
+                                default:
+                                    GodotQuerySetting(item, item.Left.ToString(), item.Right, ref excludesSelf, ref fromInside);
                                     break;
                             }
                         }
                     }
+                    GodotKeepQuery(varSym, excludesSelf, fromInside);
                     From(statements[index]);
                     Line(depth, $"mut {(is2d ? "float2" : "float3")} {qName}_pos = {posE};");
                     Line(depth, $"mut {(is2d ? "float" : "quaternion")} {qName}_rot = {rotE};");
@@ -1839,15 +1955,31 @@ namespace PurrNet.Cheetah.CSharp
                     && IsGodot(rm.ContainingType) && rm.Name == "IntersectRay" && rayCall.ArgumentList.Arguments.Count == 1)
                 {
                     string hitName = varDecl.Identifier.ValueText;
-                    string qArg = Strip(rayCall.ArgumentList.Arguments[0].Expression).ToString();
+                    var qExpr = Strip(rayCall.ArgumentList.Arguments[0].Expression);
+                    string qArg = qExpr.ToString();
                     bool is2d = rm.ContainingType.Name.EndsWith("2D", StringComparison.Ordinal);
                     string box = is2d ? "Box2D" : "Box3D";
                     string phys = is2d ? code.Physics2DName : code.PhysicsName;
                     bool isRewind = rayCall.Expression is MemberAccessExpressionSyntax ma && IsGodotRewindSpace(ma.Expression);
                     bool hitIndexed = varSym != null && code.Code != null && code.Code.Under<ElementAccessExpressionSyntax>()
                         .Any(el => Same(model.GetSymbolInfo(Strip(el.Expression)).Symbol, varSym));
-                    string filter = $"{box}.QueryFilter {{ category = -1, mask = {qArg}_mask }}";
                     From(statements[index]);
+                    bool excludesSelf, fromInside;
+                    if (model.GetSymbolInfo(qExpr).Symbol is ILocalSymbol ray)
+                        (excludesSelf, fromInside) = (godotQueryExcludesSelf.Contains(ray), godotRaysFromInside.Contains(ray));
+                    else
+                    {
+                        // `space.IntersectRay(PhysicsRayQueryParameters3D.Create(from, to))`
+                        qArg = Fresh("purrRay");
+                        code.Taken.Add(qArg);
+                        if (!GodotRayQuery(qExpr, qArg, is2d, depth, out excludesSelf, out fromInside))
+                            return 1;
+                    }
+                    // `HitFromInside`: a point cast that meets what it starts in, there, with no normal (as GDScript's). Box2D's
+                    // ray does already
+                    bool point = fromInside && !is2d;
+                    string rest = $"{(excludesSelf ? "body" : "default")}, {qArg}_areas{(point ? ", true" : "")}, {box}.QueryFilter {{ category = -1, mask = {qArg}_mask }}";
+                    string way = point ? $"Cast(Box3D.Sphere {{ radius = 0.0 }}, {qArg}_from, quaternion.identity, {qArg}_to" : $"Raycast({qArg}_from, {qArg}_to";
                     if (isRewind)
                     {
                         string rwVar = Fresh("purrRw");
@@ -1856,11 +1988,11 @@ namespace PurrNet.Cheetah.CSharp
                         if (hitIndexed)
                             Line(depth, $"mut {box}.RayHit {hitName} = default;");
                         Line(depth, $"if ({phys}.Rewind({code.ViewTimeName}, out var {rwVar}))");
-                        Line(depth + 1, $"{hitName}_found = {rwVar}.Raycast({qArg}_from, {qArg}_to, {(hitIndexed ? "out " + hitName : "out _")}, default, {qArg}_areas, {filter});");
+                        Line(depth + 1, $"{hitName}_found = {rwVar}.{way}, {(hitIndexed ? "out " + hitName : "out _")}, {rest});");
                     }
                     else
                     {
-                        Line(depth, $"bool {hitName}_found = {phys}.Raycast({qArg}_from, {qArg}_to, {(hitIndexed ? "out var " + hitName : "out _")}, default, {qArg}_areas, {filter});");
+                        Line(depth, $"bool {hitName}_found = {phys}.{way}, {(hitIndexed ? "out var " + hitName : "out _")}, {rest});");
                     }
                     return 1;
                 }
@@ -1877,19 +2009,9 @@ namespace PurrNet.Cheetah.CSharp
                     bool is2d = cm.ContainingType.Name.EndsWith("2D", StringComparison.Ordinal);
                     string box = is2d ? "Box2D" : "Box3D";
                     string phys = is2d ? code.Physics2DName : code.PhysicsName;
-                    if (!(qSym is ILocalSymbol ql) || !(ql.Type is INamedTypeSymbol qt && qt.Name.StartsWith("PhysicsShapeQueryParameters", StringComparison.Ordinal)))
-                    {
-                        From(statements[index]);
-                        Line(depth, Refused(castCall, $"`CastMotion` needs a query from a local: `var query = new {(is2d ? "PhysicsShapeQueryParameters2D" : "PhysicsShapeQueryParameters3D")} {{ Shape = ..., Transform = GlobalTransform, Motion = ... }};`.") + ";");
+                    if (!(GodotQueryShape(castCall, "CastMotion", is2d) is string castShape))
                         return 1;
-                    }
-                    if (!godotShapeQueryShapes.TryGetValue(qSym, out var castShape))
-                    {
-                        From(statements[index]);
-                        Line(depth, Refused(castCall, $"Set the shape of `{qArg}` in this method first, e.g. `{qArg}.Shape = new {(is2d ? "CircleShape2D" : "SphereShape3D")} {{ Radius = 0.5f }};` ({(is2d ? "a rectangle, circle or capsule" : "a box, sphere or capsule")}).") + ";");
-                        return 1;
-                    }
-                    bool excludesSelf = godotShapeQueryExcludesSelf.Contains(qSym) && (is2d ? code.GodotBody2D : code.GodotBody3D) != Access.None;
+                    bool excludesSelf = godotQueryExcludesSelf.Contains(qSym);
                     string filter = $"{box}.QueryFilter {{ category = -1, mask = {qArg}_mask }}";
                     code.Taken.Add(castName + "_hit");
                     code.Taken.Add(castName + "_cast");
@@ -1928,12 +2050,11 @@ namespace PurrNet.Cheetah.CSharp
                     string box = is2d ? "Box2D" : "Box3D";
                     string phys = is2d ? code.Physics2DName : code.PhysicsName;
                     bool isRewind = shapeCall.Expression is MemberAccessExpressionSyntax ma && IsGodotRewindSpace(ma.Expression);
-                    string shapePurr = (qSym != null && godotShapeQueryShapes.TryGetValue(qSym, out var foundShape))
-                        ? foundShape
-                        : (is2d ? "Box2D.Circle { radius = 10.0 }" : "Box3D.Sphere { radius = 0.5 }");
                     string filter = $"{box}.QueryFilter {{ category = -1, mask = {qArg}_mask }}";
                     if (varSym != null)
                         godotOverlapLists.Add(varSym);
+                    if (!(GodotQueryShape(shapeCall, "IntersectShape", is2d) is string shapePurr))
+                        return 1;
                     From(statements[index]);
                     if (isRewind)
                     {
@@ -1945,10 +2066,10 @@ namespace PurrNet.Cheetah.CSharp
                     }
                     else
                     {
-                        Line(depth, $"{phys}.Overlap({shapePurr}, {qArg}_pos, {qArg}_rot, out {(qSym != null && godotShapeQueryExcludesSelf.Contains(qSym) ? "mut " : "")}var {hitsName}, {qArg}_areas, {filter});");
+                        Line(depth, $"{phys}.Overlap({shapePurr}, {qArg}_pos, {qArg}_rot, out {(qSym != null && godotQueryExcludesSelf.Contains(qSym) ? "mut " : "")}var {hitsName}, {qArg}_areas, {filter});");
                     }
                     // `Exclude = [GetRid()]`: this body is passed by, as GDScript's `exclude = [self]`
-                    if (qSym != null && godotShapeQueryExcludesSelf.Contains(qSym))
+                    if (qSym != null && godotQueryExcludesSelf.Contains(qSym))
                         Line(depth, $"{hitsName}.Remove(this);");
                     return 1;
                 }
@@ -1965,9 +2086,8 @@ namespace PurrNet.Cheetah.CSharp
             string box = is2d ? "Box2D" : "Box3D";
             string phys = is2d ? code.Physics2DName : code.PhysicsName;
             bool isRewind = shapeCall.Expression is MemberAccessExpressionSyntax ma && IsGodotRewindSpace(ma.Expression);
-            string shapePurr = (qSym != null && godotShapeQueryShapes.TryGetValue(qSym, out var foundShape))
-                ? foundShape
-                : (is2d ? "Box2D.Circle { radius = 10.0 }" : "Box3D.Sphere { radius = 0.5 }");
+            if (!(GodotQueryShape(shapeCall, "IntersectShape", is2d) is string shapePurr))
+                return;
             string filter = $"{box}.QueryFilter {{ category = -1, mask = {qArg}_mask }}";
             string tmp = Fresh("purrOverlap");
             code.Taken.Add(tmp);
@@ -1982,9 +2102,9 @@ namespace PurrNet.Cheetah.CSharp
             }
             else
             {
-                Line(depth, $"{phys}.Overlap({shapePurr}, {qArg}_pos, {qArg}_rot, out {(qSym != null && godotShapeQueryExcludesSelf.Contains(qSym) ? "mut " : "")}var {tmp}, {qArg}_areas, {filter});");
+                Line(depth, $"{phys}.Overlap({shapePurr}, {qArg}_pos, {qArg}_rot, out {(qSym != null && godotQueryExcludesSelf.Contains(qSym) ? "mut " : "")}var {tmp}, {qArg}_areas, {filter});");
             }
-            if (qSym != null && godotShapeQueryExcludesSelf.Contains(qSym))
+            if (qSym != null && godotQueryExcludesSelf.Contains(qSym))
                 Line(depth, $"{tmp}.Remove(this);");
             Line(depth, $"{assignPrefix}{tmp}.count;");
         }

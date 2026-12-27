@@ -11,7 +11,7 @@ public partial class BadCasts : SimulatedRigidBody3D
     {
         var space = GetWorld3D().DirectSpaceState;
         var bare = new PhysicsShapeQueryParameters3D { Transform = GlobalTransform, Motion = Vector3.Down };
-        var none = space.CastMotion(bare); // expect: PCS0200
+        var none = space.CastMotion(bare); // expect: PGC0003
         var query = new PhysicsShapeQueryParameters3D { Shape = new SphereShape3D(), Transform = GlobalTransform, Motion = Vector3.Down };
         Clear = space.CastMotion(query)[0]; // expect: PCS0200
         var cast = space.CastMotion(query);

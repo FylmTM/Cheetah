@@ -863,6 +863,13 @@ if(NOT PURR_TOOLS_ONLY)
         "${CMAKE_CURRENT_BINARY_DIR}/godot_slowed_moves3d/game.purr" e2e/godot_slowed_moves3d.purr
         PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr" Godot ${godot_package})
     target_link_libraries(purrc_e2e_godot_slowed_moves3d PRIVATE purr_box3d)
+    # A Godot C# game's rays and shape queries: written in the cast, past its own body, from inside one, by their masks
+    configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests-godot/ray-queries/game.purr.expected"
+        "${CMAKE_CURRENT_BINARY_DIR}/godot_ray_queries/game.purr" COPYONLY)
+    purr_e2e_test(godot_ray_queries SOURCES "${PROJECT_SOURCE_DIR}/packages/box3d/bridge.c"
+        "${CMAKE_CURRENT_BINARY_DIR}/godot_ray_queries/game.purr" e2e/godot_ray_queries.purr
+        PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr" Godot ${godot_package})
+    target_link_libraries(purrc_e2e_godot_ray_queries PRIVATE purr_box3d)
     # GDScript's test_move, and move_and_collide with test_only, of a RigidBody3D, a RigidBody2D and a CharacterBody3D
     purr_e2e_test(godot_test_moves SOURCES "${PROJECT_SOURCE_DIR}/packages/box3d/bridge.c"
         "${PROJECT_SOURCE_DIR}/godot/tests/lower/test_moves3d.purr" e2e/godot_test_moves.purr

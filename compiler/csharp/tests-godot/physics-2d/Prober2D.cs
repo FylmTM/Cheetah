@@ -5,6 +5,7 @@ using PurrNet.Cheetah;
 public partial class Prober2D : SimulatedRigidBody2D
 {
     public float Clear = 1f;
+    public bool Hit;
 
     [On<Events.PlayerJoined>]
     static void Join(Events.PlayerJoined e) => Match.Spawn(new Prober2D());
@@ -22,5 +23,17 @@ public partial class Prober2D : SimulatedRigidBody2D
         };
         var cast = space.CastMotion(query);
         Clear = cast[0];
+    }
+
+    // A ray written in the cast, and one from inside a body that passes this one: Box2D's meets what it starts in
+    [Simulate]
+    void Look()
+    {
+        var space = GetWorld2D().DirectSpaceState;
+        var ahead = space.IntersectRay(PhysicsRayQueryParameters2D.Create(Position, Position + Vector2.Right * 40f));
+        Hit = ahead.Count > 0;
+        var ray = new PhysicsRayQueryParameters2D { To = Vector2.Right, HitFromInside = true, Exclude = new Godot.Collections.Array<Rid> { GetRid() } };
+        var inside = space.IntersectRay(ray);
+        Hit |= inside.Count > 0;
     }
 }

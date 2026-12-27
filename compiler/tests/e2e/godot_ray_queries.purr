@@ -1,0 +1,15 @@
+// The match of compiler/csharp/tests-godot/ray-queries (godot_ray_queries_test.c): a Seer that stays at the origin, a
+// meter wide, over a floor, with a wall of layer 1 before one of layer 3 ahead of it (-z) and one of layer 3 behind it
+
+event(EarlySpawned) SetUp(with Main)
+{
+    Spawn(Seer, Box3D.Body { type = Box3D.BodyType.Static }, Box3D.Box, Box3D.CollisionFilter { category = Godot.Category(1, 1), mask = Godot.MaskOf(1, 1, false) });
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(0, -2.5, 0) }, Box3D.Box { size = float3(20, 1, 20) },
+        Box3D.CollisionFilter { category = Godot.Category(1, 1), mask = Godot.MaskOf(1, 1, false) });
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(0, 0, -4) }, Box3D.Box { size = float3(2, 2, 1) },
+        Box3D.CollisionFilter { category = Godot.Category(1, 1), mask = Godot.MaskOf(1, 1, false) });
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(0, 0, -7) }, Box3D.Box { size = float3(2, 2, 1) },
+        Box3D.CollisionFilter { category = Godot.Category(4, 1), mask = Godot.MaskOf(4, 1, false) });
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(0, 0, 4) }, Box3D.Box { size = float3(2, 2, 1) },
+        Box3D.CollisionFilter { category = Godot.Category(4, 1), mask = Godot.MaskOf(4, 1, false) });
+}
