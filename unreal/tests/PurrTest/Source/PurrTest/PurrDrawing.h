@@ -54,9 +54,9 @@ struct FDrawing
 	UBlueprint* Blueprint;
 	UEdGraph* Graph;
 
-	FDrawing(const TCHAR* Name, UClass* Of, EBlueprintType Kind = BPTYPE_Normal)
+	FDrawing(const TCHAR* Name, UClass* Of, EBlueprintType Kind = BPTYPE_Normal, const TCHAR* Folder = TEXT("/Temp/"))
 	{
-		Blueprint = FKismetEditorUtilities::CreateBlueprint(Of, CreatePackage(*(FString(TEXT("/Temp/")) + Name)), Name, Kind, UBlueprint::StaticClass(), UBlueprintGeneratedClass::StaticClass());
+		Blueprint = FKismetEditorUtilities::CreateBlueprint(Of, CreatePackage(*(FString(Folder) + Name)), Name, Kind, UBlueprint::StaticClass(), UBlueprintGeneratedClass::StaticClass());
 		Graph = FBlueprintEditorUtils::FindEventGraph(Blueprint);
 	}
 
@@ -193,7 +193,7 @@ struct FFlowDrawing : FDrawing
 	UEdGraphNode* Last = nullptr;
 	const TCHAR* Out = TEXT("then");
 
-	FFlowDrawing(const TCHAR* Name, UClass* Of) : FDrawing(Name, Of) {}
+	FFlowDrawing(const TCHAR* Name, UClass* Of, const TCHAR* Folder = TEXT("/Temp/")) : FDrawing(Name, Of, BPTYPE_Normal, Folder) {}
 
 	void From(UEdGraphNode* Node, const TCHAR* Pin = TEXT("then"))
 	{

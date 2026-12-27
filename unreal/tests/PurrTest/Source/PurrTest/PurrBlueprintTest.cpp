@@ -4096,6 +4096,7 @@ static void CheckAlso(UGameInstance* Game, UPurrMatch* Match, UWorld* World, con
 		{ TEXT("Curves"), [&] { CheckCurves(Match, World); } },
 		{ TEXT("Timelines"), [&] { CheckTimelines(Match, World); } },
 		{ TEXT("EventGraphs"), [&] { CheckEventGraphs(World); } },
+		{ TEXT("PlainGraphs"), [&] { CheckPlainGraphs(World); } },
 		{ TEXT("Packages"), [&] { if (!Only.IsEmpty()) CheckPackages(); } }, // Else it was checked before the level began
 		{ TEXT("LeftOut"), [&] { CheckLeftOut(); } },
 		{ TEXT("NextLevels"), [&] { CheckNextLevels(Match, World); } },
@@ -4419,9 +4420,10 @@ void CheckBlueprints(UGameInstance* Game, UWorld* World, const FString& Only)
 	Check(Read<int32>(Other, TEXT("Turns")) == 4 && Read<int32>(Other, TEXT("Picked")) == 10 && Read<int32>(Other, TEXT("Case")) == 2, TEXT("While Loop, Select and Switch on Enum"));
 	Match->Stop();
 	Other->Destroy();
-	Actor = World->SpawnActor<AActor>(ChildClass);
 
+	// With no Blueprint of the above in the level: the project's C++ alone is nearly all the components a match may have
 	CheckAlso(Game, Match, World, FString());
+	Actor = World->SpawnActor<AActor>(ChildClass);
 
 	// What the match can't do is said on its node, and taken back once it's mended
 	UEdGraphNode* Wait = Brain.Call(UKismetSystemLibrary::StaticClass(), TEXT("K2_SetTimer"));
