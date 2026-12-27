@@ -28,6 +28,19 @@ public partial class Maker : SimulatedIdentity
         Other.AddSibling(next);
     }
 
+    [Simulate]
+    void Cased()
+    {
+        switch (Seen)
+        {
+            case 1:
+                var first = BoxScene.Instantiate<Box>();
+                first.Position = Vector3.Up;
+                AddSibling(first);
+                break;
+        }
+    }
+
     // A body is under nothing in the match
     [On<Events.Spawned>]
     void Bodies()

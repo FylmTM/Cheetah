@@ -27,6 +27,13 @@ event(Spawned) Crate_Begin(with Crate)
     Spawn(Box, Transform { localPosition = GodotScene0__position(), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 });
 }
 
+component Dropper { }
+
+event(Spawned) Dropper_Drop(with Dropper)
+{
+    Spawn(Box, Transform { localPosition = GodotScene0__position(), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 });
+}
+
 component Maker
 {
     Entity<Box> Other;
@@ -47,6 +54,18 @@ event(Spawned) Maker_Places(Maker maker, World world)
     others.SetParent(maker.Other, false);
     Entity<Box> next = Spawn(Box, Transform { localPosition = GodotScene0__position(), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 }, GodotUnder { node = world.Parent(maker.Other) });
     next.SetParent(world.Parent(maker.Other), false);
+}
+
+[Tick]
+system Maker_Cased(Maker maker, World world)
+{
+    switch (maker.Seen)
+    {
+        case 1:
+            Entity<Box> first = Spawn(Box, Transform { localPosition = float3(0, 1, 0), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 }, GodotUnder { node = world.Parent(this) });
+            first.SetParent(world.Parent(this), false);
+            break;
+    }
 }
 
 event(Spawned) Maker_Bodies(Maker maker)
@@ -102,7 +121,7 @@ scene Main { }
 
 event(EarlySpawned) Setup_Begin(with Main)
 {
-    Spawn(Maker, Transform);
+    Spawn(Maker, Dropper, Transform);
     Spawn(Crate, Box3D.Body);
 }
 

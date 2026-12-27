@@ -55,15 +55,24 @@ namespace PurrNet.Cheetah.CSharp
             return false;
         }
 
+        static bool IsGodotComponent(ITypeSymbol type)
+        {
+            for (; type != null; type = type.BaseType)
+                if (type.Name == "SimulatedComponent" && IsGodotNodeBase(type))
+                    return true;
+            return false;
+        }
+
         // The node one a scene is made into goes under in the match: `AddChild` puts it under the node it's called on,
         // `AddSibling` under what that node is under. null for the world: a physics body is under nothing there, and
-        // nothing is under one. As GDScript's (PurrLowerCtx._added_under)
+        // nothing is under one. A SimulatedComponent has its node's entity, so what is beside it isn't what that is under.
+        // As GDScript's (PurrLowerCtx._added_under)
         string GodotAddedUnder(InvocationExpressionSyntax call, IMethodSymbol method, INamedTypeSymbol made)
         {
             var receiver = ReceiverOf(call);
             bool self = SelfEntity(receiver, code);
             var type = self ? (ITypeSymbol)code.Identity : model.GetTypeInfo(receiver).Type;
-            if (IsGodotBodyNode(made) || type == null || IsGodotBodyNode(type) || !(self ? IsIdentity(type) : IsGodotEntityValue(receiver)))
+            if (IsGodotBodyNode(made) || type == null || IsGodotBodyNode(type) || method.Name == "AddSibling" && IsGodotComponent(type) || !(self ? IsIdentity(type) : IsGodotEntityValue(receiver)))
                 return null;
             string node = GodotHierarchyEntity(call, receiver, false);
             return method.Name == "AddSibling" ? TheWorld(call) + ".Parent(" + node + ")" : node;
@@ -76,7 +85,8 @@ namespace PurrNet.Cheetah.CSharp
             if (method.Name == "AddSibling")   // (GodotAddedUnder)
             {
                 var made = call.ArgumentList.Arguments.Count > 0 ? f.Model.GetTypeInfo(call.ArgumentList.Arguments[0].Expression).Type : null;
-                if (IsGodotBodyNode(made) || IsGodotBodyNode(self ? f.Identity : f.Model.GetTypeInfo(ReceiverOf(call)).Type))
+                var of = self ? f.Identity : f.Model.GetTypeInfo(ReceiverOf(call)).Type;
+                if (IsGodotBodyNode(made) || IsGodotBodyNode(of) || IsGodotComponent(of))
                     return;
             }
             if (method.Name is "Reparent" or "AddChild")

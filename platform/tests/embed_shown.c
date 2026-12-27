@@ -573,6 +573,15 @@ PURR_TEST(embed_shown_follows_nothing)
     PURR_REQUIRE(purr_shown_open(s, &packet, raw.bytes, raw.size, NULL, 0));
     PURR_REQUIRE(purr_shown_changes_of(s, builds[0].schema, &packet, &now));
     PURR_REQUIRE(now.came_count > 0);
+    // And none again, as a hot reload that takes out the last of them says: what was shown goes, by no class
+    const uint32_t came = now.came_count;
+    for (uint32_t i = 0; i < came; i++) purr_shown_hold(s, now.came[i]);
+    PURR_REQUIRE(purr_shown_follow(s, builds[0].schema, NULL, 0, PURR_SHOWN_LOCAL));
+    write_packet(&raw, &builds[0], 21);
+    PURR_REQUIRE(purr_shown_open(s, &packet, raw.bytes, raw.size, NULL, 0));
+    PURR_REQUIRE(purr_shown_changes_of(s, builds[0].schema, &packet, &now));
+    PURR_REQUIRE(now.gone_count == came && !now.came_count);
+    for (uint32_t i = 0; i < now.gone_count; i++) PURR_REQUIRE(now.shown[now.gone[i]].class_index == PURR_PACKET_NONE);
     purr_shown_free(s);
     end(&raw);
 }

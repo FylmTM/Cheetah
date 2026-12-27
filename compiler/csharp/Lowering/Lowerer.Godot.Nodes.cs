@@ -122,10 +122,10 @@ namespace PurrNet.Cheetah.CSharp
             var m = f.Model;
             var saved = model;
             model = m;
-            foreach (var block in f.Code.DescendantNodesAndSelf().OfType<BlockSyntax>())
+            foreach (var block in f.Code.DescendantNodesAndSelf().Where(at => at is BlockSyntax or SwitchSectionSyntax))
             {
                 if (InShown(f, block)) continue;   // (a scene made there is drawn, not the match's)
-                var stmts = block.Statements;
+                var stmts = StatementsIn(block);
                 for (int i = 0; i < stmts.Count; i++)
                 {
                     if (!(stmts[i] is LocalDeclarationStatementSyntax decl) || decl.Declaration.Variables.Count != 1)
@@ -962,16 +962,20 @@ namespace PurrNet.Cheetah.CSharp
             return lastTouch;
         }
 
+        // The lines of a block, or of a `case`
+        static SyntaxList<StatementSyntax> StatementsIn(SyntaxNode at) =>
+            at is BlockSyntax block ? block.Statements : at is SwitchSectionSyntax section ? section.Statements : default;
+
         // Only reached for an attachment the spawn scan couldn't consume. Use the same scan for its first interruption.
         string GodotUnfinishedSpawn(InvocationExpressionSyntax attach, string name)
         {
-            if (attach.Parent?.Parent is BlockSyntax block && attach.ArgumentList.Arguments.Count > 0
+            if (attach.Parent?.Parent is (BlockSyntax or SwitchSectionSyntax) and var block && attach.ArgumentList.Arguments.Count > 0
                 && model.GetSymbolInfo(Strip(attach.ArgumentList.Arguments[0].Expression)).Symbol is ILocalSymbol local
                 && local.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is VariableDeclaratorSyntax variable
                 && variable.Parent?.Parent is LocalDeclarationStatementSyntax decl && decl.Parent == block
                 && decl.Declaration.Variables.Count == 1 && IsGodotInstantiateDecl(decl, model))
             {
-                GodotSpawnLastTouch(block.Statements, block.Statements.IndexOf(decl), local, out var interruption);
+                GodotSpawnLastTouch(StatementsIn(block), StatementsIn(block).IndexOf(decl), local, out var interruption);
                 if (interruption is ExpressionStatementSyntax statement && statement.SpanStart < attach.SpanStart)
                 {
                     if (statement.Expression is InvocationExpressionSyntax call && call.Expression is MemberAccessExpressionSyntax member

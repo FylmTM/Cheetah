@@ -11,7 +11,7 @@ public static class Setup
     [On<Events.EarlySpawned>, With<Main>]
     static void Begin(Events.EarlySpawned e)
     {
-        Spawn(new Maker());
+        Spawn(new Maker(), new Dropper());
         Spawn(new Crate());
     }
 }
