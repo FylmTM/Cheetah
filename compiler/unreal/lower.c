@@ -4619,6 +4619,11 @@ static bool can_change(lowering *l, const expr *e, const value v)
         NOTE(l, "write it anew: Text = Text.Left(Index) + TEXT(\"x\") + Text.Mid(Index + 1);");
         return false;
     }
+    if (v.type->kind == K_OBJECT && v.type->of && v.type->of->component) {
+        SAY(l, e->at, "PUE0005: a pointer to a component names the one the Actor has, and can't be set to another in simulated code");
+        NOTE(l, "keep which one in an enum and choose with a switch, or make each an Actor: a TObjectPtr to a simulated Actor can be set");
+        return false;
+    }
     SAY(l, e->at, "PUE0005: this can't be changed");
     return false;
 }
