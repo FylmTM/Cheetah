@@ -1217,6 +1217,8 @@ func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array,
 		var extra := ""
 		if ProjectSettings.get_setting(_build().HOST_MIGRATION, false):
 			extra += " hostMigration = true;"
+		if not ProjectSettings.get_setting(_build().PROPAGATE_OWNERSHIP, true):
+			extra += " propagateOwnership = false;"
 		var timeout := clampi(int(ProjectSettings.get_setting(_build().TIMEOUT, PurrLower.DEFAULT_TIMEOUT)), 2, 3600)
 		if timeout != PurrLower.DEFAULT_TIMEOUT:
 			extra += " timeout = %d;" % timeout

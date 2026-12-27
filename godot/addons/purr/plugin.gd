@@ -35,6 +35,11 @@ func _enter_tree() -> void:
 	ProjectSettings.set_initial_value(PurrBuild.HOST_MIGRATION, false)
 	ProjectSettings.set_as_basic(PurrBuild.HOST_MIGRATION, true)
 	ProjectSettings.add_property_info({"name": PurrBuild.HOST_MIGRATION, "type": TYPE_BOOL})
+	if not ProjectSettings.has_setting(PurrBuild.PROPAGATE_OWNERSHIP):
+		ProjectSettings.set_setting(PurrBuild.PROPAGATE_OWNERSHIP, true)
+	ProjectSettings.set_initial_value(PurrBuild.PROPAGATE_OWNERSHIP, true)
+	ProjectSettings.set_as_basic(PurrBuild.PROPAGATE_OWNERSHIP, true)
+	ProjectSettings.add_property_info({"name": PurrBuild.PROPAGATE_OWNERSHIP, "type": TYPE_BOOL})
 	# Who may join: none named, and anyone may
 	if not ProjectSettings.has_setting(PurrAuthentication.SETTING):
 		ProjectSettings.set_setting(PurrAuthentication.SETTING, "")

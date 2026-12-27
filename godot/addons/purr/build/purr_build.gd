@@ -17,6 +17,8 @@ var shared := Shared.new()
 var cs_build: PurrBuildCSharp
 ## Project Settings > Cheetah > Host Migration: a player takes the match over when its host leaves
 const HOST_MIGRATION := "cheetah/host_migration"
+## Project Settings > Cheetah > Propagate Ownership: giving a node an owner gives it to the simulated nodes under it too
+const PROPAGATE_OWNERSHIP := "cheetah/propagate_ownership"
 ## Project Settings > Cheetah > Max Players: how many players a match holds (PurrLower.DEFAULT_MAX_PLAYERS by default)
 const MAX_PLAYERS := "cheetah/max_players"
 ## Project Settings > Cheetah > Timeout: seconds a silent player stays in the match (PurrLower.DEFAULT_TIMEOUT by default)
@@ -500,6 +502,7 @@ func lower_project() -> PurrLower:
 	lower.gravity_2d = (ProjectSettings.get_setting("physics/2d/default_gravity_vector", Vector2.DOWN) as Vector2) * \
 		float(ProjectSettings.get_setting("physics/2d/default_gravity", 980.0))
 	lower.host_migration = ProjectSettings.get_setting(PurrBuild.HOST_MIGRATION, false)
+	lower.propagate_ownership = ProjectSettings.get_setting(PurrBuild.PROPAGATE_OWNERSHIP, true)
 	lower.max_players = maxi(int(ProjectSettings.get_setting(PurrBuild.MAX_PLAYERS, PurrLower.DEFAULT_MAX_PLAYERS)), 1)
 	lower.timeout = int(ProjectSettings.get_setting(PurrBuild.TIMEOUT, PurrLower.DEFAULT_TIMEOUT))
 	lower.max_rewind = float(ProjectSettings.get_setting(PurrBuild.MAX_REWIND, 0.0))

@@ -1506,6 +1506,10 @@ bool FPurrBuildRun::Start(const FString& InPurr, UWorld* InLevel, const FString&
 	{
 		Flags += TEXT(" --host-migration");
 	}
+	if (!Game.bPropagateOwnership)
+	{
+		Flags += TEXT(" --owners-alone");
+	}
 	if (Game.MaxRewind > 0)
 	{
 		Flags += FString::Printf(TEXT(" --max-rewind %f"), Game.MaxRewind);

@@ -998,12 +998,12 @@ export abstract class Simulated {
         throw simulatedOnly(`${nameOf(this.constructor)}.send(...)`);
     }
 
-    /** Makes `player` the owner at the end of the tick. Only in simulated code. */
+    /** Makes `player` the owner at the end of the tick, and of its children too. Only in simulated code. */
     giveOwnership(_player: PlayerID): void {
         throw simulatedOnly(`${nameOf(this.constructor)}.giveOwnership(...)`);
     }
 
-    /** Removes its owner at the end of the tick. Only in simulated code. */
+    /** Removes its owner at the end of the tick, and its children's with it. Only in simulated code. */
     removeOwnership(): void {
         throw simulatedOnly(`${nameOf(this.constructor)}.removeOwnership()`);
     }

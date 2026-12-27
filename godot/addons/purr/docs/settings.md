@@ -13,11 +13,12 @@ the one every player uses.
 | Timeout | How many seconds a player can go silent before they're dropped, and how long players wait for a silent host, from 2 to 3600 ([When a player's game freezes](network.md#when-a-players-game-freezes)). It can change without a new build for the others: each machine goes by its own |
 | Max rewind | How many seconds back physics queries can look, for lag compensation ([Physics](physics.md)). `0` keeps no collider history |
 | Host migration | When the host leaves, another player's machine takes the match over ([Where a match is played](network.md#when-the-host-leaves)). It can only restore what that player could see, so leave it off in a game that hides state from players ([Visibility](visibility.md)) |
+| Propagate ownership | An owner given to an object is given to its children too, and taken from them with it ([Owners](spawning.md#its-children-get-the-owner-too)). Turn it off to give each child its own |
 | Authenticator | Who may join ([Who may join a match](who-joins.md)). Without one, anyone can join |
 
 For a headless build, set `cheetah/max_players` in `project.godot` before building. For example, to allow eight
 players, put `max_players=8` under `[cheetah]`. The other keys are `cheetah/timeout` (seconds),
-`cheetah/host_migration`, `cheetah/max_rewind` (seconds), `cheetah/prediction` (`0` Rollback, `1` Delay, `2` Owned),
+`cheetah/host_migration`, `cheetah/propagate_ownership`, `cheetah/max_rewind` (seconds), `cheetah/prediction` (`0` Rollback, `1` Delay, `2` Owned),
 `cheetah/correction_smoothing`, `cheetah/authenticator` and `cheetah/debug/desync_check`.
 
 **Project Settings > Cheetah** (**Debug > Desync Check** shows with **Advanced Settings** on):
@@ -27,6 +28,7 @@ players, put `max_players=8` under `[cheetah]`. The other keys are `cheetah/time
 | **Max Players** | Max players | `16` |
 | **Timeout** | Timeout, in whole seconds | `5` |
 | **Host Migration** | Host migration | off |
+| **Propagate Ownership** | Propagate ownership | on |
 | **Max Rewind** | Max rewind, in seconds | `0` |
 | **Prediction** | How clients keep up. **Rollback** has little or no input delay: a client guesses others' inputs and runs ticks again when a guess was wrong. **Delay** never guesses, and delays input until it reaches the host in time. **Owned** predicts what this player owns (and its children), and shows everything else from the host's confirmed ticks | Rollback |
 | **Correction Smoothing** | How softly objects move to their right place after a wrong prediction ([Softer or sharper corrections](views.md#make-corrections-softer-or-sharper)). Each machine's own: players can differ in it | `1` |

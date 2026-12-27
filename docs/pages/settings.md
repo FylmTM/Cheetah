@@ -14,6 +14,7 @@ the one every player uses.
 | Timeout | How many seconds a player can go silent before they're dropped, and how long players wait for a silent host, from 2 to 3600 ([When a player's game freezes](network.md#when-a-players-game-freezes)). It can change without a new build for the others: each machine goes by its own |
 | Max rewind | How many seconds back physics queries can look, for lag compensation ([Physics](physics.md)). `0` keeps no collider history |
 | Host migration | When the host leaves, another player's machine takes the match over ([Where a match is played](network.md#when-the-host-leaves)). It can only restore what that player could see, so leave it off in a game that hides state from players ([Visibility](visibility.md)) |
+| Propagate ownership | An owner given to an object is given to its children too, and taken from them with it ([Owners](spawning.md#its-children-get-the-owner-too)). Turn it off to give each child its own |
 | Authenticator | Who may join ([Who may join a match](who-joins.md)). Without one, anyone can join |
 
 :::unity godot-csharp
@@ -60,6 +61,7 @@ A field you leave out keeps its default.
 | `predictionRange` | With `Prediction.Rollback`, how far from this player's objects a client predicts, in world units; objects farther away show their last confirmed state. Needs a place (a `Transform`, a node's position) | everything is predicted |
 | `maxRewind` | Max rewind, in seconds | `0` |
 | `hostMigration` | Host migration | `false` |
+| `propagateOwnership` | Propagate ownership | `true` |
 | `shards` | Splits the world between several servers by position, for worlds too big for one. Needs `reach` | `false` |
 | `reach` | With `shards`, how far anything in the game can see or act, in world units | none |
 | `authenticator` | Who may join: `typeof` a `MatchAuthenticator<T>` of yours | anyone can join |
@@ -107,7 +109,7 @@ app ID and version are its Player Settings, the match starts in the first simula
 
 :::godot-csharp
 A game with no `[assembly: Settings(...)]` takes **Project Settings > Cheetah**, as GDScript does (below): Max
-Players (16 unless you change it), Timeout, Host Migration, Max Rewind and Prediction. It ticks at Godot's own rate, **Physics > Common >
+Players (16 unless you change it), Timeout, Host Migration, Propagate Ownership, Max Rewind and Prediction. It ticks at Godot's own rate, **Physics > Common >
 Physics Ticks per Second**. Once the game has the attribute, the attribute is all its settings: a field it leaves out
 has the attribute's default, not the Project Settings' value. The game's title is Godot's **Application > Config > Name**.
 :::
@@ -115,7 +117,7 @@ has the attribute's default, not the Project Settings' value. The game's title i
 :::godot godot-csharp
 For a headless build, set `cheetah/max_players` in `project.godot` before building. For example, to allow eight
 players, put `max_players=8` under `[cheetah]`. The other keys are `cheetah/timeout` (seconds),
-`cheetah/host_migration`, `cheetah/max_rewind` (seconds), `cheetah/prediction` (`0` Rollback, `1` Delay, `2` Owned),
+`cheetah/host_migration`, `cheetah/propagate_ownership`, `cheetah/max_rewind` (seconds), `cheetah/prediction` (`0` Rollback, `1` Delay, `2` Owned),
 `cheetah/correction_smoothing`, `cheetah/authenticator` and `cheetah/debug/desync_check`.
 :::
 
@@ -127,6 +129,7 @@ players, put `max_players=8` under `[cheetah]`. The other keys are `cheetah/time
 | **Max Players** | Max players | `16` |
 | **Timeout** | Timeout, in whole seconds | `5` |
 | **Host Migration** | Host migration | off |
+| **Propagate Ownership** | Propagate ownership | on |
 | **Max Rewind** | Max rewind, in seconds | `0` |
 | **Prediction** | How clients keep up. **Rollback** has little or no input delay: a client guesses others' inputs and runs ticks again when a guess was wrong. **Delay** never guesses, and delays input until it reaches the host in time. **Owned** predicts what this player owns (and its children), and shows everything else from the host's confirmed ticks | Rollback |
 | **Correction Smoothing** | How softly objects move to their right place after a wrong prediction ([Softer or sharper corrections](views.md#make-corrections-softer-or-sharper)). Each machine's own: players can differ in it | `1` |
@@ -147,6 +150,7 @@ The tick rate is Godot's own, **Physics > Common > Physics Ticks per Second**, a
 | **Max Players** | Max players | `16` |
 | **Timeout** | Timeout, in whole seconds | `5` |
 | **Host Migration** | Host migration. It works with **Hosting Mode** at **Player Hosted** | off |
+| **Propagate Ownership** | Propagate ownership, to the Actors attached to it | on |
 | **Max Rewind** | Max rewind, in seconds | `0` |
 | **Correction Smoothing** | How softly Actors move to their right place after a wrong prediction ([Softer or sharper corrections](views.md#make-corrections-softer-or-sharper)) | `1` |
 | **Unreal Collision** | Simulated Actors keep Unreal's own collision, beside the match's. Turn it off for a crowd that moves ([Unreal's own collision](physics.md#unreals-own-collision)) | on |
@@ -176,6 +180,7 @@ export default defineConfig({
 | `timeout` | Timeout, in whole seconds | `5` |
 | `maxRewind` | Max rewind, in seconds | `0` |
 | `hostMigration` | Host migration. It works in Player Hosted rooms | `false` |
+| `propagateOwnership` | Propagate ownership | `true` |
 | `authenticator` | Who may join: the module of your `MatchAuthenticator`, like `"./src/auth.ts"`. A dedicated server built with `purr-server` uses the same one | anyone can join |
 | `title` | The game's name | the name in `package.json` |
 

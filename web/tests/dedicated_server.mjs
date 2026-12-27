@@ -107,7 +107,7 @@ try {
             import purr from "@purrnet/vite";
             export default ({ command, mode }) => ({
                 plugins: [command === "build" && mode === "production" && Promise.resolve([purr({
-                    title: "Lantern Trade", tickRate: 30, maxPlayers: 4, timeout: 12, maxRewind: 0.5, hostMigration: true,
+                    title: "Lantern Trade", tickRate: 30, maxPlayers: 4, timeout: 12, maxRewind: 0.5, hostMigration: true, propagateOwnership: false,
                     authenticator: "./auth.mjs"
                 })])]
             });
@@ -125,11 +125,12 @@ try {
         await assert.rejects(buildDedicatedServer({ ...options, timeout: 1 }), /timeout must be a whole number of seconds from 2 to 3600/);
         assert.match(text, /maxRewind = 0\.5;/);
         assert.match(text, /hostMigration = true;/);
-        const changed = await buildDedicatedServer({ ...options, authenticator: false, maxRewind: 0, hostMigration: false });
+        assert.match(text, /propagateOwnership = false;/);
+        const changed = await buildDedicatedServer({ ...options, authenticator: false, maxRewind: 0, hostMigration: false, propagateOwnership: true });
         assert.equal(changed.authenticator, "");
         const updated = readFileSync(changed.purrFile, "utf8");
         assert.match(updated, /tickRate = 30;/);
-        assert.doesNotMatch(updated, /maxRewind =|hostMigration =/);
+        assert.doesNotMatch(updated, /maxRewind =|hostMigration =|propagateOwnership =/);
     });
 
     await test("buildDedicatedServer surfaces PTSxxxx errors cleanly on tests/lower/refused", async () => {

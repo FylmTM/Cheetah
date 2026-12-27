@@ -17271,6 +17271,83 @@ static void gen_player_camera(gen *g, sb *o)
 #define SPAWN_KINDS 64
 #endif
 
+// An Owner given to an entity, or taken from it, is given to or taken from what is under it too (settings
+// { propagateOwnership }): each entity below, at any depth, that takes one (takes_owner in check.c), in the order of the
+// tree. The walk goes through what takes none to what is under that. A change of Owner moves rows and leaves the
+// hierarchy as it is, and what listens to it only records, so the walk is of the same tree throughout.
+static bool owns_below(const program *prog, const bool local)
+{
+    return !local && prog->hierarchy[0] && prog->owner && !prog->owners_alone;
+}
+
+static bool prefabs_own_below(const program *prog)
+{
+    for (int s = 0; s < prog->prefab_sites.count; s++) if (prog->prefab_sites.items[s]->prefab->owns_below) return true;
+    return false;
+}
+
+static void gen_owned_below(gen *g)
+{
+    const program *prog = g->prog;
+    sb *o = &g->c;
+    const int owner = prog->owner->index;
+    const char *player = field_cname(&prog->owner->fields.items[0]);
+    const bool given = has_component(prog->added_mask, owner), taken = has_component(prog->removed_mask, owner);
+    const bool spawned = prefabs_own_below(prog);
+    if (!given && !taken && !spawned) return;
+    sb_put(o, "// Which archetypes' entities take the Owner of one above them\n"
+              "static const uint8_t purr_takes_owner[PURR_ARCHETYPE_COUNT] = {");
+    for (int a = 0; a < prog->archetypes.count; a++)
+        sb_printf(o, "%s%d", a ? ", " : "", !arch_local(g, a) && takes_owner(prog, mask_or(prog->archetypes.items[a], prog->possible.items[a])));
+    sb_put(o, "};\n\n"
+              "// The entity after `at` among those below `root`, a parent before its children, or null after the last\n"
+              "PURR_HELPER purr_entity purr_below_next(const purr_world *w, const purr_entity root, purr_entity at)\n{\n"
+              "    purr_hierarchy_node n = purr_hierarchy_get(w, at);\n"
+              "    if (!purr_entity_is_null(n.first)) return n.first;\n"
+              "    for (uint32_t left = purr_entity_slots_used(&w->entities); left && !purr_entity_equal(at, root); left--) {\n"
+              "        if (!purr_entity_is_null(n.next)) return n.next;\n"
+              "        at = n.parent;\n"
+              "        if (purr_entity_is_null(at)) break;\n"
+              "        n = purr_hierarchy_get(w, at);\n"
+              "    }\n    return (purr_entity){0};\n}\n\n");
+    static const char walk[] = "    uint32_t left = purr_entity_slots_used(&w->entities);\n"
+                               "    for (purr_entity at = root; left; left--) {\n"
+                               "        at = purr_below_next(w, root, at);\n"
+                               "        if (purr_entity_is_null(at)) break;\n"
+                               "        const purr_location loc = purr_entity_location(&w->entities, at);\n"
+                               "        if (loc.archetype >= PURR_ARCHETYPE_COUNT || !purr_takes_owner[loc.archetype]) continue;\n";
+    if (given) {
+        sb_printf(o, "// The Owner an Add gave its entity, to those below it\n"
+                     "static __attribute__((noinline)) void purr_give_below(purr_world *w, purr_command *c)\n{\n"
+                     "    const purr_entity root = c->entity;\n%s        c->entity = at;\n", walk);
+        gen_component_availability(g, true, true);
+        sb_printf(o, "        purr_apply_add%d(w, c, loc);\n", owner);
+        gen_component_availability(g, false, true);
+        sb_put(o, "    }\n    c->entity = root;\n}\n\n");
+    }
+    if (taken) {
+        sb_printf(o, "// A Remove of an entity's Owner, `was`, takes it from those below it that are the same player's\n"
+                     "static __attribute__((noinline)) void purr_take_below(purr_world *w, purr_command *c, const Owner was)\n{\n"
+                     "    const purr_entity root = c->entity;\n%s"
+                     "        Owner has;\n"
+                     "        if (!purr_load_Owner_at(w, loc, &has) || !purr_player_equal(has.%s, was.%s)) continue;\n"
+                     "        c->entity = at;\n", walk, player, player);
+        gen_component_availability(g, true, false);
+        sb_printf(o, "        purr_apply_remove%d(w, loc);\n", owner);
+        gen_component_availability(g, false, false);
+        sb_put(o, "    }\n    c->entity = root;\n}\n\n");
+    }
+    if (spawned) {
+        sb_printf(o, "// The Owner a prefab's root is spawned with, to those below it, before any hears that it's there. One the prefab\n"
+                     "// itself gives a player keeps it\n"
+                     "static __attribute__((noinline)) void purr_spawn_below(purr_world *w, const purr_entity root)\n{\n"
+                     "    Owner is;\n    if (!purr_load_Owner(w, root, &is)) return;\n%s"
+                     "        Owner has;\n"
+                     "        if (purr_load_Owner_at(w, loc, &has) && purr_player_is_null(has.%s)) (void)purr_store_Owner(w, at, &is);\n"
+                     "    }\n}\n\n", walk, player);
+    }
+}
+
 static void gen_apply(gen *g, const bool local)
 {
     const program *prog = g->prog;
@@ -17540,6 +17617,10 @@ static void gen_apply(gen *g, const bool local)
         sb_printf(&through_none, "    if (c->through && loc.archetype != PURR_ARCHETYPE_NONE && !%sthrough_at(w, c->through, loc)) "
                                  "loc.archetype = PURR_ARCHETYPE_NONE; // An Entity<T>'s, and it has no T\n", p);
     }
+    const bool below = owns_below(prog, local);
+    const int owner = prog->owner ? prog->owner->index : -1;
+    sb adds = *o; // (What an Owner's Add and Remove do below goes after both's functions, before what applies them)
+    *o = (sb){0};
     sb_printf(o, "PURR_HELPER void %sapply_add(%s *w, purr_command *c)\n{\n", p, world);
     sb_put(o, "    purr_location loc = purr_entity_location(&w->entities, c->entity);\n");
     if (through_none.data) sb_put(o, through_none.data);
@@ -17559,7 +17640,10 @@ static void gen_apply(gen *g, const bool local)
     }
     sb_put(o, "    default: break;\n    }\n");
     if (!local) gen_component_availability(g, false, true);
+    if (below && has_component(prog->added_mask, owner)) sb_printf(o, "    if (c->id == %du) purr_give_below(w, c);\n", owner);
     sb_put(o, "}\n\n");
+    sb applies = *o;
+    *o = adds;
 
     // Remove: nothing happens if the entity doesn't have the component.
     // Each component's cases a function of their own, parameterized by O(1) archetype tables.
@@ -17636,10 +17720,14 @@ static void gen_apply(gen *g, const bool local)
         }
         sb_put(o, "}\n\n");
     }
+    if (below) gen_owned_below(g);
+    sb_putn(o, applies.data, applies.len);
     sb_printf(o, "PURR_HELPER void %sapply_remove(%s *w, purr_command *c)\n{\n", p, world);
     sb_put(o, "    purr_location loc = purr_entity_location(&w->entities, c->entity);\n");
     if (through_none.data) sb_put(o, through_none.data);
     sb_put(o, "    if (loc.archetype == PURR_ARCHETYPE_NONE) return; // Destroyed earlier.\n");
+    const bool takes_below = below && has_component(prog->removed_mask, owner);
+    if (takes_below) sb_printf(o, "    Owner purr_was;\n    const bool purr_owned = c->id == %du && purr_load_Owner_at(w, loc, &purr_was);\n", owner);
     if (!local) gen_component_availability(g, true, false);
     sb_put(o, "    switch (c->id) {\n");
     for (int comp_i = 0; comp_i < prog->components.count; comp_i++) {
@@ -17648,6 +17736,7 @@ static void gen_apply(gen *g, const bool local)
     }
     sb_put(o, "    default: break;\n    }\n");
     if (!local) gen_component_availability(g, false, false);
+    if (takes_below) sb_put(o, "    if (purr_owned) purr_take_below(w, c, purr_was);\n");
     sb_put(o, "}\n\n");
 
     // Destroy one entity now
@@ -17864,6 +17953,12 @@ static void gen_apply(gen *g, const bool local)
         for (int a = 0; a < prog->archetypes.count; a++) {
             if (arch_local(g, a) != local || !prog->spawn_target.items[a]) continue;
             sb_printf(&parent_case, "            case %d:\n", a);
+            bool owns = false; // The root's is there before those below it: theirs is given first of all
+            for (int s = 0; below && s < prog->prefab_sites.count && !owns; s++) {
+                const expr *site = prog->prefab_sites.items[s];
+                owns = site->prefab->owns_below && !site->local_world && site->prefab->entities.items[0].spawn->spawn_archetype == a;
+            }
+            if (owns) sb_put(&parent_case, "                purr_spawn_below(w, c->entity);\n");
             if (handled_for(prog, prog->early_spawned, a)) sb_printf(&parent_case, "                purr_event_cause = purr_causal_entity(UINT64_C(0x535041574e4544), c->entity);\n                %sdispatch_%s(w, c->entity, &(%s){0});\n", p, spawned, spawned);
             if (!local && lifecycle_heard_for(prog, prog->early_spawned, a)) sb_printf(&parent_case, "                if (purr_listening) purr_hear_%s(w, c->entity, &(%s){0});\n", spawned, spawned);
             if (!local && heard_for(prog, prog->shown, a)) {

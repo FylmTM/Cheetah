@@ -1,0 +1,2 @@
+// ownership_below.purr's game, where an owner is the entity's alone.
+settings { propagateOwnership = false; }
