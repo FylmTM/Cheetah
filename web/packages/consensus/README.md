@@ -34,7 +34,7 @@ const { status, result } = await consensus.check(id);        // asks purrnet.dev
 if (status === "finished") await grant(id, result);          // once for each match ID
 ```
 
-`result` is what your game marked as [the match's result](https://purrnet.dev/docs/cheetah/multiplayer/ranked-matches#store-the-matchs-result). A player
+`result` is what your game marked as [the match's result](https://purrnet.dev/docs/cheetah/simulated-code/match-result). A player
 in it is the ID you gave, like `"acc_1"`. In a room anyone could join it's the number of their `PlayerID`.
 
 ## Told when a match is over
@@ -116,7 +116,7 @@ from source.
 PURRNET_SECRET_KEY=sk_... npx purr-consensus check <the match's name, room or ID>
 ```
 
-It's all plain HTTPS besides `--here`. [Ranked matches](https://purrnet.dev/docs/cheetah/multiplayer/ranked-matches#from-another-language)
+It's all plain HTTPS besides `--here`. [Check a finished match](https://purrnet.dev/docs/cheetah/multiplayer/check-match#from-another-language)
 has the requests.
 
 ## Limits
