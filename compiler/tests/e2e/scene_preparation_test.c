@@ -52,6 +52,30 @@ PURR_TEST(scene_preparation_loads_run_in_recorded_order)
     purr_world_free(&world);
 }
 
+// What a scene's preparation makes and rolls comes from the scene, not from the handler its thread ran last, which
+// isn't the same in a replay or on another machine
+PURR_TEST(scene_preparation_makes_the_same_whatever_its_thread_ran_before)
+{
+    uint64_t hashes[2];
+    for (int k = 0; k < 2; k++) {
+        purr_world world = {0};
+        purr_game_api.start(&world, 1.0f / 60.0f, NULL, 0);
+        PURR_REQUIRE(purr_world_prepare_pending(&world));
+        // Another match on this thread, whose last handler was one of Main or one of the Region it went on to
+        purr_world other = {0};
+        purr_world_init(&other, 1.0f / 60.0f);
+        other.Generation.travel = k == 1;
+        for (int tick = 0; tick < 12; tick++) purr_world_tick(&other);
+        PURR_CHECK(other.Generation.started == k + 1);
+        purr_world_free(&other);
+        purr_world_prepare(&world, NULL);
+        PURR_CHECK(world.Generation.started == 1);
+        hashes[k] = purr_world_hash(&world);
+        purr_world_free(&world);
+    }
+    PURR_CHECK(hashes[0] == hashes[1]);
+}
+
 PURR_TEST(scene_preparation_background_work_owns_its_world)
 {
     purr_world world = {0};
