@@ -15,7 +15,7 @@ export class Squad extends Simulated {
         // The function is written where it's given
         const a = this.scores.filter(isBig); // expect: PTS0002 includes: Write filter's function where it's given: filter(x => isBig(x))
         const b = this.scores.some(this.big); // expect: PTS0002 includes: some(x => this.big(x))
-        const c = this.scores.filter(s => s); // expect: PTS0002 includes: A condition must be a boolean
+        const c = this.slots.filter(s => s.weight); // expect: PTS0002 includes: A condition must be a boolean
         const d = this.scores.map((s, i, all) => all.length); // expect: PTS0002 includes: Name the list itself instead
         const e = this.scores.map(s => [s]); // expect: PTS0001
         const f = this.slots.map(s => s); // expect: PTS0002 includes: Say the copy with { ...s }

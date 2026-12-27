@@ -1,0 +1,134 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "state-machines";
+}
+
+scene Main { }
+
+component Machine
+{
+    Mood mood = Mood.Wander;
+    int ticksIn;
+}
+
+component Guard
+{
+    int speed;
+}
+
+component State
+{
+}
+
+component Brain
+{
+    Entity<State> idle;
+    Entity<State> alert;
+    Entity<State> current;
+    int ticksIn;
+}
+
+component Idle
+{
+}
+
+component Alert
+{
+}
+
+event(EarlySpawned) Guard_start(with Main)
+{
+    Spawn(Guard, Machine, Transform);
+    Spawn(Brain { idle = Entity<State>(Spawn(Idle, State, Transform)), alert = Entity<State>(Spawn(Alert, State, Transform)) }, Transform);
+}
+
+void Guard_enter(Mood mood) given (mut Guard purrSelf)
+{
+    switch (mood)
+    {
+        case Mood.Chase:
+            purrSelf.speed = 6;
+            return;
+        default:
+            purrSelf.speed = 0;
+            break;
+    }
+}
+
+[Tick]
+system Guard_think(with Guard, mut Machine purrMachine)
+{
+    purrMachine.ticksIn += 1;
+    switch (purrMachine.mood)
+    {
+        case Mood.Wander:
+        case Mood.Rest:
+            if (purrMachine.ticksIn > 5)
+            {
+                Machine_go_Guard(Mood.Chase);
+            }
+            break;
+        case Mood.Chase:
+            if (purrMachine.ticksIn > 3)
+            {
+                Machine_go_Guard(Mood.Rest);
+            }
+            break;
+    }
+}
+
+void Brain_change(Entity<State> next) given (mut Brain purrSelf)
+{
+    purrSelf.current = next;
+    purrSelf.ticksIn = 0;
+}
+
+[Tick]
+system Brain_run(mut Brain purrSelf, World purrWorld)
+{
+    purrSelf.ticksIn += 1;
+    if (!purrWorld.Exists(purrSelf.current))
+    {
+        Brain_change(purrSelf.idle);
+    }
+    if (purrWorld.Exists(purrSelf.current))
+    {
+        State_update_any(this) at purrSelf.current;
+    }
+}
+
+void Idle_update(Entity<Brain> brain) given (World purrWorld)
+{
+    if (purrWorld.Get<Brain>(brain).ticksIn > 5)
+    {
+        Brain_change(purrWorld.Get<Brain>(brain).alert) at brain;
+    }
+}
+
+void Alert_update(Entity<Brain> brain) given (World purrWorld)
+{
+    if (purrWorld.Get<Brain>(brain).ticksIn > 2)
+    {
+        Brain_change(purrWorld.Get<Brain>(brain).idle) at brain;
+    }
+}
+
+/// Machine.go, run for Guard: its calls on this run Guard's overrides
+void Machine_go_Guard(Mood next) given (mut Machine purrSelf)
+{
+    purrSelf.mood = next;
+    purrSelf.ticksIn = 0;
+    Guard_enter(next);
+}
+
+/// State.update: the body that runs for the entity's class
+void State_update_any(Entity<Brain> brain) given (Entity<State> purrTarget) = Idle: Idle_update, Alert_update;
+
+enum Mood
+{
+    Wander = 0,
+    Chase = 1,
+    Rest = 2
+}

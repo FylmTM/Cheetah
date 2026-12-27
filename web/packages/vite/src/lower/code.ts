@@ -611,22 +611,27 @@ export class Code {
         throw this.refuse("PTS0002", node, what);
     }
 
-    /** A switch of an i32, its cases constants, none falling into the next. */
+    /** A switch of an i32 or an enum, its cases constants, none falling into the next. */
     private switchStatement(node: ts.SwitchStatement, indent: number): void {
         const selector = this.expression(node.expression, INT);
-        if (selector.type.k !== "int") {
-            throw this.refuse("PTS0002", node.expression, `switch only works on i32 here, and this is ${spoken(selector.type)}. Use if and else if.`);
+        const of = selector.type;
+        if (of.k !== "int" && of.k !== "enum" || selector.optional) {
+            throw this.refuse("PTS0002", node.expression, `switch only works on an i32 or an enum here, and this is ${spoken(selector.type)}. Use if and else if.`);
         }
         this.out.line(indent, `switch (${selector.code})`, node);
         this.out.line(indent, "{", null);
         const clauses = node.caseBlock.clauses;
         this.scoped(() => clauses.forEach((clause, i) => {
             if (ts.isCaseClause(clause)) {
-                const value = this.expression(clause.expression, INT);
-                if (value.type.k !== "int" || (value.whole === undefined && !/^-?\d+$/.test(value.code))) {
+                const value = this.expression(clause.expression, of);
+                if (of.k === "enum") {
+                    if (!sameType(value.type, of) || !/^\w+\.\w+$/.test(value.code)) {
+                        throw this.refuse("PTS0002", clause.expression, `A case must be one of ${of.of.name.text}'s names, like case ${of.of.name.text}.${of.of.members[0]?.name.getText() ?? "Idle"}:`);
+                    }
+                    this.out.line(indent + 1, `case ${value.code}:`, clause);
+                } else if (value.type.k !== "int" || (value.whole === undefined && !/^-?\d+$/.test(value.code))) {
                     throw this.refuse("PTS0002", clause.expression, "A case must be a literal whole number, like case 2:");
-                }
-                this.out.line(indent + 1, `case ${value.whole === undefined ? value.code : intText(value.whole)}:`, clause);
+                } else this.out.line(indent + 1, `case ${value.whole === undefined ? value.code : intText(value.whole)}:`, clause);
             } else {
                 this.out.line(indent + 1, "default:", clause);
             }
@@ -2280,8 +2285,37 @@ export class Code {
 
     // ---------------------------------------------------------------------------------------------------- expressions
 
+    /**
+     * What an `if`, a loop, a `?:` or a `!` asks of a value, as TypeScript does: a reference is true where it names an
+     * object, a whole number where it isn't 0, text where it has some. `a && b` of those is asked here alone: as a value
+     * it is one of the two, not whether they are true.
+     */
     private condition(node: ts.Expression): string {
+        const at = skipOuter(node);
+        if (ts.isBinaryExpression(at) && (at.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken || at.operatorToken.kind === ts.SyntaxKind.BarBarToken)) {
+            const code = `${this.condition(at.left)} ${at.operatorToken.getText()} ${this.condition(at.right)}`;
+            return at === node ? code : `(${code})`;
+        }
         const value = this.expression(node, BOOL);
+        return this.truth(node, value, true) ?? this.isTrue(node, value);
+    }
+
+    /** Whether a value that isn't a bool is true (`names`) or not, null where that is for `isTrue` to say. */
+    private truth(node: ts.Expression, value: Value, names: boolean): string | null {
+        if (value.optional) return null;
+        const is = names ? "!=" : "==";
+        const code = /^[\w.]+$/.test(value.code) ? value.code : `(${value.code})`;
+        switch (value.type.k) {
+        case "entity": return this.namesOne(node, value, names);
+        case "int": return `${code} ${is} 0`;
+        case "enum": return `int(${value.code}) ${is} 0`;
+        case "text": return `${code} ${is} ""`;
+        default: return null;
+        }
+    }
+
+    /** A bool, or whether a value that may be missing is there. */
+    private isTrue(node: ts.Expression, value: Value): string {
         // A value or nothing (`if (p)`): whether it has one, where TypeScript's truth is that too
         if (value.optional && value.type.k !== "bool" && value.type.k !== "text" && !isNumber(value.type)) {
             return `${value.code} != null`;
@@ -5850,7 +5884,8 @@ export class Code {
         const text = node.operatorToken.getText();
         if (isAssignment(op)) throw this.refuse("PTS0002", node, "Put this assignment on its own line in simulated code");
         if (op === ts.SyntaxKind.AmpersandAmpersandToken || op === ts.SyntaxKind.BarBarToken) {
-            return { code: `${this.condition(node.left)} ${text} ${this.condition(node.right)}`, type: BOOL };
+            const side = (e: ts.Expression) => this.isTrue(e, this.expression(e, BOOL));
+            return { code: `${side(node.left)} ${text} ${side(node.right)}`, type: BOOL };
         }
         if (op === ts.SyntaxKind.InstanceOfKeyword) return this.instanceOf(node);
         if (op === ts.SyntaxKind.QuestionQuestionToken) {
@@ -6001,7 +6036,13 @@ export class Code {
 
     private prefix(node: ts.PrefixUnaryExpression, want?: PType): Value {
         if (node.operator === ts.SyntaxKind.ExclamationToken) {
+            const under = skipOuter(node.operand);
+            if (ts.isBinaryExpression(under) && (under.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken || under.operatorToken.kind === ts.SyntaxKind.BarBarToken)) {
+                return { code: `!${this.condition(node.operand)}`, type: BOOL };
+            }
             const inner = this.expression(node.operand, BOOL);
+            const untrue = this.truth(node.operand, inner, false);
+            if (untrue) return { code: untrue, type: BOOL };
             if (inner.type.k === "rayHit") return { code: `${inner.code}.entity == default`, type: BOOL };
             if (inner.type.k === "wheel") return { code: `${inner.code} == default`, type: BOOL };
             // `if (!p) return;`: whether a value that may be missing is (see condition)

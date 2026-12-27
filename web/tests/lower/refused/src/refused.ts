@@ -74,6 +74,8 @@ export class Crate extends Simulated {
         if (this.position === Vec3.zero) return; // expect: PTS0002
         switch (this.hp) { case 1: this.hp = 2; case 2: break; } // expect: PTS0002
         switch (this.speed) { default: break; } // expect: PTS0002
+        if (this.speed) this.hp = 1; // expect: PTS0002
+        this.hp = this.hp || 5; // expect: PTS0002
         this.draw(); // expect: PTS0007
         View(this.draw); // expect: PTS0002
         View(() => { this.hp = 1; }); // expect: PTS0009
