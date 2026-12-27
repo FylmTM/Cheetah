@@ -33,6 +33,7 @@ const PRICES := {"apple": 3, "axe": 12}
 
 static var shared := Reward.new()
 
+@export var crates: Array[PackedScene]   # set in the Inspector, and named nowhere else
 var stock: Dictionary[String, int] = {"axe": 2}
 var paid := 0
 var slots: Array[Slot] = []
@@ -66,6 +67,11 @@ func _step(_delta: float) -> void:
 		for i in 3:
 			slots.append(Slot.new(i))
 		by_id[4] = Slot.new(4, 40)
+		for i in crates.size():
+			if crates[i] != null:
+				var crate := crates[i].instantiate() as DataCrate
+				crate.position = Vector3(i, 0, 0)
+				add_sibling(crate)
 	if ticks == 30:
 		slots.remove_at(0)
 	var slot := slots[1]

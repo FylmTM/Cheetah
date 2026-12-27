@@ -72,6 +72,10 @@ function(godot what limit)
     if(MODE MATCHES "^(animator(_csharp)?|readers_csharp)$" AND said MATCHES "(ERROR|WARNING): ")
         message(FATAL_ERROR "${what}: this rig must build and play without errors or warnings")
     endif()
+    # Godot leaves the list as it is and only says so
+    if(MODE STREQUAL "data" AND said MATCHES "ERROR: (Cannot assign contents of|Unable to convert array index) [^\n]*")
+        message(FATAL_ERROR "${what}: the match's value was put in a list that can't hold it (${CMAKE_MATCH_0})")
+    endif()
     if(NOT code EQUAL 0)
         message(FATAL_ERROR "${what} failed (${code}): its output is above")
     endif()
@@ -637,6 +641,7 @@ if(MODE STREQUAL "lower")
     # Player spawners, collision shapes code turns off and on, and bodies under nodes that move, likewise, and what purrc
     # says of each
     godot("player spawners" 120 --script res://tests/spawner_cases.gd -- "${OUT}/spawner")
+    godot("lists of scenes" 60 --script res://tests/scene_lists_cases.gd)
     godot("switched shapes" 120 --script res://tests/shapes_cases.gd -- "${OUT}/shapes")
     godot("carried bodies" 120 --script res://tests/carried_cases.gd -- "${OUT}/carried")
     set(cases "")

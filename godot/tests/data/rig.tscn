@@ -2,11 +2,14 @@
 
 [ext_resource type="Script" path="res://tests/data/pack.gd" id="pack"]
 [ext_resource type="Script" path="res://tests/data/land.gd" id="land"]
+[ext_resource type="PackedScene" path="res://tests/data/crate_1.tscn" id="crate_1"]
+[ext_resource type="PackedScene" path="res://tests/data/crate_2.tscn" id="crate_2"]
 
 [node name="World" type="Node3D"]
 
 [node name="Pack" type="Node3D" parent="."]
 script = ExtResource("pack")
+crates = Array[PackedScene]([ExtResource("crate_1"), null, ExtResource("crate_2")])
 
 [node name="Land" type="Node3D" parent="."]
 script = ExtResource("land")

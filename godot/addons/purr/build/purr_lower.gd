@@ -4815,6 +4815,12 @@ func _field_values(cls: String, values: Dictionary) -> Array:
 			if typeof(values[name]) == TYPE_INT:
 				var pn := int(values[name])
 				v = "PlayerID(%d)" % (pn - 1) if pn > 0 else "default"
+		elif t == "Array[PackedScene]":   # Each by its number, an empty slot -1, so the others keep their index
+			if values[name] is Array:
+				var numbers := PackedStringArray()
+				for res in values[name]:
+					numbers.append(str(scene_of(res.resource_path)) if res is PackedScene and res.resource_path != "" else "-1")
+				v = "[%s]" % ", ".join(numbers)
 		elif t == "Array[PlayerID]":
 			if values[name] is Array:
 				var pitems := PackedStringArray()

@@ -3,7 +3,7 @@
 # console executable (on Windows the _console.exe beside the editor, whose output a test reads):
 #   cmake --preset release "-DPURR_GODOT=<Godot console executable>" [-DPURR_TEST_INSTALLATION=<folder>]
 #   purr_godot_lower: the lowering of GDScript to Purr against its fixtures (lower/), and Godot's 2D physics nodes and
-#     cars made in scenes (physics2d_cases.gd, vehicles_cases.gd, spawner_cases.gd, mesh_cases.gd, shapes_cases.gd, carried_cases.gd, plain_scripts_cases.gd), with Godot alone; Simulated.worker and Simulated.start_worker where no game
+#     cars made in scenes (physics2d_cases.gd, vehicles_cases.gd, spawner_cases.gd, scene_lists_cases.gd, mesh_cases.gd, shapes_cases.gd, carried_cases.gd, plain_scripts_cases.gd), with Godot alone; Simulated.worker and Simulated.start_worker where no game
 #     runs (workers_plain.gd), and what the packages say to a script outside simulated code (plain_calls.gd)
 #   purr_godot_first_open: a project opened in the editor for the first time with no purr on the machine: the addon
 #     fetches its purr, with no crash and no script error (first_open.mjs)
@@ -43,7 +43,7 @@
 #     going, with a view on each, and a thousand sending an event a tick, in both languages: the runner's frame printed
 #     beside a hand-written loop's, and every node shown where the match has it
 #   purr_godot_data: a script's data classes (data/) read off its node by this machine's code: real objects, in a list, a
-#     dictionary and a variable, written by the extension and by the runner's GDScript
+#     dictionary and a variable, written by the extension and by the runner's GDScript; and a list of scenes, each made in the match
 #   purr_godot_heard, purr_godot_csharp_heard: an event of each kind of field heard by its node, as predicted and as
 #     confirmed, on nodes that come and go and by handlers that ask for another event as they run (heard/), played twice:
 #     raised by the extension and C#, and raised by the runner's GDScript. Both hear the same in the same order

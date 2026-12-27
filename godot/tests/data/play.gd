@@ -1,5 +1,6 @@
 ## What a script's own frame code sees of its data classes: real objects of them, with the match's values, in a list, a
-## dictionary, a variable that holds none at times, and another data class; and a view handed one.
+## dictionary, a variable that holds none at times, and another data class; and a view handed one. And its list of scenes,
+## as the Inspector has it, each of which the match made one of.
 ##   godot --headless --fixed-fps 120 --path <project> --script res://tests/data/play.gd -- [rows]
 ## `rows`: the runner's GDScript writes the fields, as it does on the web.
 extends SceneTree
@@ -59,6 +60,11 @@ func _process(_delta: float) -> bool:
 		full += 1
 		if pack.held.item != t or pack.held.count != 3 or pack.held.bonus.gold != t:
 			return _fail("tick %d: held is %s" % [t, inst_to_dict(pack.held)])
+	if pack.crates.map(func(s: PackedScene) -> String: return s.resource_path.get_file() if s != null else "") != ["crate_1.tscn", "", "crate_2.tscn"]:
+		return _fail("tick %d: crates holds %s" % [t, pack.crates])
+	var crates := current_scene.get_children().filter(func(n: Node) -> bool: return n is DataCrate)
+	if crates.map(func(n: DataCrate) -> Array: return [n.number, n.position.x]) != [[1, 0.0], [2, 2.0]]:
+		return _fail("tick %d: the crates made are %s" % [t, crates.map(func(n: DataCrate) -> Dictionary: return inst_to_dict(n))])
 	# The same object from frame to frame, so what holds it goes on showing it, and nothing is made each frame
 	if kept == null:
 		kept = pack.first

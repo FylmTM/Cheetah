@@ -498,8 +498,8 @@ var _part_order: Array = []
 var _nested_order: Array = []
 var _watched_set := {}   # script class names watched for changed fields
 var _want_all_last := true
-## Each script's properties that hold an Object (another node, a PackedScene), which the match's values don't go into
-## as they are
+## Each script's properties that hold an Object (another node, a PackedScene) or a list of PackedScenes, which the
+## match's values don't go into as they are
 var _object_props := {}
 ## The scripts' data classes (`class Slot:`), whose objects the match has as values
 var _data := PurrData.new()
@@ -2915,6 +2915,10 @@ func _object_props_of(script: Script) -> Dictionary:
 				if p.type == TYPE_OBJECT:
 					objects[StringName(p.name)] = p.class_name
 					objects[p.name] = p.class_name
+				# Array[PackedScene], as Godot says it of a variable and of an exported one
+				elif p.type == TYPE_ARRAY and p.hint_string in ["PackedScene", "%d/%d:PackedScene" % [TYPE_OBJECT, PROPERTY_HINT_RESOURCE_TYPE]]:
+					objects[StringName(p.name)] = &"PackedScene"
+					objects[p.name] = &"PackedScene"
 		_object_props[script] = objects
 	return _object_props[script]
 
