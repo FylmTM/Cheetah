@@ -371,6 +371,36 @@ namespace PurrNet.Cheetah.CSharp
             return Refused(call, $"`Godot.{type}.{name}()` isn't supported in simulated code. Use `PurrNet.Cheetah.Math`, or move this to `[View]` or `View(() => ...)`.");
         }
 
+        // `area.Position = at;`, `area.Size = size;`, `area.End = end;` of a Rect2: the rect made with it, as Purr's Rect
+        // keeps four numbers. Null for any other assignment.
+        string GodotRectSet(AssignmentExpressionSyntax a)
+        {
+            if (!IsGodotHost || !(Strip(a.Left) is MemberAccessExpressionSyntax m) || !(m.Name.Identifier.ValueText is "Position" or "Size" or "End")
+                || !(model.GetSymbolInfo(m).Symbol is ISymbol part) || part.IsStatic || !IsGodot(part.ContainingType) || part.ContainingType.Name != "Rect2")
+                return null;
+            string name = m.Name.Identifier.ValueText;
+            // Written twice: what is set, and the rect it was
+            if (!Calm(m.Expression))
+                return RefuseAt(m.Expression, "PCS0551", $"Store `{Short(m.Expression)}` in a local before setting its `{name}`.");
+            // ...and the rect is read before the value is worked out, which might change it
+            if (!Calm(a.Right))
+                return RefuseAt(a.Right, "PCS0551", $"Store `{Short(a.Right)}` in a local before setting `{m}` to it.");
+            if (IsAssignmentValue(a))
+                return Refused(a, AssignmentValueRefused(a));
+            // The rect is what is assigned (Identity.Shared)
+            string rect = Expression(m.Expression);
+            Changes(m.Expression, rect);
+            string was = Expression(m.Expression), value = Expression(a.Right);
+            if (!a.IsKind(SyntaxKind.SimpleAssignmentExpression))
+                value = Expression(m) + " " + a.OperatorToken.Text.TrimEnd('=') + " " + Operand(a.Right, value);
+            string helper = name == "Position"
+                ? Use("GodotRectPosition", "// Godot's Rect2.Position set: the size stays\nRect GodotRectPosition(Rect rect, float2 position) { return Rect(position.x, position.y, rect.width, rect.height); }\n")
+                : name == "Size"
+                ? Use("GodotRectSize", "// Godot's Rect2.Size set: the position stays\nRect GodotRectSize(Rect rect, float2 size) { return Rect(rect.x, rect.y, size.x, size.y); }\n")
+                : Use("GodotRectEnd", "// Godot's Rect2.End set: the position stays, and the size reaches it\nRect GodotRectEnd(Rect rect, float2 end) { return Rect(rect.x, rect.y, end.x - rect.x, end.y - rect.y); }\n");
+            return rect + " = " + helper + "(" + was + ", " + value + ")";
+        }
+
         string GodotCreation(BaseObjectCreationExpressionSyntax creation, INamedTypeSymbol type)
         {
             if (!IsGodot(type)) return null;
@@ -403,6 +433,9 @@ namespace PurrNet.Cheetah.CSharp
                 case "Basis":
                     if (args.Count == 1)
                         return given[0];
+                    // `new Basis(axis, angle)` is a rotation, as `new Basis(quaternion)` and `Basis.LookingAt` are
+                    if (args.Count == 2)
+                        return "quaternion.AxisAngle(" + given[0] + ", " + given[1] + ")";
                     return "float3x3(" + string.Join(", ", given) + ")";
             }
             return null;

@@ -29,7 +29,7 @@ static void same(const csharp_Idioms *c)
     SAME(ticks); SAME(slotSum); SAME(added); SAME(ratio); SAME(deaths); SAME(filled); SAME(farthest);
     SAME(buffs); SAME(buffCount); SAME(sorted); SAME(found); SAME(gcd); SAME(primes); SAME(digits);
     SAME(grouped); SAME(biggest); SAME(weighted); SAME(summed); SAME(scaled); SAME(fib); SAME(split);
-    SAME(swapped); SAME(best); SAME(textLength); SAME(words); SAME(picked); SAME(bits); SAME(graded);
+    SAME(swapped); SAME(best); SAME(textLength); SAME(words); SAME(lastLetters); SAME(firstLong); SAME(picked); SAME(bits); SAME(graded);
     SAME(moved); SAME(angle); SAME(clamped); SAME(nested); SAME(jumped); SAME(stateNow); SAME(linq);
 }
 

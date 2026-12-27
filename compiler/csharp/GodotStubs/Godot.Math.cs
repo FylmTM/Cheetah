@@ -355,7 +355,7 @@ namespace Godot
 
         public Rect2(Vector2 position, Vector2 size) { Position = position; Size = size; }
         public Rect2(float x, float y, float width, float height) { Position = new Vector2(x, y); Size = new Vector2(width, height); }
-        public Vector2 End => Position + Size;
+        public Vector2 End { get => Position + Size; set => Size = value - Position; }
         public Vector2 GetCenter() => Position + Size * 0.5f;
         public bool HasPoint(Vector2 point) => false;
     }

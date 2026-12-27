@@ -318,7 +318,8 @@ namespace PurrNet.Cheetah.CSharp
                 return null;
             if (b.IsKind(SyntaxKind.IsExpression))
                 return InterfaceTest(b, b.Left, tested, null, false);
-            if (!Between(model.GetTypeInfo(b.Left).Type, tested, out bool fromInterface))
+            // (`t.Other as IDamageable` is refused, PCS0130: the entity as it is would be there where C# gives null)
+            if (!Between(model.GetTypeInfo(b.Left).Type, tested, out bool fromInterface) || GodotNode(model.GetTypeInfo(b.Left).Type))
                 return null;
             if (!fromInterface && HeldOf(b.Left, code) is Held own && (own.Kind == Hold.Own || own.Kind == Hold.Lookup))
                 return OwnClassTest(b, tested);
@@ -326,11 +327,37 @@ namespace PurrNet.Cheetah.CSharp
             return IsIdentity(tested) ? "Entity<" + ComponentName(tested) + ">(" + entity + ")" : entity;
         }
 
-        // A test from an interface to a class or another interface, or from a class to an interface.
+        // A node of Godot's own class, as a touch's `Other` is: any entity
+        bool GodotNode(ITypeSymbol type) => IsGodotHost && IsGodotEntityNode(type);
+
+        // Whether an expression names the same node for the rest of the code: a local or a parameter nothing sets, or a
+        // member of the event a handler is given, `t.Other`, which can't be changed. Anything else may be, by a call too
+        bool StaysTheSame(ExpressionSyntax e)
+        {
+            e = Strip(e);
+            if (e is MemberAccessExpressionSyntax m && model.GetSymbolInfo(m).Symbol is IFieldSymbol && model.GetSymbolInfo(Strip(m.Expression)).Symbol is IParameterSymbol given && IsEvent(given.Type))
+                return !IsSetIn(e, given);
+            if (!(e is IdentifierNameSyntax) || !(model.GetSymbolInfo(e).Symbol is ILocalSymbol { IsRef: false } or IParameterSymbol { RefKind: RefKind.None or RefKind.In }))
+                return false;
+            // A name for another expression is as steady as that is: `rb` of `other is RigidBody3D rb`, and `o` in the
+            // guard of `case var o when`, which isn't a local of its own yet
+            var holder = model.GetSymbolInfo(e).Symbol;
+            return !borrows.ContainsKey(holder) && !IsSetIn(e, holder) && (!code.Given.TryGetValue(holder, out var named) || StaysTheSame(named));
+        }
+
+        // Whether the member `at` is in sets a local or a parameter, or takes a `ref` to it, which may
+        bool IsSetIn(SyntaxNode at, ISymbol holder)
+        {
+            var member = at.Ancestors().OfType<MemberDeclarationSyntax>().First();
+            return Writes(member).Concat(member.Under<RefExpressionSyntax>().Select(taken => taken.Expression))
+                .Any(place => Strip(place) is IdentifierNameSyntax id && Same(model.GetSymbolInfo(id).Symbol, holder));
+        }
+
+        // A test from an interface to a class or another interface, or from a class or a node of Godot's to an interface.
         bool Between(ITypeSymbol from, INamedTypeSymbol tested, out bool fromInterface)
         {
             fromInterface = IsSimulatedInterface(from);
-            return fromInterface && (IsIdentity(tested) || IsSimulatedInterface(tested)) || IsSimulatedInterface(tested) && IsIdentity(from);
+            return fromInterface && (IsIdentity(tested) || IsSimulatedInterface(tested)) || IsSimulatedInterface(tested) && (IsIdentity(from) || GodotNode(from));
         }
 
         string InterfaceTest(SyntaxNode at, ExpressionSyntax e, INamedTypeSymbol tested, ILocalSymbol named, bool negated)
@@ -338,7 +365,7 @@ namespace PurrNet.Cheetah.CSharp
             var from = model.GetTypeInfo(e).Type;
             if (!Between(from, tested, out bool fromInterface))
                 return null;
-            if (!fromInterface)
+            if (!fromInterface && !GodotNode(from))
             {
                 if (!(HeldOf(e, code) is Held held))
                     return null;
@@ -350,6 +377,10 @@ namespace PurrNet.Cheetah.CSharp
             // The name stands for what was tested wherever it's used: something worked out would be worked out again
             if (named != null && Strip(e).DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>().Any(c => ApiOf(model.GetSymbolInfo(c).Symbol as IMethodSymbol) != Api.GetComponent))
                 return RefuseAt(at, "PCS0534", $"Keep `{e}` in a local before testing it: `var other = {e};`, then `other is {tested.Name} {named.Name}`.");
+            if (named != null && GodotNode(from) && IsSetIn(at, named))
+                return RefuseAt(at, "PCS0534", $"`{named.Name}` is another name for `{e}` in simulated code, so it can't be set to something else. Use a local of its own for that.");
+            if (named != null && GodotNode(from) && !StaysTheSame(e))
+                return RefuseAt(at, "PCS0534", $"`{e}` may be another node by the time `{named.Name}` is used. Keep it in a local that isn't changed: `var tested = {e};`, then `tested is {tested.Name} {named.Name}`.");
             string entity = EntityText(e);
             bool toInterface = IsSimulatedInterface(tested);
             if (named != null)

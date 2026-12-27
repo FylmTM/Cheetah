@@ -330,14 +330,20 @@ public class Idioms : SimulatedIdentity
         best = Best(new List<int> { 4, ticks, 9, 2 }, v => v % 7);
     }
 
-    public int textLength, words;
+    public int textLength, words, lastLetters, firstLong;
     string title = "";
+    List<string> said = new List<string>();
 
     [Simulate]
     void Text()
     {
         title = ticks % 2 == 0 ? "even" : "odd";
         title += " " + ticks.ToString();
+        lastLetters = title[^1] * 1000 + title[^(1 + ticks % 3)];
+        // (none is that long at first: C#'s null, and the text that isn't there)
+        if (ticks % 4 == 0) said.Add(title);
+        string longest = said.Where(s => s.Length > 6).OrderBy(s => s).FirstOrDefault() ?? "";
+        firstLong = longest.Length * 100 + (said.FirstOrDefault(s => s.EndsWith("2")) ?? string.Empty).Length;
         string pad = ticks.ToString("D3");
         textLength = title.Length * 100 + pad.Length;
         if (title.StartsWith("even")) textLength++;

@@ -42,7 +42,10 @@ component Idioms
     int best;
     int textLength;
     int words;
+    int lastLetters;
+    int firstLong;
     string title = "";
+    List<string> said = [];
     int? target;
     int picked;
     int bits;
@@ -260,6 +263,33 @@ system Idioms_Text(mut Idioms idioms)
 {
     idioms.title = idioms.ticks % 2 == 0 ? "even" : "odd";
     idioms.title += " " + $"{idioms.ticks}";
+    idioms.lastLetters = idioms.title[idioms.title.length - 1] * 1000 + idioms.title[idioms.title.length - ((1 + idioms.ticks % 3))];
+    if (idioms.ticks % 4 == 0) idioms.said.Add(idioms.title);
+    mut bool firstTaken = false;
+    mut string firstKey = default;
+    mut string first = default;
+    foreach (var s in idioms.said)
+    {
+        if (!(s.length > 6)) continue;
+        var key = s;
+        if (!firstTaken || key.CompareTo(firstKey) < 0)
+        {
+            firstTaken = true;
+            firstKey = key;
+            first = s;
+        }
+    }
+    string longest = first;
+    mut string first2 = default;
+    foreach (var s in idioms.said)
+    {
+        if (s.EndsWith("2"))
+        {
+            first2 = s;
+            break;
+        }
+    }
+    idioms.firstLong = longest.length * 100 + (first2).length;
     string pad = $"{idioms.ticks:D3}";
     idioms.textLength = idioms.title.length * 100 + pad.length;
     if (idioms.title.StartsWith("even")) idioms.textLength++;

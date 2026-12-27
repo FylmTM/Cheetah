@@ -30,6 +30,9 @@ async event(FuseLit) Bomb_Burn(mut Bomb bomb, Time time)
     await Wait.Seconds(1.0);
     await Wait.Seconds(2.0);
     await Wait.UnscaledSeconds(2.0);
+    await Wait.Seconds(float(0.5d));
+    double delay = 0.25d;
+    await Wait.UnscaledSeconds(float(delay * 2));
     await Wait.Steps(1);
     bomb.TicksWaited = time.tick;
     bomb.Exploded = true;

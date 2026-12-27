@@ -40,6 +40,12 @@ singleton Sums
     float farSquared;
     float turn;
     float3 euler;
+    float3 aboutUp;
+    float3 aboutAxis;
+    Rect placed;
+    Rect sized;
+    Rect ended;
+    Rect moved;
     float gateRoll;
     int hashCell;
     int hashAt;
@@ -98,6 +104,9 @@ system Logic_Step(mut Sums s)
     s.farSquared = Math.LengthSq(v - (side - v));
     s.turn = Godot.Cross(side, v - side);
     s.euler = Godot.Euler(quaternion.Euler(float3(0.3, -half + 0.5, 0.4)), 0.000001);
+    s.aboutUp = Math.Rotate(quaternion.AxisAngle(float3(0, 1, 0), half), float3(0, 0, -1));
+    var tilt = quaternion.AxisAngle(float3(1, 0, 0), half - 1.5);
+    s.aboutAxis = Math.Rotate(tilt, float3(1, 2, 3));
     s.gateRoll = Godot.Euler(quaternion.Euler(float3(0, 0, -1.35)), 0.000001).z;
     var w = float3(half - 0.5, 3, 6);
     s.direction3 = Math.Normalize(w - float3(0, 0, 0));
@@ -107,6 +116,14 @@ system Logic_Step(mut Sums s)
     s.turned3 = Math.Rotate(quaternion.AxisAngle(float3(0, 1, 0), half), w);
     s.angleTo3 = Godot.AngleTo(w, float3(0, 1, 0));
     s.signed3 = Godot.SignedAngleTo(w, float3(1, 0, 0), float3(0, -1, 0));
+    s.moved = Rect(1, 2, 30, 40);
+    s.ended = s.moved;
+    s.sized = s.ended;
+    s.placed = s.sized;
+    s.placed = GodotRectPosition(s.placed, float2(half, 5));
+    s.sized = GodotRectSize(s.sized, float2(half, 6));
+    s.ended = GodotRectEnd(s.ended, float2(11, 22));
+    s.moved = GodotRectPosition(s.moved, s.moved.position + s.moved.size);
     s.hashCell = Godot.Hash(int3(1, 2, 3));
     s.hashAt = Godot.Hash((w + float3(0, 1, 0)));
     s.hashZero = Godot.Hash(float3(0, 0, 0));
@@ -132,6 +149,15 @@ system Logic_Step(mut Sums s)
         else s.wholePositive += 1;
     }
 }
+
+// Godot's Rect2.End set: the position stays, and the size reaches it
+Rect GodotRectEnd(Rect rect, float2 end) { return Rect(rect.x, rect.y, end.x - rect.x, end.y - rect.y); }
+
+// Godot's Rect2.Position set: the size stays
+Rect GodotRectPosition(Rect rect, float2 position) { return Rect(position.x, position.y, rect.width, rect.height); }
+
+// Godot's Rect2.Size set: the position stays
+Rect GodotRectSize(Rect rect, float2 size) { return Rect(rect.x, rect.y, size.x, size.y); }
 
 // .NET's hash of a float: its bits, with 0 and -0 one number and every NaN another.
 int UnityHashOfFloat(float value)

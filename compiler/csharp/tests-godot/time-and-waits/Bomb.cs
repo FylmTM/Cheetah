@@ -31,6 +31,9 @@ public partial class Bomb : SimulatedIdentity
         await Wait.Seconds(1f);
         await ToSignal(GetTree().CreateTimer(2f), SceneTreeTimer.SignalName.Timeout);
         await ToSignal(GetTree().CreateTimer(2f, ignoreTimeScale: true), SceneTreeTimer.SignalName.Timeout);
+        await ToSignal(GetTree().CreateTimer(0.5), SceneTreeTimer.SignalName.Timeout);
+        double delay = 0.25;
+        await ToSignal(GetTree().CreateTimer(delay * 2, ignoreTimeScale: true), SceneTreeTimer.SignalName.Timeout);
         await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
         TicksWaited = Match.Tick;
         Exploded = true;

@@ -337,6 +337,10 @@ namespace PurrNet.Cheetah.CSharp
                     return null;
                 return maybe.There == null ? "(" + maybe.Read + ")" : "(" + maybe.There + " ? " + maybe.Read + " : " + Expression(b.Right) + ")";
             }
+            // `names.FirstOrDefault() ?? ""`: a text is never null in Purr, and the one that isn't there is empty already
+            if (IsText(model.GetTypeInfo(left).Type) && (model.GetConstantValue(b.Right) is { HasValue: true, Value: "" }
+                || model.GetSymbolInfo(Strip(b.Right)).Symbol is IFieldSymbol { Name: "Empty", ContainingType: { SpecialType: SpecialType.System_String } }))
+                return Expression(b.Left);
             if (code == null || !IsReference(model.GetTypeInfo(left).Type) || !(Named(left) is Maybe named))
                 return null;
             if (named.Read != null)

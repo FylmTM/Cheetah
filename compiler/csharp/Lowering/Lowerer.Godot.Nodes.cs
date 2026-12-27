@@ -174,7 +174,7 @@ namespace PurrNet.Cheetah.CSharp
                 or "PhysicsShapeQueryParameters3D" or "PhysicsShapeQueryParameters2D"
                 or "SphereShape3D" or "BoxShape3D" or "CapsuleShape3D"
                 or "CircleShape2D" or "RectangleShape2D" or "CapsuleShape2D"
-                or "Transform3D" or "Transform2D")
+                or "Transform3D" or "Transform2D" or "Rect2")
                 return;
             if (GodotLearnVehicle(f, node, symbol, receiver, self) || receiver != null && GodotLearnShape(f, f.Model.GetTypeInfo(receiver).Type, IsWritten(node)))
                 return;
@@ -840,7 +840,11 @@ namespace PurrNet.Cheetah.CSharp
                     var ignoring = Given(3) is ExpressionSyntax asked ? model.GetConstantValue(asked) : new Optional<object>(false);
                     if (!(ignoring.HasValue && ignoring.Value is bool unscaled))
                         return RefuseAt(Given(3), "PGC0003", "Write `true` or `false` for the timer's `ignoreTimeScale`: `GetTree().CreateTimer(1.0, ignoreTimeScale: true)` waits at normal speed whatever `Match.TimeScale` is.");
-                    return "await Wait." + (unscaled ? "UnscaledSeconds(" : "Seconds(") + Expression(Given(0)) + ")";
+                    // Godot's parameter is a double, Purr's a float
+                    string seconds = Expression(Given(0));
+                    if (model.GetTypeInfo(Given(0)).Type?.SpecialType is SpecialType.System_Double or SpecialType.System_Int64)
+                        seconds = "float(" + seconds + ")";
+                    return "await Wait." + (unscaled ? "UnscaledSeconds(" : "Seconds(") + seconds + ")";
                 }
                 if (sm.Name == "GetTree" && (sigText.Contains("PhysicsFrame") || sigText.Contains("physics_frame")))
                 {

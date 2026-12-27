@@ -13,7 +13,8 @@ public struct Sums : ISingleton
     public Vector2 direction, limited, slid, mirrored, projected, rounded, across;
     public Vector3 direction3, limited3, slid3, snapped3, turned3;
     public float angleTo, angleToPoint, angleTo3, signed3, farSquared, turn;
-    public Vector3 euler;
+    public Vector3 euler, aboutUp, aboutAxis;
+    public Rect2 placed, sized, ended, moved;
     public float gateRoll;
     public int hashCell, hashAt, hashZero, hashNegative, hashGd, hashTurn, hashTint, hashNumber;
     // GD.RandRange(int, int) at int's ends: how many of 64 rolls gave each end (both ends included)
@@ -62,6 +63,9 @@ public static class Logic
         s.farSquared = v.DistanceSquaredTo(side - v);
         s.turn = side.Cross(v - side);
         s.euler = Quaternion.FromEuler(new Vector3(0.3f, -half + 0.5f, 0.4f)).GetEuler();
+        s.aboutUp = new Basis(Vector3.Up, half) * Vector3.Forward;
+        var tilt = new Basis(Vector3.Right, half - 1.5f);
+        s.aboutAxis = tilt * new Vector3(1, 2, 3);
         s.gateRoll = Quaternion.FromEuler(new Vector3(0, 0, -1.35f)).GetEuler().Z;
 
         var w = new Vector3(half - 0.5f, 3, 6);
@@ -72,6 +76,13 @@ public static class Logic
         s.turned3 = w.Rotated(Vector3.Up, half);
         s.angleTo3 = w.AngleTo(Vector3.Up);
         s.signed3 = w.SignedAngleTo(Vector3.Right, Vector3.Down);
+
+        // Each part of a Rect2 set: the position keeps the size, and the size and the end keep the position
+        s.placed = s.sized = s.ended = s.moved = new Rect2(1, 2, 30, 40);
+        s.placed.Position = new Vector2(half, 5);
+        s.sized.Size = new Vector2(half, 6);
+        s.ended.End = new Vector2(11, 22);
+        s.moved.Position += s.moved.Size;
 
         s.hashCell = new Vector3I(1, 2, 3).GetHashCode();
         s.hashAt = (w + Vector3.Up).GetHashCode();

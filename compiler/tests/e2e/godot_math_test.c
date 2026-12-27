@@ -29,6 +29,12 @@ static bool is3(const char *what, const purr_float3 got, const float x, const fl
     return one && two && three;
 }
 
+static bool is4(const char *what, const purr_rect got, const float x, const float y, const float width, const float height)
+{
+    const bool one = is(what, got.x, x), two = is(what, got.y, y), three = is(what, got.width, width), four = is(what, got.height, height);
+    return one && two && three && four;
+}
+
 PURR_TEST(godot_csharp_math_is_godots)
 {
     purr_world_init(&w, 1.0f / 60.0f);
@@ -78,6 +84,12 @@ PURR_TEST(godot_csharp_math_is_godots)
     PURR_CHECK(is3("Rotated", s.turned3, 1.988546f, 3.0f, -6.003806f));
     PURR_CHECK(is("AngleTo", s.angleTo3, 1.1278853f));
     PURR_CHECK(is("SignedAngleTo", s.signed3, -1.2810446f));
+    PURR_CHECK(is3("new Basis(Up, 2.5) * Forward", s.aboutUp, -0.598472f, 0.0f, 0.801144f));
+    PURR_CHECK(is3("new Basis(Right, 1) * (1, 2, 3)", s.aboutAxis, 1.0f, -1.443808f, 3.303849f));
+    PURR_CHECK(is4("Rect2.Position =", s.placed, 2.5f, 5.0f, 30.0f, 40.0f));
+    PURR_CHECK(is4("Rect2.Size =", s.sized, 1.0f, 2.0f, 2.5f, 6.0f));
+    PURR_CHECK(is4("Rect2.End =", s.ended, 1.0f, 2.0f, 10.0f, 20.0f));
+    PURR_CHECK(is4("Rect2.Position +=", s.moved, 31.0f, 42.0f, 30.0f, 40.0f));
     // A vector's hash is Math.Hash's, where GodotSharp's is another each time the game starts; 0 and -0 are one
     PURR_CHECK(s.hashCell == purr_hash_i3((purr_int3){1, 2, 3}));
     PURR_CHECK(s.hashAt == purr_hash_f3((purr_float3){2, 4, 6}));

@@ -241,6 +241,8 @@ namespace PurrNet.Cheetah.CSharp
                     }
                     if (EulerAnglesSet(a) is string angles)
                         return angles;
+                    if (GodotRectSet(a) is string rect)
+                        return rect;
                     if (a.IsKind(SyntaxKind.ModuloAssignmentExpression)
                         && model.GetTypeInfo(a.Left).Type?.SpecialType is SpecialType.System_Single or SpecialType.System_Double)
                         return Refused(a, FloatingRemainder);
@@ -336,7 +338,8 @@ namespace PurrNet.Cheetah.CSharp
                         if (!IsPlace(el.Expression) || !Calm(el.Expression))
                             return RefuseAt(el, "PCS0551", $"Store `{Short(el.Expression)}` in a local before reading it from the end with `{el.ArgumentList}`.");
                         string from = Listed(el.Expression);
-                        return from + "[" + from + ".count - " + (Strip(back.Operand) is LiteralExpressionSyntax || Strip(back.Operand) is IdentifierNameSyntax ? Expression(back.Operand) : "(" + Expression(back.Operand) + ")") + "]";
+                        var measured = model.GetTypeInfo(el.Expression).Type;
+                        return from + "[" + from + (IsText(measured) || IsBuilder(measured) ? ".length" : ".count") + " - " + (Strip(back.Operand) is LiteralExpressionSyntax || Strip(back.Operand) is IdentifierNameSyntax ? Expression(back.Operand) : "(" + Expression(back.Operand) + ")") + "]";
                     }
                     return Expression(el.Expression) + "[" + string.Join(", ", el.ArgumentList.Arguments.Select(a => Expression(a.Expression))) + "]";
                 case PredefinedTypeSyntax t:
