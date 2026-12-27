@@ -1,6 +1,27 @@
 // A loop over a query gives the row of the entity the code runs for as it is at that line, with what the code has just
 // changed of it: `foreach (var unit in FindObjectsOfType<Unit>())` in a method of a Unit (compiler/src/held_rows.inc).
-component Unit { int id; int score; int bonus; List<int> items; string label; }
+component Unit
+{
+    int id; int score; int bonus; List<int> items; string label;
+    mut int StepMethod(query (Unit unit) units)
+    {
+        score = 0;
+        mut int own = -1;
+        mut int after = -1;
+        foreach (var u in units)
+        {
+            score++;
+            if (u.unit.id == 1400)
+            {
+                own = u.unit.score;
+                score += 10;
+                after = u.unit.score;
+            }
+        }
+        score = 1;
+        return own * 10000 + after;
+    }
+}
 component Boss { int rage; }
 component Clerk { int turn; }
 component Late { int value; int seen; }
@@ -69,6 +90,25 @@ system Sums(mut Unit unit, query (Unit unit) units, mut Results results)
     Check(Total(), 1500, results);
 }
 
+int StepFn(mut Unit unit) given (query (Unit unit) units)
+{
+    unit.score = 0;
+    mut int own = -1;
+    mut int after = -1;
+    foreach (var u in units)
+    {
+        unit.score++;
+        if (u.unit.id == 1400)
+        {
+            own = u.unit.score;
+            unit.score += 10;
+            after = u.unit.score;
+        }
+    }
+    unit.score = 1;
+    return own * 10000 + after;
+}
+
 // Changed by the loop's own steps: its row, when the loop gets to it, and after a change while it is the loop's
 [Tick]
 system Steps(mut Unit unit, query (Unit unit) units, mut Results results)
@@ -103,6 +143,8 @@ system Steps(mut Unit unit, query (Unit unit) units, mut Results results)
         if (u.unit.id == 1400) seen += u.unit.score * 100;
     }
     Check(seen, 203, results);
+    Check(StepFn(unit), 14011411, results);
+    Check(unit.StepMethod(units), 14011411, results);
     unit.score = 1;
 }
 
@@ -150,6 +192,24 @@ system Edits(with Clerk, query (Unit unit) units, Roster roster, mut Results res
         foreach (var u in units) sum += u.unit.score;
         Check(sum, 1530, results);
         Check(Total(), 1530, results);
+        unit.score = 1;
+        Check(Total(), 1500, results);
+        // Changed by a loop's own steps inside an Edit block
+        unit.score = 0;
+        mut int own = -1;
+        mut int after = -1;
+        foreach (var u in units)
+        {
+            unit.score++;
+            if (u.unit.id == 1)
+            {
+                own = u.unit.score;
+                unit.score += 10;
+                after = u.unit.score;
+            }
+        }
+        Check(own, 2, results);
+        Check(after, 12, results);
         unit.score = 1;
         Check(Total(), 1500, results);
     }

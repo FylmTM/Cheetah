@@ -254,10 +254,22 @@ typedef struct ix_flat_slot {
     bool entity_read;
 } ix_flat_slot;
 
-// A loop over a query, and its row's name (held_rows.inc)
+struct held_copy;
+
+// An enclosing world.Edit<T> block's binding (held_rows.inc)
+typedef struct held_edit {
+    const decl *comp;
+    const param *binding;
+    const char *entity;
+    const char *world;
+    const char *value;
+} held_edit;
+
+// A loop over a query, its row's name, and direct copies for its `rows_own` bindings (held_rows.inc)
 typedef struct held_loop {
     const stmt *loop;
     const char *name;
+    const struct held_copy *direct;
 } held_loop;
 
 typedef struct gen {
@@ -420,6 +432,7 @@ typedef struct gen {
     uint64_t *previous_lanes; // For each component, the lanes code reads of the tick's start (previous_wants): what a tick keeps
     VEC(const char *) ix_shared; // ...and, for a site of the tick's start, all its index is made from: loops with the same share it (ix_site_shared)
     VEC(held_loop) held_loops; // The loops around the statement being written that read their own row again (held_rows.inc)
+    VEC(held_edit) held_edits; // Enclosing world.Edit<T> blocks (held_rows.inc)
     VEC(const struct stmt *) ix_used;   // Loops written through their index (ix_check)
     VEC(const struct stmt *) ix_locals; // Locals whose list a loop keeps its index of (loop_index.list_local)
     VEC(const struct stmt *) ix_stamped; // ...declared, where the code is, with their stamps' C names
@@ -502,9 +515,14 @@ static const char *this_expr(const gen *g) { return g->direct_lanes ? "purr_ent[
 static const char *scene_expr(const gen *g) { return g->direct_lanes ? "purr_scn[purr_i]" : "purr_scene"; }
 
 static void find_held_rows(gen *g);
+static bool held_put_direct(const decl *sys, const param *p);
+static bool system_has_direct_put(const decl *sys);
 static void gen_held_puts(gen *g);
 static void gen_held_rows_put(gen *g, const stmt *s);
+static struct held_copy *gen_held_rows_begin(gen *g, const stmt *s, const bool *before, bool gather);
 static void gen_held_row_own(gen *g, const stmt *s, const char *name, unsigned which);
+static void gen_held_row_direct_copy(gen *g, const stmt *s, const char *name, int i, const field *value,
+                                     const struct held_copy *hc, const uint64_t *reads);
 static void gen_held_rows_changed(gen *g, const stmt *s);
 static const char *held_put_name(const decl *code, const param *p);
 static bool any_held_rows(const program *prog);
@@ -1472,6 +1490,13 @@ static int comp_width(const decl *d)
 // The most lanes a system's writes are told apart for (lane_writes_codegen.inc)
 #define LANE_MASK_WORDS 16
 #define LANE_MASK_MOST (LANE_MASK_WORDS * 64)
+
+// A loop's direct held copy for one of its query's bindings (held_rows.inc)
+typedef struct held_copy {
+    const char *ptr;
+    const char *entity;
+    uint64_t writes[LANE_MASK_WORDS];
+} held_copy;
 
 static int comp_lanes(const decl *d)
 {
@@ -10024,7 +10049,7 @@ static void gen_world_edit(gen *g, const expr *e)
             line(g, o, "}");
         }
         line(g, o, "const purr_component_binding %s = {purr_bindings, %s, %s, %s, %du%s};", link, world, entity, value, d->index,
-             any_held_rows(g->prog) ? ", NULL" : "");
+             any_held_rows(g->prog) ? ", NULL, NULL, 0u" : "");
         line(g, o, "const purr_component_binding *const purr_bindings = &%s;", link);
         line(g, o, "(void)purr_bindings;");
         line(g, o, "const purr_entity %s = %s;", owner_name(g, binding, "entity"), entity);
@@ -10052,10 +10077,13 @@ static void gen_world_edit(gen *g, const expr *e)
         }
         const gen_open open = {.cleanup = store.data};
         vec_push(g->containers, open);
+        const held_edit edit_scope = {d, binding, entity, world, value};
+        vec_push(g->held_edits, edit_scope);
         const int saved_qrow_arch = g->qrow_arch;
         g->qrow_arch = -1;
         gen_body_stmt(g, e->block);
         g->qrow_arch = saved_qrow_arch;
+        g->held_edits.count--;
         g->containers.count--;
         if (store.len) line(g, o, "%s", store.data);
         g->indent--;
@@ -10075,8 +10103,8 @@ static void gen_world_edit(gen *g, const expr *e)
     g->indent++;
     const param held = {.type = {TY_COMPONENT, (decl *)(uintptr_t)d}};
     const char *put = d->rows_held && !d->is_local && comp_lanes(d) > 0 ? held_put_name(NULL, &held) : any_held_rows(g->prog) ? "NULL" : NULL;
-    line(g, o, "const purr_component_binding %s = {purr_bindings, %s, %s, %s, %du%s%s};", link, world, entity, value, d->index,
-         put ? ", " : "", put ? put : "");
+    line(g, o, "const purr_component_binding %s = {purr_bindings, %s, %s, %s, %du%s%s%s};", link, world, entity, value, d->index,
+         put ? ", " : "", put ? put : "", put ? ", NULL, 0u" : "");
     line(g, o, "const purr_component_binding *const purr_bindings = &%s;", link);
     line(g, o, "(void)purr_bindings;");
     // Whose it is, for a method that uses `this` or its component's `world` (gen_component_owner)
@@ -10088,7 +10116,10 @@ static void gen_world_edit(gen *g, const expr *e)
     else sb_printf(&store, "(void)purr_store_%s(%s, %s, %s);", name, world, entity, value);
     const gen_open open = {.cleanup = store.data};
     vec_push(g->containers, open);
+    const held_edit edit_scope = {d, binding, entity, world, value};
+    vec_push(g->held_edits, edit_scope);
     gen_body_stmt(g, e->block);
+    g->held_edits.count--;
     g->containers.count--;
     line(g, o, "%s", store.data);
     g->indent--;
@@ -15541,21 +15572,64 @@ static void gen_prelude(gen *g)
               "    purr_entity entity;\n"
               "    void *value;\n"
               "    uint32_t component;\n");
-    if (any_held_rows(g->prog)) sb_put(o, "    void (*put)(void *world, purr_entity entity, const void *value); // Into its row, before a loop goes through the rows\n");
+    if (any_held_rows(g->prog)) {
+        sb_put(o, "    void (*put)(void *world, purr_entity entity, const void *value, uint8_t *const *lanes, uint32_t row); // Into its row, before a loop goes through the rows\n"
+                  "    uint8_t *const *lanes;\n"
+                  "    uint32_t row;\n");
+    }
     sb_put(o, "} purr_component_binding;\n\n");
     if (any_held_rows(g->prog)) {
-        sb_put(o, "PURR_INLINE_HELPER void purr_rows_put(const purr_component_binding *binding, const void *world, const uint32_t component)\n{\n"
+        sb_put(o, "static __attribute__((noinline, unused)) void purr_rows_put_further(const purr_component_binding *binding, const void *world,\n"
+                  "                                                                  const uint32_t component)\n{\n"
                   "    for (; binding; binding = binding->previous) {\n"
                   "        if (binding->component == component && binding->world == world && binding->put)\n"
-                  "            binding->put((void *)(uintptr_t)binding->world, binding->entity, binding->value);\n"
-                  "    }\n}\n\n"
-                  "PURR_INLINE_HELPER bool purr_rows_own(const purr_component_binding *binding, const void *world, const purr_entity entity,\n"
-                  "                                      const uint32_t component)\n{\n"
+                  "            binding->put((void *)(uintptr_t)binding->world, binding->entity, binding->value, binding->lanes, binding->row);\n"
+                  "    }\n}\n"
+                  "PURR_INLINE_HELPER void purr_rows_put(const purr_component_binding *binding, const void *world, const uint32_t component)\n{\n"
+                  "#define PURR_PUT_STEP \\\n"
+                  "    if (!binding) return; \\\n"
+                  "    if (binding->component == component && binding->world == world && binding->put) \\\n"
+                  "        binding->put((void *)(uintptr_t)binding->world, binding->entity, binding->value, binding->lanes, binding->row); \\\n"
+                  "    binding = binding->previous;\n"
+                  "    PURR_PUT_STEP\n    PURR_PUT_STEP\n    PURR_PUT_STEP\n"
+                  "#undef PURR_PUT_STEP\n"
+                  "    if (binding) purr_rows_put_further(binding, world, component);\n}\n\n"
+                  "static __attribute__((noinline, unused)) bool purr_rows_own_further(const purr_component_binding *binding, const void *world,\n"
+                  "                                                                  const purr_entity entity, const uint32_t component)\n{\n"
                   "    for (; binding; binding = binding->previous) {\n"
                   "        if (binding->component != component || binding->world != world || !binding->put || !purr_entity_equal(binding->entity, entity)) continue;\n"
-                  "        binding->put((void *)(uintptr_t)binding->world, binding->entity, binding->value);\n"
+                  "        binding->put((void *)(uintptr_t)binding->world, binding->entity, binding->value, binding->lanes, binding->row);\n"
                   "        return true;\n"
-                  "    }\n    return false;\n}\n\n");
+                  "    }\n    return false;\n}\n"
+                  "PURR_INLINE_HELPER bool purr_rows_own(const purr_component_binding *binding, const void *world, const purr_entity entity,\n"
+                  "                                      const uint32_t component)\n{\n"
+                  "#define PURR_OWN_STEP \\\n"
+                  "    if (!binding) return false; \\\n"
+                  "    if (binding->component == component && binding->world == world && binding->put && purr_entity_equal(binding->entity, entity)) { \\\n"
+                  "        binding->put((void *)(uintptr_t)binding->world, binding->entity, binding->value, binding->lanes, binding->row); \\\n"
+                  "        return true; \\\n"
+                  "    } \\\n"
+                  "    binding = binding->previous;\n"
+                  "    PURR_OWN_STEP\n    PURR_OWN_STEP\n    PURR_OWN_STEP\n"
+                  "#undef PURR_OWN_STEP\n"
+                  "    return binding ? purr_rows_own_further(binding, world, entity, component) : false;\n}\n\n"
+                  "static __attribute__((noinline, unused)) purr_entity purr_rows_entity_further(const purr_component_binding *binding,\n"
+                  "                                                                              const void *world, const void *value,\n"
+                  "                                                                              const uint32_t component)\n{\n"
+                  "    for (; binding; binding = binding->previous) {\n"
+                  "        if (binding->value == value && binding->component == component && binding->world == world && binding->put)\n"
+                  "            return binding->entity;\n"
+                  "    }\n    return (purr_entity){0};\n}\n"
+                  "PURR_INLINE_HELPER purr_entity purr_rows_entity(const purr_component_binding *binding, const void *world,\n"
+                  "                                                const void *value, const uint32_t component)\n{\n"
+                  "#define PURR_ENT_STEP \\\n"
+                  "    if (!binding) return (purr_entity){0}; \\\n"
+                  "    if (binding->value == value && binding->component == component && binding->world == world && binding->put) \\\n"
+                  "        return binding->entity; \\\n"
+                  "    binding = binding->previous;\n"
+                  "    PURR_ENT_STEP\n    PURR_ENT_STEP\n    PURR_ENT_STEP\n"
+                  "#undef PURR_ENT_STEP\n"
+                  "    return binding ? purr_rows_entity_further(binding, world, value, component) : (purr_entity){0};\n}\n\n");
     }
     sb_put(o,
               "static __attribute__((noinline, unused)) void *purr_bound_further(const purr_component_binding *binding, const void *world,\n"
@@ -21416,9 +21490,14 @@ static void gen_world_bindings(gen *g, const decl *code, const char *from)
         if (last < 0) sb_put(&previous, from);
         else sb_printf(&previous, "&purr_binding%d", last);
         const char *put = p->rows_put && !(g->task && g->task->local) ? held_put_name(code, p) : any_held_rows(g->prog) ? "NULL" : NULL;
-        line(g, &g->c, "const purr_component_binding purr_binding%d = {%s, %s, purr_this, %s, %du%s%s};", i,
+        sb tail = {0};
+        if (put) {
+            if (!g->task && held_put_direct(code, p)) sb_printf(&tail, ", %s, purr_put_lanes_%d, purr_put_row", put, i);
+            else sb_printf(&tail, ", %s, NULL, 0u", put);
+        }
+        line(g, &g->c, "const purr_component_binding purr_binding%d = {%s, %s, purr_this, %s, %du%s};", i,
              previous.data, p->type.decl->is_local ? "purr_l" : "purr_w", local_cname(g, p->name), p->type.decl->index,
-             put ? ", " : "", put ? put : "");
+             tail.len ? tail.data : "");
         last = i;
     }
     if (last < 0) line(g, &g->c, "const purr_component_binding *const purr_bindings = %s;", from);
@@ -21948,6 +22027,7 @@ static void gen_query_walk(gen *g, const stmt *s, const char *gather)
     }
     line(g, o, "{");
     g->indent++;
+    held_copy *const direct_own = gen_held_rows_begin(g, s, before, gather != NULL);
     // A function may be called for a few rows many times a tick, where a system's loop starts once. A search's
     // way through its rows (gen_row_loop_windows) keeps what its windows need across the rows in order, which the
     // C compiler pays for on every call. So a function's loop a `break` can end is here twice: for rows that are
@@ -22292,7 +22372,84 @@ static void gen_query_walk(gen *g, const stmt *s, const char *gather)
                          type_cname(p->type.decl), world, name, field_cname(value));
                     continue;
                 }
-                if (reads[i].some) {
+                if (direct_own && direct_own[i].ptr) {
+                    const decl *comp = p->type.decl;
+                    const int lanes = comp_lanes(comp), width = comp_width(comp);
+                    const uint64_t *const own = direct_own[i].writes;
+                    if (reads[i].some) {
+                        int col_slot[LANE_MASK_MOST];
+                        bool any_own = false;
+                        for (int k = 0, n = 0; k < lanes; k++) {
+                            if (!query_reads_lane(&reads[i], k)) { col_slot[k] = -1; continue; }
+                            col_slot[k] = n++;
+                            if ((own[k >> 6] >> (k & 63)) & 1u) { any_own = true; continue; }
+                            if (changes[i]) {
+                                line(g, o, "memcpy((uint8_t *)&%s.%s + %d, purr_table_get(purr_qt, %s, (purr_qc << %d) + purr_qi, %s), %d);",
+                                     name, field_cname(value), k * width, columns, arch_shift(g, a), layout_column(&layouts, a, comp->index, k), width);
+                            } else {
+                                line(g, o, "memcpy((uint8_t *)&%s.%s + %d, purr_qcol%d[%d] + (size_t)purr_qi * %d, %d);",
+                                     name, field_cname(value), k * width, i, col_slot[k], width, width);
+                            }
+                        }
+                        if (any_own) {
+                            uint64_t own_reads[LANE_MASK_WORDS] = {0};
+                            for (int k = 0; k < lanes; k++) if (col_slot[k] >= 0 && ((own[k >> 6] >> (k & 63)) & 1u)) own_reads[k >> 6] |= UINT64_C(1) << (k & 63);
+                            line(g, o, "if (__builtin_expect(purr_entity_equal(%s.%s, %s), 0)) {", name,
+                                 field_cname(&row->fields.items[0]), direct_own[i].entity);
+                            g->indent++;
+                            gen_held_row_direct_copy(g, s, name, i, value, &direct_own[i], own_reads);
+                            g->indent--;
+                            line(g, o, "} else {");
+                            g->indent++;
+                            for (int k = 0; k < lanes; k++) {
+                                if (col_slot[k] < 0 || !((own[k >> 6] >> (k & 63)) & 1u)) continue;
+                                if (changes[i]) {
+                                    line(g, o, "memcpy((uint8_t *)&%s.%s + %d, purr_table_get(purr_qt, %s, (purr_qc << %d) + purr_qi, %s), %d);",
+                                         name, field_cname(value), k * width, columns, arch_shift(g, a), layout_column(&layouts, a, comp->index, k), width);
+                                } else {
+                                    line(g, o, "memcpy((uint8_t *)&%s.%s + %d, purr_qcol%d[%d] + (size_t)purr_qi * %d, %d);",
+                                         name, field_cname(value), k * width, i, col_slot[k], width, width);
+                                }
+                            }
+                            g->indent--;
+                            line(g, o, "}");
+                        }
+                    } else {
+                        bool all_own = true;
+                        for (int k = 0; k < lanes; k++) if (!((own[k >> 6] >> (k & 63)) & 1u)) { all_own = false; break; }
+                        line(g, o, "if (__builtin_expect(purr_entity_equal(%s.%s, %s), 0)) {", name,
+                             field_cname(&row->fields.items[0]), direct_own[i].entity);
+                        g->indent++;
+                        if (all_own) {
+                            line(g, o, "%s.%s = *%s;", name, field_cname(value), direct_own[i].ptr);
+                        } else {
+                            for (int k = 0; k < lanes; k++) {
+                                if ((own[k >> 6] >> (k & 63)) & 1u) continue;
+                                if (changes[i]) {
+                                    line(g, o, "memcpy((uint8_t *)&%s.%s + %d, purr_table_get(purr_qt, %s, (purr_qc << %d) + purr_qi, %s), %d);",
+                                         name, field_cname(value), k * width, columns, arch_shift(g, a), layout_column(&layouts, a, comp->index, k), width);
+                                } else {
+                                    line(g, o, "memcpy((uint8_t *)&%s.%s + %d, purr_qcol%d[%d] + (size_t)purr_qi * %d, %d);",
+                                         name, field_cname(value), k * width, i, k, width, width);
+                                }
+                            }
+                            gen_held_row_direct_copy(g, s, name, i, value, &direct_own[i], own);
+                        }
+                        g->indent--;
+                        line(g, o, "} else {");
+                        g->indent++;
+                        if (changes[i]) {
+                            line(g, o, "purr_table_gather(purr_qt, %s, (purr_qc << %d) + purr_qi, %s, %du, %du, &%s.%s);",
+                                 columns, arch_shift(g, a), layout_column(&layouts, a, comp->index, 0),
+                                 lanes, width, name, field_cname(value));
+                        } else {
+                            line(g, o, "purr_gather_%s(&%s.%s, purr_qcol%d, purr_qi);", type_cname(comp), name,
+                                 field_cname(value), i);
+                        }
+                        g->indent--;
+                        line(g, o, "}");
+                    }
+                } else if (reads[i].some) {
                     const decl *comp = p->type.decl;
                     const int width = comp_width(comp);
                     for (int k = 0, n = 0; k < comp_lanes(comp); k++) {
@@ -22332,8 +22489,12 @@ static void gen_query_walk(gen *g, const stmt *s, const char *gather)
                 line(g, o, "(void)%s;", name);
                 gen_query_field_refs(g, q, name);
                 if (s->rows_own) {
-                    gen_held_row_own(g, s, name, UINT32_MAX);
-                    const held_loop held = {s, name};
+                    unsigned fallback = s->rows_own;
+                    for (int bi = 0; direct_own && bi < q->query.count && bi < 32; bi++) {
+                        if (direct_own[bi].ptr || before[bi]) fallback &= ~(1u << bi);
+                    }
+                    if (fallback) gen_held_row_own(g, s, name, fallback);
+                    const held_loop held = {s, name, direct_own};
                     vec_push(g->held_loops, held);
                 }
                 const gen_target loop = {g->frame, g->containers.count, true, true, end, false, made_up(g, "next"), false, true};
@@ -22599,6 +22760,13 @@ static void gen_system_body_variant(gen *g, const decl *sys, const body_variant 
     if (logs) sb_put(o, ", purr_gather *const purr_log");
     const int ix_n = !guard ? system_ix_caches(g, sys) : 0;
     if (ix_n > 0 && sys->per_entity) sb_put(o, ", purr_ix_quick *restrict purr_xq_c");
+    const bool direct_put = !guard && system_has_direct_put(sys);
+    if (direct_put) {
+        sb_put(o, ", const uint32_t purr_put_row");
+        for (int i = 0; i < sys->params.count; i++) {
+            if (held_put_direct(sys, &sys->params.items[i])) sb_printf(o, ", uint8_t *const *purr_put_lanes_%d", i);
+        }
+    }
     const int flat_n = quick ? system_flat_count(g, sys) : 0;
     if (flat_n > 0) sb_put(o, ", const purr_ix_flat *restrict purr_qf_c");
     sb_put(o, ")\n{\n");
@@ -23838,6 +24006,12 @@ static void gen_system_args(gen *g, const decl *sys, const int a)
     if (sys->gathers && !g->guard_call) sb_put(o, ", purr_log"); // Its task's log (gen_log_local); never beside a run
     if (!g->guard_call && sys->per_entity && system_ix_caches(g, sys) > 0) {
         sb_put(o, g->row_ix ? ", purr_xq_c" : ", NULL");
+    }
+    if (!g->guard_call && a >= 0 && system_has_direct_put(sys)) {
+        sb_put(o, ", purr_i");
+        for (int i = 0; i < sys->params.count; i++) {
+            if (held_put_direct(sys, &sys->params.items[i])) sb_printf(o, ", purr_col_%s", type_cname(sys->params.items[i].type.decl));
+        }
     }
 }
 
