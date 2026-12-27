@@ -44,6 +44,7 @@ namespace PurrNet.Cheetah.CSharp
         public ActionKind Kind;
         public ActionFound Of;
         public string Written, Where;
+        public string Reads;      // Its [Reads]: Written, told apart from the others'
         public string Limit;      // The constant its value is held to (Identity.ActionLimits), null for none
 
         public bool Happens => Kind is ActionKind.Started or ActionKind.Performed or ActionKind.Canceled or ActionKind.Completed;
@@ -470,7 +471,7 @@ namespace PurrNet.Cheetah.CSharp
             if (field == null)
                 actionFields.Add(field = new ActionField
                 {
-                    Name = "action" + actionFields.Count.ToString(CultureInfo.InvariantCulture), Purr = purr, Kind = read.Kind, Of = of, Written = ReadSaid(read, at), Where = PlaceSaid(at),
+                    Name = "action" + actionFields.Count.ToString(CultureInfo.InvariantCulture), Purr = purr, Kind = read.Kind, Of = of, Written = ReadSaid(read, at), Where = PlaceSaid(at), Reads = Reads(ReadSaid(read, at), PlaceSaid(at)),
                     Limit = read.Type == null ? null : ActionLimitOf(read, m, at),
                 });
             return InputHere + "." + field.Name + read.Edge;
@@ -521,7 +522,7 @@ namespace PurrNet.Cheetah.CSharp
 
         // Its field in the input. One that happens is in the tick it happened in alone, and a guess never repeats it; the
         // others are let go of as a key or a stick is
-        static string ActionInput(ActionField field) => ActionBound(field) + (field.Happens || field.Kind == ActionKind.Told ? "[DontExtrapolate] " : "") + field.Purr + " " + field.Name + ";";
+        static string ActionInput(ActionField field) => field.Reads + ActionBound(field) + (field.Happens || field.Kind == ActionKind.Told ? "[DontExtrapolate] " : "") + field.Purr + " " + field.Name + ";";
 
         static string ActionSample(ActionField field, string from) => field.Name + " = " + from + "." + field.Name
             + (field.Happens ? " > 0" : field.Moves ? " + " + from + "." + field.Name + "Moved" : "") + ";";

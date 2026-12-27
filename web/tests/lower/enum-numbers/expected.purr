@@ -1,0 +1,129 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "enum-numbers";
+}
+
+scene Main { }
+
+component Dial
+{
+    int kind = 4;
+    int first = 4;
+    int next = 8;
+    List<int> all = [5, 2, 7];
+    float speed = 5.0;
+    Machine walk = Machine { at = 4 };
+    Machine bite;
+    Walk mode = Walk.Stand;
+    int ticks;
+    int sum;
+    string said;
+}
+
+event(EarlySpawned) Dial_begin(with Main)
+{
+    Spawn(Dial, Transform);
+}
+
+int Dial_twice(int of)
+{
+    return of * 2;
+}
+
+[Tick]
+system Dial_turn(mut Dial purrSelf)
+{
+    purrSelf.ticks += 1;
+    if (Machine_is(purrSelf.walk, int(Walk.Run)))
+    {
+        _ = Machine_go(purrSelf.walk, int(Walk.Jump));
+    }
+    else
+    {
+        _ = Machine_go(purrSelf.walk, int(purrSelf.ticks % 3 == 0 ? Walk.Stand : Walk.Run));
+    }
+    if (Machine_state(purrSelf.walk) == int(Walk.Jump) && Machine_go(purrSelf.bite, int(Bite.Rest)))
+    {
+        purrSelf.sum += int(Bite.Rest);
+    }
+    switch (Machine_state(purrSelf.walk))
+    {
+        case 0:
+            purrSelf.sum += 1;
+            break;
+        case 5:
+            purrSelf.sum += Dial_twice(int(Walk.Jump));
+            break;
+        default:
+            purrSelf.sum -= 1;
+            break;
+    }
+    purrSelf.mode = Walk(Machine_state(purrSelf.walk));
+    int back = purrSelf.kind;
+    if (int(purrSelf.mode) == back || int(purrSelf.mode) > 4 || 0 == int(purrSelf.mode))
+    {
+        purrSelf.sum += int(purrSelf.mode);
+    }
+    purrSelf.kind = int(purrSelf.mode);
+    purrSelf.kind = purrSelf.ticks > 5 ? int(purrSelf.mode) : 9;
+    purrSelf.kind = Math.Max(int(purrSelf.mode), purrSelf.next) - int(Walk.Run);
+    purrSelf.kind = -int(purrSelf.mode);
+    purrSelf.kind = int(purrSelf.mode) | int(Bite.Rest);
+    purrSelf.speed = int(purrSelf.mode) * 0.5;
+    purrSelf.speed = int(purrSelf.mode);
+    purrSelf.sum += purrSelf.all[int(Walk.Stand)];
+    purrSelf.all.Add(int(purrSelf.mode));
+    if (purrSelf.all.Contains(int(Walk.Run)))
+    {
+        purrSelf.sum += purrSelf.all.IndexOf(int(Walk.Run));
+    }
+    if (purrSelf.all.count > 6)
+    {
+        purrSelf.all.RemoveAt(0);
+    }
+    if (purrSelf.ticks < 30)
+    {
+        purrSelf.said += "" + (Machine_state(purrSelf.walk)) + "/" + (int(purrSelf.mode)) + "/" + (purrSelf.kind) + "/" + (purrSelf.sum) + "/" + (purrSelf.speed) + " ";
+    }
+}
+
+bool Machine_is(Machine purrMe, int state)
+{
+    return purrMe.at == state;
+}
+
+bool Machine_go(mut Machine purrMe, int next)
+{
+    if (purrMe.at == next)
+    {
+        return false;
+    }
+    purrMe.at = next;
+    return true;
+}
+
+int Machine_state(Machine purrMe)
+{
+    return purrMe.at;
+}
+
+enum Walk
+{
+    Stand = 0,
+    Run = 4,
+    Jump = 5
+}
+
+enum Bite
+{
+    Ready = 0,
+    Rest = 7
+}
+
+/// One machine for any enum's states.
+struct Machine
+{
+    int at;
+}

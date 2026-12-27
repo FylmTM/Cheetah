@@ -88,7 +88,7 @@ float3 UnityAnglesForward(float2 angles)
 // The player's input, made for what the code asks of the camera and the screen: each where it is, so a guess keeps it.
 input UnityInput
 {
-    [Absolute] float2 screen0;
+    [Reads("Camera.main.ScreenPointToRay(Input.mousePosition).direction, as angles")] [Absolute] float2 screen0;
 
     Sample(UnityScreen screen)
     {

@@ -60,15 +60,15 @@ float3 Turret_Lift(float3 at)
 // The player's input, made for what the code asks of the camera and the screen: each where it is, so a guess keeps it.
 input GodotInput
 {
-    [Absolute] float2 screen0;
-    [Absolute] float2 screen1;
-    [Absolute] float3 screen2;
-    [Absolute] float3 screen3;
-    [Absolute] float3 screen4;
-    [Absolute] float2 screen5;
-    [Absolute] float2 screen6;
-    [Absolute] float screen7;
-    [Absolute] bool screen8;
+    [Reads("GetGlobalMousePosition()")] [Absolute] float2 screen0;
+    [Reads("GetViewport().GetCamera2D().GetScreenCenterPosition() + GetViewportRect().Size * 0.5f")] [Absolute] float2 screen1;
+    [Reads("camera.ProjectRayOrigin(mouse)")] [Absolute] float3 screen2;
+    [Reads("camera.ProjectRayNormal(GetViewport().GetMousePosition())")] [Absolute] float3 screen3;
+    [Reads("camera.ProjectPosition(mouse, 10f)")] [Absolute] float3 screen4;
+    [Reads("camera.UnprojectPosition(Vector3.Zero)")] [Absolute] float2 screen5;
+    [Reads("mouse / GetViewport().GetVisibleRect().Size")] [Absolute] float2 screen6;
+    [Reads("camera.Fov * 0.5f")] [Absolute] float screen7;
+    [Reads("camera.IsPositionBehind(new Vector3(0f, 0f, 5f))")] [Absolute] bool screen8;
 
     Sample(GodotScreen screen)
     {

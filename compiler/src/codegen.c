@@ -33053,21 +33053,21 @@ static bool has_button(const type t)
     return false;
 }
 
-// Keeps what the place's input has at `at` in `purr_declared`, but for its buttons
-static void gen_keep_input(sb *o, const char *at, const type t, const int depth)
+// Keeps what the input `from` ("w->inputs[purr_slot].") has at `at` in `purr_declared`, but for its buttons
+static void gen_keep_input(sb *o, const char *at, const type t, const int depth, const char *from)
 {
     char inner[512];
     if (!has_button(t)) {
-        sb_printf(o, "        purr_declared.%s = w->inputs[purr_slot].%s;\n", at, at);
+        sb_printf(o, "        purr_declared.%s = %s%s;\n", at, from, at);
     } else if (t.kind == TY_ARRAY) {
         sb_printf(o, "        for (int32_t purr_a%d = 0; purr_a%d < %d; purr_a%d++) {\n", depth, depth, t.decl->array_length, depth);
         snprintf(inner, sizeof inner, "%s.at[purr_a%d]", at, depth);
-        gen_keep_input(o, inner, t.decl->fields.items[0].type, depth + 1);
+        gen_keep_input(o, inner, t.decl->fields.items[0].type, depth + 1, from);
         sb_put(o, "        }\n");
     } else if (t.kind == TY_STRUCT) {
         for (int i = 0; i < t.decl->fields.count; i++) {
             snprintf(inner, sizeof inner, "%s.%s", at, field_cname(&t.decl->fields.items[i]));
-            gen_keep_input(o, inner, t.decl->fields.items[i].type, depth);
+            gen_keep_input(o, inner, t.decl->fields.items[i].type, depth, from);
         }
     }
 }
@@ -33085,7 +33085,7 @@ static void gen_place_input(gen *g, sb *o, bool let_go)
     sb_put(o, ";\n");
     const sent_fields sent = sent_fields_of(g->prog);
     for (int i = 0; let_go && i < sent.count; i++) {
-        if (field_absolute(sent.items[i].f)) gen_keep_input(o, sent.items[i].at, sent.items[i].f->type, 0);
+        if (field_absolute(sent.items[i].f)) gen_keep_input(o, sent.items[i].at, sent.items[i].f->type, 0, "w->inputs[purr_slot].");
     }
     sb_put(o, "        w->inputs[purr_slot] = ");
     gen_incoming_input(g, o, "purr_declared");
@@ -36094,6 +36094,7 @@ static void gen_replay_pose(gen *g)
 }
 
 #include "replay_state_codegen.inc"
+#include "replay_play_codegen.inc"
 
 // The fields marked [MatchResult] as JSON (purr_game.match_result): a struct that is the only one is the result, and a
 // `RaceResult?` that is it or `null`; or else an object with each of them. In the scratch area, which is left as it was.
@@ -36166,6 +36167,7 @@ static void gen_game_api(gen *g)
     if (g->opts->replay_reactor) {
         gen_replay_pose(g);
         gen_replay_state(g);
+        gen_replay_play(g);
     }
     gen_match_result(g);
     sb_put(o, "void purr_local_set_io(purr_local *local, const purr_io *io)\n{\n    local->purr_io = io;\n}\n\n");

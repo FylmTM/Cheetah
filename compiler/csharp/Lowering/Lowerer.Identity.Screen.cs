@@ -34,6 +34,7 @@ namespace PurrNet.Cheetah.CSharp
         public string Type;     // ...and its C# type, whole
         public string Written;  // The C# as the game wrote it, for a comment
         public string Where;    // The file and line it was first written at
+        public string Reads;    // Its [Reads]: Written, told apart from the others'
         public bool Camera;     // It asks Camera.main
         public string[] Numbers; // What the value is as numbers, in the local singleton's order: `.x`, ...; "" for the value itself
     }
@@ -784,6 +785,18 @@ namespace PurrNet.Cheetah.CSharp
 
         const string InputHere = "\u0001";
 
+        readonly HashSet<string> readsSaid = new HashSet<string>(StringComparer.Ordinal);
+
+        // The [Reads] of a field made for what the code reads, which a script that plays the game in its replay file calls
+        // the field by: as the game wrote it, and where, when it wrote the same elsewhere for another
+        string Reads(string written, string where)
+        {
+            string first = written.Length <= 160 ? written : written.Substring(0, char.IsHighSurrogate(written[159]) ? 159 : 160) + "...", said = first;
+            for (int again = 1; !readsSaid.Add(said); again++)
+                said = first + " (" + where + (again == 1 ? ")" : ", " + again.ToString(CultureInfo.InvariantCulture) + ")");
+            return "[Reads(\"" + said.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\")] ";
+        }
+
         // Every root of the simulation's code, each the field it reads: found once, in the order of the files and of
         // the code in them, so the lowering and the generator name each alike. No number is sent twice: what a
         // rotation says in any of its forms is the angles those need, together, and a number of a vector that is sent
@@ -864,6 +877,7 @@ namespace PurrNet.Cheetah.CSharp
                             Camera = what.Camera,
                             Numbers = numbers,
                         };
+                        found.Reads = Reads(found.Written, found.Where);
                         byText[key] = found;
                         screenFields.Add(found);
                     }
@@ -1235,7 +1249,7 @@ namespace PurrNet.Cheetah.CSharp
                 : "// The player's input, made for what the code reads of the Input System's actions" + (screenFields.Count == 0 ? ".\n" : " and asks of the camera and the screen.\n"));
             input.Append("input " + ScreenInputName + "\n{\n");
             foreach (var field in screenFields)
-                input.Append("    [Absolute] " + field.Purr + " " + field.Name + ";\n");
+                input.Append("    " + field.Reads + "[Absolute] " + field.Purr + " " + field.Name + ";\n");
             foreach (var field in actionFields)
                 input.Append("    " + ActionInput(field) + "\n");
             input.Append("\n    Sample(" + ScreenSources("screen", "actions") + ")\n    {\n");
@@ -1278,7 +1292,7 @@ namespace PurrNet.Cheetah.CSharp
             if (screenFields.Count > 0)
                 Line(1, "// What the code asks of the player's camera and screen (" + ScreenSingletonName + ")");
             foreach (var field in screenFields)
-                Line(1, "[Absolute] " + field.Purr + " " + field.Name + ";");
+                Line(1, field.Reads + "[Absolute] " + field.Purr + " " + field.Name + ";");
             if (actionFields.Count > 0)
                 Line(1, "// The Input System's actions the code reads (" + ActionSingleton + ")");
             foreach (var field in actionFields)

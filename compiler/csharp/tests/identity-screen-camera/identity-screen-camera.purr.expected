@@ -65,8 +65,8 @@ float3 UnityAnglesForward(float2 angles)
 // The player's input, made for what the code asks of the camera and the screen: each where it is, so a guess keeps it.
 input UnityInput
 {
-    [Absolute] float screen0;
-    [Absolute] bool screen1;
+    [Reads("cam.localEulerAngles.x, as angles")] [Absolute] float screen0;
+    [Reads("cam.position.y > 1f")] [Absolute] bool screen1;
 
     Sample(UnityScreen screen)
     {

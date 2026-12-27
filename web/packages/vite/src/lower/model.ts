@@ -231,12 +231,26 @@ export interface SimStruct {
     readonly said: string;
     /** One of @purrnet/cheetah's own (Physics3D.WheelFrictionCurve), and whether the game declares it or a package has it. */
     readonly own?: "game" | "package";
-    readonly node: ts.TypeAliasDeclaration | ts.InterfaceDeclaration;
+    readonly node: ts.TypeAliasDeclaration | ts.InterfaceDeclaration | ts.ClassDeclaration;
+    /** A plain class of the game's (`class Machine { state = 0; go(next: i32): void { ... } }`): how one is made, and its methods. */
+    readonly plain?: SimPlain;
     /** In the order they're written. Filled as it is read, so a struct may hold a list of itself. */
     readonly fields: SimStructField[];
     /** Something of it was refused, where it is declared: what uses it says nothing more. */
     broken: boolean;
     readonly doc: string;
+}
+
+/** What a plain class has beside its fields. Its methods take the value first, `mut` where they change it. */
+export interface SimPlain {
+    /** Its methods, read once the code calls one (Classes.plainClass). It is no entity's: it has no fields of its own. */
+    readonly cls: SimClass;
+    /** Each field's starting value, a constant, by the field's name. */
+    readonly starts: ReadonlyMap<string, ts.Expression>;
+    /** What `new Machine(...)` runs after those: null where the class has no constructor. */
+    readonly maker: SimMethod | null;
+    /** The constructor's parameters that are fields too (`constructor(private state: i32)`). */
+    readonly kept: ReadonlySet<string>;
 }
 
 export interface SimStructField {
@@ -388,6 +402,8 @@ export interface SimMethod {
     tick?: "First" | "Last";
     /** `abstract armor(): i32;`: no body, a class under gives it one. */
     readonly isAbstract: boolean;
+    /** A plain class's constructor: a function that gives the struct it made. */
+    readonly makes?: SimStruct;
     /** What a method with no mark takes or returns that the match can't have, said once simulated code calls it: the page's may take anything. */
     readonly signature?: readonly Problem[];
 }
@@ -466,7 +482,8 @@ export interface SimBehaviorTree {
 export interface SimClass {
     readonly nativeOnly?: boolean;
     readonly name: string;
-    readonly kind: "simulated" | "input" | "event";
+    /** `plain`: a class that extends nothing of the framework's, whose objects are values the match keeps (SimStruct.plain). */
+    readonly kind: "simulated" | "input" | "event" | "plain";
     readonly node: ts.ClassDeclaration;
     readonly file: ts.SourceFile;
     readonly doc: string;

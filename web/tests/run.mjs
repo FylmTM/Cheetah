@@ -94,6 +94,9 @@ run('dedicated server build & run (tests/dedicated_server.mjs)', process.execPat
 run("a match checked on a studio's own server (tests/consensus_check.mjs)", process.execPath, [
     join(web, 'tests', 'consensus_check.mjs'), '--purr', resolve(purr),
 ]);
+run('a match played from code (tests/consensus_play.mjs)', process.execPath, [
+    join(web, 'tests', 'consensus_play.mjs'), '--purr', resolve(purr),
+]);
 run('playable Three.js Arena demo check (tests/arena_demo_check.mjs)', process.execPath, [join(web, 'tests', 'arena_demo_check.mjs')]);
 run('C11_frame_perf benchmark (tests/bench.mjs)', process.execPath, [join(web, 'tests', 'bench.mjs')], { alone: true });
 run("@purrnet/vite's own purr, fetched (tests/fetch.mjs)", process.execPath, [join(web, 'tests', 'fetch.mjs')]);

@@ -129,21 +129,21 @@ local singleton UnityActions
 // The player's input, made for what the code reads of the Input System's actions.
 input UnityInput
 {
-    float2 action0;
-    float action1;
-    float2 action2;
-    float2 action3;
-    [DontExtrapolate] bool action4;
-    [Clamp(-UnityEngine.ActionLimits.Move, UnityEngine.ActionLimits.Move)] float2 action5;
-    [Clamp(-UnityEngine.ActionLimits.Foot_002fLook, UnityEngine.ActionLimits.Foot_002fLook)] float2 action6;
-    [Clamp(-UnityEngine.ActionLimits.Car_002fSteer_007cFoot_002fMove, UnityEngine.ActionLimits.Car_002fSteer_007cFoot_002fMove)] float2 action7;
-    [Clamp(-UnityEngine.ActionLimits.Foot_002fLate, UnityEngine.ActionLimits.Foot_002fLate)] float action8;
-    [Clamp(-UnityEngine.ActionLimits.Foot_002fClimb, UnityEngine.ActionLimits.Foot_002fClimb)] float action9;
-    [Clamp(-UnityEngine.ActionLimits._003alean, UnityEngine.ActionLimits._003alean)] float action10;
-    [Clamp(-UnityEngine.ActionLimits._003aoldZoom_007c_003azoom, UnityEngine.ActionLimits._003aoldZoom_007c_003azoom)] float action11;
-    [Clamp(-UnityEngine.ActionLimits._003a_003cTilt_003ek____BackingField, UnityEngine.ActionLimits._003a_003cTilt_003ek____BackingField)] float action12;
-    [Clamp(-UnityEngine.ActionLimits.Turn_007c_003aturn, UnityEngine.ActionLimits.Turn_007c_003aturn)] float action13;
-    [Clamp(-UnityEngine.ActionLimits.Move_whole, UnityEngine.ActionLimits.Move_whole)] int action14;
+    [Reads("made.ReadValue<Vector2>()")] float2 action0;
+    [Reads("given.ReadValue<float>()")] float action1;
+    [Reads("twice.ReadValue<Vector2>()")] float2 action2;
+    [Reads("given.ReadValue<Vector2>()")] float2 action3;
+    [Reads("move.canceled")] [DontExtrapolate] bool action4;
+    [Reads("move.ReadValue<Vector2>()")] [Clamp(-UnityEngine.ActionLimits.Move, UnityEngine.ActionLimits.Move)] float2 action5;
+    [Reads("controls.Foot.Look.ReadValue<Vector2>()")] [Clamp(-UnityEngine.ActionLimits.Foot_002fLook, UnityEngine.ActionLimits.Foot_002fLook)] float2 action6;
+    [Reads("Steering.ReadValue<Vector2>()")] [Clamp(-UnityEngine.ActionLimits.Car_002fSteer_007cFoot_002fMove, UnityEngine.ActionLimits.Car_002fSteer_007cFoot_002fMove)] float2 action7;
+    [Reads("late.ReadValue<float>()")] [Clamp(-UnityEngine.ActionLimits.Foot_002fLate, UnityEngine.ActionLimits.Foot_002fLate)] float action8;
+    [Reads("climb.ReadValue<float>()")] [Clamp(-UnityEngine.ActionLimits.Foot_002fClimb, UnityEngine.ActionLimits.Foot_002fClimb)] float action9;
+    [Reads("lean.action.ReadValue<float>()")] [Clamp(-UnityEngine.ActionLimits._003alean, UnityEngine.ActionLimits._003alean)] float action10;
+    [Reads("zoom.action.ReadValue<float>()")] [Clamp(-UnityEngine.ActionLimits._003aoldZoom_007c_003azoom, UnityEngine.ActionLimits._003aoldZoom_007c_003azoom)] float action11;
+    [Reads("Tilt.action.ReadValue<float>()")] [Clamp(-UnityEngine.ActionLimits._003a_003cTilt_003ek____BackingField, UnityEngine.ActionLimits._003a_003cTilt_003ek____BackingField)] float action12;
+    [Reads("Turn.ReadValue<float>()")] [Clamp(-UnityEngine.ActionLimits.Turn_007c_003aturn, UnityEngine.ActionLimits.Turn_007c_003aturn)] float action13;
+    [Reads("move.ReadValue<int>()")] [Clamp(-UnityEngine.ActionLimits.Move_whole, UnityEngine.ActionLimits.Move_whole)] int action14;
 
     Sample(UnityActions actions)
     {
