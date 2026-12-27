@@ -23,6 +23,13 @@
 // secret and hosts it; one that finds it claimed already (403, 409) reads the
 // room's new players' secret (/migration/current) and joins whoever did. A
 // room that's gone ended: its host sent its players away before it went.
+//
+// A host whose connection to the relay closes, as a phone's does going from
+// Wi-Fi to mobile data, keeps its match and asks for its room again until it
+// has it: a claim too, with the host's own secret. Granted, the players still
+// in the room stay in it. A room that's gone, as one is that its host leaves
+// alone, is opened again under its code, so an invite goes on working. Refused,
+// a player has taken the match over (reopen).
 
 #ifndef _WIN32
 #define _DEFAULT_SOURCE // nanosleep under strict C
@@ -66,6 +73,8 @@ static void nap(void)
 #define WANTED_SECONDS 8.0       // A room of the code this host wants, which may be its last run's: waited for until then
 #define CODE_TRIES 5             // Codes tried before a host gives up on finding a free one
 #define MOVE_SECONDS 20.0        // A match changing hands: the room's new host, to come to the relay
+#define REOPEN_SECONDS 3.0       // A host that lost the relay: between one try to have its room again and the next...
+#define REOPEN_CONNECT 10.0      // ...and how long the relay has to take it, in one
 #define END_SECONDS 2.0          // A host ending its match: its players, to be out of the room, and the relay to answer
 #define REGIONS_MOST 32
 #define MESSAGE_MOST 65535 // The relay's WebSocket messages
@@ -125,7 +134,10 @@ typedef struct lay_room {
     bool warned_tiny;
     bool moving; // Host migration's
     int moved;   // purrlay_moved's answer, 0 until known
-    char claim[PURR_ROOM_KEY_LENGTH + 1]; // The key it claims the room with
+    char claim[160]; // The secret it claims the room with: its key, or a host's own that lost the relay
+    bool reopening;  // A host that lost the relay, and is after its room again (reopen)
+    double since;    // ...when it last had the room, and when it last went to the relay for it
+    double connecting;
     uint32_t key_ask;                     // A host's /migration/current, for the room's key
     char room_key[PURR_ROOM_KEY_LENGTH + 1];
     double ending;  // When its match ended, with players in its room: its goodbye goes on since (purrlay_end)
@@ -164,9 +176,34 @@ static bool header_safe(const char *s)
     return true;
 }
 
+// Whether a refusal stands however often it's asked again: PurrLay said no, rather than that it can't now
+static bool for_good(const int32_t status)
+{
+    return status >= 400 && status < 500 && status != 408 && status != 409 && status != 429;
+}
+
+// A host whose connection to the relay closed asks for its room again, from here: at once the first time, then every
+// REOPEN_SECONDS. The match goes on meanwhile, with no one hearing it.
+static void reopen(lay_room *r)
+{
+    const double now = rtc_now();
+    if (r->ws_live) rtc_ws_close(&r->ws);
+    r->ws_live = false;
+    r->said_hello = false;
+    if (r->ask) purr_fetch_forget(r->ask);
+    if (r->key_ask) purr_fetch_forget(r->key_ask);
+    r->ask = r->key_ask = 0;
+    r->room_key[0] = '\0'; // Another comes with the room
+    if (!r->reopening) fprintf(stderr, "purr: lost the connection to PurrLay's relay; room %s opens again once it's back\n", r->code);
+    r->ask_again = !r->reopening && now - r->since > REOPEN_SECONDS ? now : now + REOPEN_SECONDS;
+    r->reopening = true;
+    snprintf(r->claim, sizeof r->claim, "%s", r->secret);
+    r->stage = CLAIM;
+}
+
 static uint32_t ask(lay_room *r, const char *url, const bool with_code, const bool with_region, const bool with_claim)
 {
-    char headers[768];
+    char headers[896];
     size_t n = (size_t)snprintf(headers, sizeof headers, "Cache-Control: no-cache\r\n");
     if (with_code) n += (size_t)snprintf(headers + n, sizeof headers - n, "name: %s\r\n", r->code);
     if (with_region && n < sizeof headers) {
@@ -250,7 +287,12 @@ static void connect_relay(lay_room *r)
 {
     char url[320];
     snprintf(url, sizeof url, "%s://%s:%u/", r->ssl ? "wss" : "ws", r->host, (unsigned)r->port);
-    r->ws_live = rtc_ws_open(&r->ws, url, rtc_now());
+    r->connecting = rtc_now();
+    r->ws_live = rtc_ws_open(&r->ws, url, r->connecting);
+    if (!r->ws_live && r->reopening) {
+        reopen(r);
+        return;
+    }
     if (!r->ws_live) {
         char why[400];
         snprintf(why, sizeof why, "can't reach PurrLay's relay at %s", url);
@@ -287,10 +329,15 @@ static void advance(lay_room *r)
     case SERVERS:
         if (!answer(r->ask, &status, &text)) return;
         r->ask = 0;
+        if (status != 200 && r->reopening && !for_good(status)) {
+            reopen(r);
+            break;
+        }
         if (status != 200) {
             refused(r, "listing its relays", status, text);
             break;
         }
+        r->region_count = 0;
         {
             const rtc_json servers = rtc_json_get(rtc_json_of(text, strlen(text)), "servers");
             const char *at = NULL;
@@ -312,6 +359,10 @@ static void advance(lay_room *r)
                 }
                 r->region_count++;
             }
+        }
+        if (!r->region_count && r->reopening) {
+            reopen(r);
+            break;
         }
         if (!r->region_count) {
             fail(r, "PurrLay has no free relay right now. Try again in a minute");
@@ -337,6 +388,11 @@ static void advance(lay_room *r)
             r->regions[i].ping = 0;
         }
         snprintf(r->host, sizeof r->host, "%s", r->regions[r->region].host);
+        if (r->reopening) { // Its code: what has it, if anything does, is its own room (CLAIM)
+            r->ask = ask_balancer(r, "/allocate_ws", true, true);
+            r->stage = ALLOCATE;
+            break;
+        }
         r->ask = ask_balancer(r, "/join", true, false);
         r->stage = PROBE;
         break;
@@ -374,9 +430,13 @@ static void advance(lay_room *r)
     case ALLOCATE:
         if (!answer(r->ask, &status, &text)) return;
         r->ask = 0;
-        if (status != 200) refused(r, "opening a room", status, text);
+        if (status != 200 && r->reopening && !for_good(status)) reopen(r); // (One that's there still is claimed)
+        else if (status != 200) refused(r, "opening a room", status, text);
         else if (!read_room(r, text)) fail(r, "PurrLay's balancer opened a room but didn't say where its relay is");
-        else connect_relay(r);
+        else {
+            r->player_count = 0; // A new room, with none of the last one's players
+            connect_relay(r);
+        }
         break;
     case JOIN:
         if (r->ask_again > 0.0) {
@@ -402,12 +462,36 @@ static void advance(lay_room *r)
         }
         break;
     case CLAIM:
+        if (r->ask_again > 0.0) {
+            if (now < r->ask_again) return;
+            r->ask_again = 0.0;
+            r->ask = ask_balancer(r, "/migration/claim", true, false);
+            if (!r->ask) reopen(r);
+            return;
+        }
         if (!answer(r->ask, &status, &text)) return;
         r->ask = 0;
         if (status == 200) { // This machine hosts the room now, with the secret the claim gave
             r->hosting = true;
             if (read_room(r, text)) connect_relay(r);
             else fail(r, "PurrLay's balancer gave this machine the room but didn't say where its relay is");
+        } else if (r->reopening && (status == 404 || strstr(text, "Room not found"))) { // PurrLay took it away
+            r->ask = ask_balancer(r, "/servers", false, false);
+            r->stage = SERVERS;
+            if (!r->ask) reopen(r);
+        } else if (r->reopening && status == 403 && !r->player_count && !r->wanted) {
+            // No one was in it to take it over: it was granted to this machine, and the answer never got here
+            fprintf(stderr, "purr: room %s can't be opened again, so the match gets another code\n", r->code);
+            new_code(r->code);
+            r->ask = ask_balancer(r, "/servers", false, false);
+            r->stage = SERVERS;
+            if (!r->ask) reopen(r);
+        } else if (r->reopening && status == 403) {
+            fail(r, "another player took the match over while this machine had lost PurrLay's relay");
+        } else if (r->reopening && for_good(status)) {
+            refused(r, "opening the room again", status, text);
+        } else if (r->reopening) {
+            reopen(r);
         } else if (status == 403 || status == 409) { // Another got there first, or its host is still in
             r->ask = ask_balancer(r, "/migration/current", true, false);
             r->stage = CURRENT;
@@ -480,9 +564,15 @@ static int64_t read_relay(lay_room *r, uint32_t *from, void *data, const uint32_
     if (r->stage == CONNECT) {
         if (size == 1 && message[0] == 3) {
             r->stage = LIVE; // Authenticated
+            r->since = rtc_now();
+            if (r->reopening) fprintf(stderr, "purr: room %s is open again\n", r->code);
+            r->reopening = false;
             if (r->moving) r->moved = r->hosting ? 1 : 2;
             // A host tells its players the room's key: the players' secret, which PurrLay says
             if (r->hosting) r->key_ask = ask_balancer(r, "/migration/current", true, false);
+        } else if (size == 1 && message[0] == 4 && r->reopening) {
+            reopen(r);
+            return -1; // Its connection went with it
         } else if (size == 1 && message[0] == 4) {
             fail(r, r->hosting ? "PurrLay's relay refused this machine as the room's host"
                                : "PurrLay's relay refused this machine as a player of the room");
@@ -539,6 +629,9 @@ static void pump(lay_room *r)
         say_hello(r);
         rtc_ws_update(&r->ws, now); // On its way at once
     }
+    const bool lost = r->ws.state == RTC_WS_CLOSED && (r->stage == LIVE || r->reopening);
+    if (r->ending > 0.0) return; // Its match ended: it goes for good
+    if (r->hosting && (lost || (r->reopening && r->stage == CONNECT && now - r->connecting > REOPEN_CONNECT))) reopen(r);
 }
 
 static uint32_t open_room(const bool hosting, const char *balancer, const char *project_key, const char *code)
@@ -747,7 +840,7 @@ bool purrlay_failed(void)
         // The relay's gone, or sent this machine away: the host left, or the room closed.
         // A live client losing its host may migrate quietly (no info logs on stderr).
         if (!room->hosting && room->stage == LIVE) room->failed = true;
-        else fail(room, room->hosting ? "lost the connection to PurrLay's relay, so the room is closed"
+        else fail(room, room->hosting ? "PurrLay's relay closed the connection before the room was open"
                                       : "couldn't reach the room's host through PurrLay");
     }
     return room->failed;

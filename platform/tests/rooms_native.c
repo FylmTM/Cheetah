@@ -13,7 +13,8 @@
 //     purr_platform_rooms host-no-relay     hosts on a port and in a room PURR_RELAY can't make (CTest's own)
 //
 // The first two play a match, like web_rooms.c: each says "ok" once the
-// other's input reaches it, and keeps playing so the other can finish. The
+// other's input reaches it, and keeps playing so the other can finish. Told
+// "say", they and the handover players say how far the match is. The
 // echo ones send datagrams of every size up to the biggest sessions send,
 // through a browser's WebRTC and back, and end with 0 once all came back.
 //
@@ -63,6 +64,16 @@ static bool told(const char *what)
 #endif
     char line[64];
     return fgets(line, sizeof line, stdin) && strncmp(line, what, strlen(what)) == 0;
+}
+
+static double clock_seconds(void);
+
+// How far the match is, once told "say": the newest tick its server confirmed to this player
+static void say_when_told(const purr_session *session)
+{
+    if (!told("say")) return;
+    const purr_session_status status = purr_session_status_of(session);
+    printf("at %u%s\n", (unsigned)status.client.verified_tick, status.server ? ", hosting" : "");
 }
 
 static double clock_seconds(void)
@@ -248,6 +259,7 @@ static int play(const bool host, const char *code)
                    (unsigned)status.client.resyncs);
             done = true;
         }
+        say_when_told(session);
         fflush(stdout);
         nap();
     }
@@ -352,6 +364,7 @@ static int handover(const bool host, const char *code, const int number)
             printf("ok after: player %u%s\n", (unsigned)status.client.player.id, status.server ? ", hosting" : "");
             after = true;
         }
+        if (!host) say_when_told(session);
         fflush(stdout);
         nap();
     }

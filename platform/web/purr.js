@@ -1358,11 +1358,11 @@
             r.failed = true;
             printErr('purr: ' + why);
         };
-        const ask = async (path, extra = {}) => {
+        const ask = async (path, extra = {}, signal = undefined) => {
             const headers = { 'Cache-Control': 'no-cache', ...extra };
             if (projectKey) headers.project_key = projectKey;
             try {
-                const response = await fetch(base() + path, { headers, cache: 'no-store' });
+                const response = await fetch(base() + path, { headers, cache: 'no-store', signal });
                 const text = await response.text();
                 let body = {};
                 try { body = JSON.parse(text) || {}; } catch { /* Not JSON */ }
@@ -1388,24 +1388,30 @@
                 number: ++opened, hosting, code, failed: false, reachable: false, advertised: false, live: false,
                 opened: performance.now(), ws: null, peers: new Map(), inbox: [], arrived: 0, sent: 0, timer: 0,
                 moving: false, moved: 0, key: '', // A match changing hands; the key a host's room is taken over with
-
+                secret: '', since: 0, reopening: false, // What the relay knows a host by, since when it has, and that it's after its room again
                 ids: new Map(), numbers: new Map(), next: 1, // The relay's id of each player, and the number the program knows
                 added: 0, addedSince: 0, rest: 0, measured: false, least: 0, leastOf: 0, heard: false,
             };
             return room;
         }
 
+        // Of the relays /servers answered, the one of the region whose relay answers this page first: through the balancer it
+        // would be the one nearest that. The first listed if none does in 5 s, null with none listed
+        async function nearest(servers) {
+            const list = (servers.body.servers || []).filter(s => !s.draining && s.region && s.host);
+            if (!list.length) return null;
+            const pings = list.map(s => fetch(`${String(s.apiEndpoint).replace(/\/+$/, '')}/ping`, { cache: 'no-store' })
+                .then(response => { if (!response.ok) throw new Error(); return s; }));
+            return Promise.race([Promise.any(pings).catch(() => list[0]), wait(5000).then(() => list[0])]);
+        }
+
         async function host(r) {
             const servers = await ask('/servers');
             if (room !== r) return;
             if (servers.status !== 200) return refused(r, 'listing its relays', servers);
-            const list = (servers.body.servers || []).filter(s => !s.draining && s.region && s.host);
-            if (!list.length) return say(r, 'PurrLay has no free relay right now. Try again in a minute');
-            // The region whose relay answers this page first: through the balancer it would be the one nearest that.
-            // The first listed if none does in 5 s
-            const pings = list.map(s => fetch(`${String(s.apiEndpoint).replace(/\/+$/, '')}/ping`, { cache: 'no-store' })
-                .then(response => { if (!response.ok) throw new Error(); return s; }));
-            const picked = await Promise.race([Promise.any(pings).catch(() => list[0]), wait(5000).then(() => list[0])]);
+            const picked = await nearest(servers);
+            if (room !== r) return;
+            if (!picked) return say(r, 'PurrLay has no free relay right now. Try again in a minute');
             // Allocated at once, a new code if the relay has the room already: no `GET /join` probe first, whose 404
             // for a free code a browser prints in red on the page's console on every open
             for (let tries = 1; ; tries++) {
@@ -1416,6 +1422,60 @@
                 if (!taken) return refused(r, 'opening a room', allocated);
                 if (tries >= 5) return say(r, 'PurrLay found no free room code. Try again');
                 r.code = newCode();
+            }
+        }
+
+        // A host whose connection to the relay closed, as a phone's does going from Wi-Fi to mobile data, keeps its match,
+        // with no one hearing it, and asks for its room again until it has it. A claim with its own secret, granted, leaves
+        // the players still in the room in it. A room that's gone, as one is that its host leaves alone, is opened again
+        // under its code, so an invite goes on working. Refused, a player has taken the match over. At once the first time,
+        // then every 3 s, each answer waited for 10 s: a network that just changed may never bring one.
+        async function reopen(r) {
+            const soon = !r.reopening && performance.now() - r.since > 3000;
+            if (!r.reopening) printErr(`purr: lost the connection to PurrLay's relay; room ${r.code} opens again once it's back`);
+            r.reopening = true;
+            r.live = r.reachable = r.advertised = false;
+            r.key = ''; // Another comes with the room
+            const gone = () => room !== r || r.failed;
+            const again = async (path, headers) => {
+                const given = new AbortController();
+                const timer = setTimeout(() => given.abort(), 10000);
+                const answer = await ask(path, headers, given.signal);
+                clearTimeout(timer);
+                return answer;
+            };
+            // Whether a refusal stands however often it's asked again: PurrLay said no, rather than that it can't now
+            const forGood = ({ status }) => status >= 400 && status < 500 && ![408, 409, 429].includes(status);
+            for (let first = soon; ; first = false) {
+                if (!first) await wait(3000);
+                if (gone()) return;
+                const claim = await again('/migration/claim', { name: r.code, migration_secret: r.secret });
+                if (gone()) return;
+                if (claim.status === 200) return connect(r, claim.body.host, claim.body);
+                if (claim.status === 403 && r.ids.size === 0) {
+                    // No one was in it to take it over: it was granted to this page, and the answer never got here
+                    printErr(`purr: room ${r.code} can't be opened again, so the match gets another code`);
+                    r.code = newCode();
+                } else if (claim.status === 403) {
+                    return say(r, "another player took the match over while this page had lost PurrLay's relay");
+                } else if (!roomGone(claim)) {
+                    if (forGood(claim)) return refused(r, 'opening the room again', claim);
+                    continue;
+                }
+                const servers = await again('/servers');
+                if (gone()) return;
+                if (forGood(servers)) return refused(r, 'listing its relays', servers);
+                const picked = servers.status === 200 && await nearest(servers);
+                if (gone()) return;
+                if (!picked) continue;
+                const allocated = await again('/allocate_ws', { name: r.code, region: picked.region });
+                if (gone()) return;
+                if (allocated.status === 200) {
+                    r.ids.clear(); // A new room, with none of the last one's players
+                    r.numbers.clear();
+                    return connect(r, picked.host, allocated.body);
+                }
+                if (forGood(allocated)) return refused(r, 'opening the room again', allocated); // (One that's there still is claimed)
             }
         }
 
@@ -1470,6 +1530,7 @@
             }
             ws.binaryType = 'arraybuffer';
             r.ws = ws;
+            if (r.hosting) r.secret = answer.secret;
             // The relay reached, the room's code is known; its invite waits for the relay's welcome
             ws.onopen = () => {
                 if (room === r) r.reachable = true;
@@ -1479,20 +1540,30 @@
             ws.onmessage = event => {
                 if (room === r && event.data instanceof ArrayBuffer) heard(r, new Uint8Array(event.data));
             };
-            ws.onclose = () => {
+            const lost = () => {
                 clearInterval(r.timer);
                 if (room !== r || r.ws !== ws) return;
                 r.ws = null;
                 if (!r.hosting && r.live) r.failed = true;
-                else say(r, r.hosting ? "lost the connection to PurrLay's relay, so the room is closed"
+                else if (r.hosting && !r.failed && (r.live || r.reopening)) reopen(r).catch(error => say(r, error.message));
+                else say(r, r.hosting ? "PurrLay's relay closed the connection before the room was open"
                     : "couldn't reach the room's host through PurrLay");
             };
+            ws.onclose = lost;
+            if (r.reopening) setTimeout(() => { // A network that just changed may never say it's not there
+                if (r.ws !== ws || r.live) return;
+                ws.close();
+                lost();
+            }, 10000);
         }
 
         function heard(r, m) {
             if (!r.live) {
                 if (m.length === 1 && m[0] === 3) { // Authenticated
                     r.live = r.advertised = true;
+                    r.since = performance.now();
+                    if (r.reopening) printErr(`purr: room ${r.code} is open again`);
+                    r.reopening = false;
                     if (r.moving) r.moved = r.hosting ? 1 : 2;
                     if (r.hosting) readKey(r).catch(() => {});
                     // A quiet host tells the relay it's there
@@ -1502,6 +1573,8 @@
                             r.sent = performance.now();
                         }
                     }, 5000);
+                } else if (m.length === 1 && m[0] === 4 && r.reopening) {
+                    r.ws.close(); // Asked for again, as it closes
                 } else if (m.length === 1 && m[0] === 4) {
                     say(r, r.hosting ? "PurrLay's relay refused this machine as the room's host"
                         : "PurrLay's relay refused this machine as a player of the room");
@@ -1578,9 +1651,9 @@
                 const r = room;
                 if (!r || r.number !== number || !r.hosting || !r.ws) return;
                 const ws = r.ws;
-                if (!r.live || ws.readyState !== WebSocket.OPEN || r.ids.size === 0) return ws.close();
-                r.ws = null; // Closing the room leaves it be
+                r.ws = null; // Closing the room leaves it be, and its closing opens no room again
                 clearInterval(r.timer);
+                if (!r.live || ws.readyState !== WebSocket.OPEN || r.ids.size === 0) return ws.close();
                 const staying = new Set(r.ids.keys());
                 for (const id of staying) {
                     const away = new Uint8Array(5);

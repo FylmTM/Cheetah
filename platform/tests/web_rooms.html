@@ -32,7 +32,8 @@
   });
   // Hold the host's registration until its program checks that no invite is
   // offered yet. Release it by an explicit signal, independently of timing.
-  let registration = null;
+  // Its first only: a host that lost the relay registers again by itself.
+  let registration = null, registered = false;
   function releaseRegistration() {
     if (!registration) return false;
     registration();
@@ -48,8 +49,10 @@
         try {
           said = JSON.parse(typeof data === 'string' ? data : new TextDecoder().decode(data));
         } catch { /* Not JSON: PurrLay's keepalive or a datagram */ }
-        if (said && (said.host || said.clientSecret)) registration = () => super.send(data);
-        else super.send(data);
+        if (said && (said.host || said.clientSecret) && !registered) {
+          registered = true;
+          registration = () => super.send(data);
+        } else super.send(data);
       }
     };
   }

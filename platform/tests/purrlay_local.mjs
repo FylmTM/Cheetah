@@ -22,6 +22,8 @@
 //   purrlay.asked      every balancer call: { path, headers }
 //   purrlay.rooms      by name: { bytesIn, bytesOut, host, players, generation }
 //   purrlay.removed    the names of rooms taken away, their host gone with no players left
+//   purrlay.cut(name)  closes the host's connection, as a phone's does that changes networks; with { counted: true } PurrLay
+//                      doesn't notice yet, and counts the host as there until its room is claimed
 //   purrlay.close()
 
 import { createHash, randomBytes } from 'node:crypto';
@@ -128,6 +130,7 @@ export async function createPurrLay({ projects = {}, takenJoins = 0, takenAlloca
             room.generation++;
             const old = room.host; // A host that handed its room over goes, and the room stays
             room.host = null;
+            if (old) old.counted = false;
             old?.close();
             answer(response, 200, { ...where, secret: room.hostSecret, generation: room.generation });
         } else {
@@ -147,7 +150,7 @@ export async function createPurrLay({ projects = {}, takenJoins = 0, takenAlloca
             send: bytes => conn.open && socket.write(frame(2, bytes)), close: () => end() };
         let buffer = Buffer.alloc(0);
         const end = () => {
-            if (!conn.open) return;
+            if (!conn.open || conn.counted) return;
             conn.open = false;
             try { socket.write(frame(8, Buffer.from([0x03, 0xe8]))); } catch { /* gone */ }
             socket.end();
@@ -271,6 +274,11 @@ export async function createPurrLay({ projects = {}, takenJoins = 0, takenAlloca
         asked,
         rooms,
         removed,
+        cut(name, { counted = false } = {}) {
+            const host = rooms.get(name).host;
+            host.counted = counted;
+            host.socket.destroy();
+        },
         close() {
             for (const room of rooms.values()) {
                 room.host?.close();

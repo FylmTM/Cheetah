@@ -179,6 +179,101 @@ await test('a match on PurrLay changes hands when its host leaves', {}, async pu
     if (generation !== 1) throw new Error(`the room's generation is ${generation} after ${claims} claims, not 1`);
 });
 
+// How far a player's match is, asked until it's past `tick`: it goes on, with its host
+async function past(p, tick) {
+    for (;;) {
+        const seen = p.lines.length;
+        p.tell('say');
+        const at = async () => { while (!p.lines.slice(seen).some(l => l.startsWith('at '))) await new Promise(r => setTimeout(r, 20)); };
+        await within(at(), 15, 'a player saying how far the match is');
+        const line = p.lines.slice(seen).find(l => l.startsWith('at '));
+        if (Number(line.match(/^at (\d+)/)[1]) > tick) return line;
+        await new Promise(r => setTimeout(r, 200));
+    }
+}
+const far = async p => Number((await past(p, 0)).match(/^at (\d+)/)[1]);
+
+// A host alone in its room, whose connection to the relay closes as a phone's does going from Wi-Fi to mobile data:
+// PurrLay takes the room away, or still counts the host as there. Either way the match goes on, and a player joins
+// with the code its host shared before.
+for (const counted of [false, true])
+await test(`a host alone opens its room again under its code, ${counted ? 'PurrLay not having noticed' : 'the room gone'}`, {}, async purrlay => {
+    const env = { PURR_RELAY: purrlay.url };
+    const host = player(['host'], 'host', env);
+    players.push(host);
+    const code = (await within(host.line(/^room /), 15, 'hosting')).split(' ')[1];
+    purrlay.cut(code, { counted });
+    await within(host.line(new RegExp(`room ${code} is open again`)), 20, 'the room opening again');
+    const names = purrlay.asked.filter(a => a.path === '/allocate_ws').map(a => a.headers.name);
+    if (names.join(' ') !== (counted ? [code] : [code, code]).join(' ')) throw new Error(`rooms opened: ${names.join(', ')}`);
+    const joiner = player(['join', code], 'joiner', env);
+    players.push(joiner);
+    await within(Promise.all([host.line(/^ok/), joiner.line(/^ok/)]), 30, 'meeting');
+});
+
+await test('players stay in their room while its host changes networks', {}, async purrlay => {
+    const env = { PURR_RELAY: purrlay.url };
+    const host = player(['host'], 'host', env);
+    players.push(host);
+    const code = (await within(host.line(/^room /), 15, 'hosting')).split(' ')[1];
+    const joiner = player(['join', code], 'joiner', env);
+    players.push(joiner);
+    await within(Promise.all([host.line(/^ok/), joiner.line(/^ok/)]), 30, 'meeting');
+    purrlay.cut(code, { counted: true });
+    await within(host.line(/is open again/), 20, 'the room opening again');
+    await within(past(joiner, await far(joiner) + 60), 20, 'the match going on');
+    if (joiner.lines.filter(l => l === 'connected').length !== 1) throw new Error('the player had to connect again');
+});
+
+// PurrLay noticed, and sent its players away: whoever claims the room first has it, its host here, and they join it again
+await test('a host that lost its room has its players back', {}, async purrlay => {
+    const env = { PURR_RELAY: purrlay.url };
+    const host = player(['handover-host'], 'host', env);
+    players.push(host);
+    const code = (await within(host.line(/^room /), 15, 'hosting')).split(' ')[1];
+    const both = ['2', '3'].map(n => player(['handover-join', code, n], n === '2' ? 'a' : 'b', env));
+    players.push(...both);
+    await within(Promise.all(both.map(p => p.line(/^ok before/))), 30, 'meeting');
+    const before = await Promise.all(both.map(far));
+    await new Promise(r => setTimeout(r, 3100)); // In its room long enough for the host to ask for it at once
+    purrlay.cut(code);
+    await within(Promise.all([host.line(/is open again|took the match over/), ...both.map(p => p.line(/^joining the new host|^hosting now/))]),
+                 30, 'the room opening again');
+    const at = await within(Promise.all(both.map((p, i) => past(p, before[i] + 400))), 30, 'the match going on');
+    const hosts = at.filter(l => l.endsWith('hosting')).length + (host.lines.some(l => /took the match over/.test(l)) ? 0 : 1);
+    if (hosts !== 1) throw new Error(`${hosts} of them host the match`);
+});
+
+// Its room's secrets are others now. With players in it, one of them took the match over, and the host has the room no more. With
+// none, it was the host's own claim, whose answer never came: it opens another room.
+await test('a host whose players took the match over says so', {}, async purrlay => {
+    const env = { PURR_RELAY: purrlay.url };
+    const host = player(['host'], 'host', env);
+    players.push(host);
+    const code = (await within(host.line(/^room /), 15, 'hosting')).split(' ')[1];
+    const joiner = player(['join', code], 'joiner', env);
+    players.push(joiner);
+    await within(Promise.all([host.line(/^ok/), joiner.line(/^ok/)]), 30, 'meeting');
+    purrlay.rooms.get(code).hostSecret = purrlay.rooms.get(code).clientSecret = 'anothers';
+    purrlay.cut(code);
+    await within(host.line(/another player took the match over/), 20, 'the answer');
+    await within(host.line(/the match continues without a room/), 10, 'the host losing the room, its port still there');
+});
+
+await test('a host alone whose room has other secrets now opens another', {}, async purrlay => {
+    const env = { PURR_RELAY: purrlay.url };
+    const host = player(['host'], 'host', env);
+    players.push(host);
+    const code = (await within(host.line(/^room /), 15, 'hosting')).split(' ')[1];
+    purrlay.rooms.get(code).hostSecret = purrlay.rooms.get(code).clientSecret = 'anothers';
+    purrlay.cut(code, { counted: true });
+    const other = (await within(host.line(/room \S+ is open again/), 25, 'another room opening')).match(/room (\S+) is/)[1];
+    if (other === code) throw new Error('it has the same code');
+    const joiner = player(['join', other], 'joiner', env);
+    players.push(joiner);
+    await within(Promise.all([host.line(/^ok/), joiner.line(/^ok/)]), 30, 'meeting');
+});
+
 // A match its host ended stays ended, even for a player who missed the
 // goodbye: the host sends its players away before it goes, so PurrLay takes
 // the room away rather than keep it for them, and a player going to it again
