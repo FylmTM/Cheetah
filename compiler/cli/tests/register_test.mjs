@@ -137,6 +137,8 @@ async function usage() {
     await refused([id, "--project", project, "--players", "many"], /--players takes the most players/);
     await refused([page, "--project", project, "--platform", "web", "--players", "4"], /--players goes with a build ID/);
     await refused([page, "--project", project, "--platform", "web", "--dev"], /go with --replay/);
+    await refused([page, "--project", project, "--platform", "web"], /Add `--replay <game folder>`.* or --no-replay to go without/);
+    await refused([page, "--project", project, "--platform", "web", "--replay", game, "--no-replay"], /Remove one of them/);
     await refused([page, "--project", project, "--platform", "web", "--release"], /doesn't take '--release'/);
     // A token among the arguments is refused before anything is asked, and not repeated (run looks for it)
     for (const secret of secrets) {
@@ -175,7 +177,7 @@ async function checks() {
 
 async function folders() {
     const site = await open();
-    const at = (folder, platform = "web") => register(site, [folder, "--platform", platform]);
+    const at = (folder, platform = "web") => register(site, [folder, "--platform", platform, "--no-replay"]);
     await quiet(at(page), "what purr web built");
     await quiet(at(player), "what purr unity --release built");
     const said = /^ {4}simulation: "([0-9a-f]{64})",$/m.exec(readFileSync(join(page, "game.js"), "utf8"))[1];
@@ -354,6 +356,50 @@ async function brokenReplay() {
     step("a file that can't be built says why, after the build is registered");
 }
 
+// An engine with no package of ours: purr unity and purr web register what they built, and send its file, themselves
+async function builds() {
+    const site = await open(), env = { PURRNET_API: site.api, [PUBLISHER]: publisher };
+    const own = write(join(root, "own"));
+    const build = (command, out, more = [], how = {}) => run([command, own, "-o", join(root, out), "--project", project, ...more], { env, ...how });
+    const made = async (answer, what) => {
+        const { code, out, err } = await answer;
+        assert.equal(code, 0, `${what}: ${out}${err}`);
+    };
+    await made(build("web", "own page", ["--release"]), "purr web");
+    assert.deepEqual(site.stored().map(({ platform, projectKey }) => ({ platform, projectKey })), [{ platform: "web", projectKey: project }]);
+    // What the build was given is given to its file, or it would be another simulation's
+    await made(build("unity", "own player", ["--release", "--web", "--define", "FASTER"]), "purr unity");
+    const [first, second] = site.stored();
+    assert.equal(site.stored().length, 2);
+    assert.notEqual(first.build, second.build);
+    assert.equal(second.build, readFileSync(join(root, "own player", "player.simulation"), "utf8").split("\n")[0]);
+    await made(build("web", "own fed", ["--release", "--define", "FED", "--token-stdin"], { env: { PURRNET_API: site.api }, token: account }), "a sign-in on the input");
+    assert.equal(site.asked.at(-1).by, "account");
+
+    // Nothing is built where it couldn't be registered, and a build that's made stays where purrnet.dev refuses it
+    const before = site.requests.length;
+    for (const [how, more, code, pattern] of [
+        [{ env: { PURRNET_API: site.api } }, ["--release"], 1, /^sign-in: --project registers the build .* set PURR_CONSENSUS_PUBLISHER_TOKEN to it and build again/],
+        [{}, ["--release", "--project", "pk_pub_short"], 1, /^project: /],
+        [{}, ["--release", "--project", account], 1, /^project: /],
+        [{}, [], 2, /--project registers a build that players get; add --release or --distribution/]]) {
+        const said = await build("web", "own nothing", more, how);
+        assert.equal(said.code, code, said.out + said.err);
+        assert.match(code === 1 ? said.out : said.err, pattern);
+        assert(!existsSync(join(root, "own nothing")), "nothing was built");
+    }
+    const alone = await run(["web", own, "-o", join(root, "own nothing"), "--release", "--token-stdin"], { token: account });
+    assert.equal(alone.code, 2);
+    assert.match(alone.err, /--token-stdin goes with --project/);
+    assert.equal(site.requests.length, before);
+    site.answer(403);
+    const denied = await build("web", "own denied", ["--release"]);
+    assert.equal(denied.code, 1);
+    assert.match(denied.out, /^access: /m);
+    assert(existsSync(join(root, "own denied", "game.js")));
+    step("a build with --project is registered and its file sent, by the build itself");
+}
+
 // As every editor asks: the word is the message's code, and nothing is on stdout
 async function asJson() {
     const site = await open();
@@ -409,7 +455,7 @@ async function hidden() {
     }
     // Its words kept in a file, as an editor's builds are
     const log = join(root, "logs", "register.log");
-    const logged = await run(["register", page, "--platform", "web", "--project", project], { env: { PURRNET_API: site.api, [PUBLISHER]: publisher, PURR_BUILD_LOG: log } });
+    const logged = await run(["register", page, "--platform", "web", "--project", project, "--no-replay"], { env: { PURRNET_API: site.api, [PUBLISHER]: publisher, PURR_BUILD_LOG: log } });
     assert.equal(logged.code, 0);
     // The stand-in compiler, which every command starts, fails where it finds the token in its environment
     const built = await run(["web", game, "-o", join(root, "with token"), "--release"], { env: { [PUBLISHER]: publisher } });
@@ -424,6 +470,7 @@ try {
     }
     await Promise.all([usage(), checks(), folders(), answers(), slow(), redirects(), replays()]);
     await brokenReplay();
+    await builds();
     await asJson();
     await hidden();
     assert(!existsSync(traced), "the person's own curl settings were read");

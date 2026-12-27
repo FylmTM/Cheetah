@@ -101,18 +101,16 @@ static purr_unreal_match *open_match(const char *folder, const char *project_key
         snprintf(why, capacity, "Out of memory.");
         return NULL;
     }
-    static char program[] = "unreal", hosting[] = "--hosting", kind[] = "consensus", in[] = "--region", as[] = "--room";
+    static char program[] = "unreal", hosting[] = "--hosting", kind[] = "consensus", player[] = "player", in[] = "--region", as[] = "--room";
     if (region) snprintf(m->region, sizeof m->region, "%s", region);
     if (room) snprintf(m->room, sizeof m->room, "%s", room);
     int argc = 0;
     m->argv[argc++] = program;
-    if (consensus) {
-        m->argv[argc++] = hosting;
-        m->argv[argc++] = kind;
-        if (m->region[0]) {
-            m->argv[argc++] = in;
-            m->argv[argc++] = m->region;
-        }
+    m->argv[argc++] = hosting; // Either is said: the embed's own default is Consensus
+    m->argv[argc++] = consensus ? kind : player;
+    if (consensus && m->region[0]) {
+        m->argv[argc++] = in;
+        m->argv[argc++] = m->region;
     }
     if (m->room[0]) {
         m->argv[argc++] = as;
