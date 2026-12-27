@@ -1,0 +1,8 @@
+22:25 `queue_free` in `Simulated.view` would only free this machine's copy of this node, and the match brings it back. Free it before the view
+25:9 copy of `rival`
+27:20 `Simulated.view_verified` can't add a `Coin` to the match
+36:3 `queue_free` would only free this machine's copy of this node, and the match brings it back. Free it in a simulated handler, or send a command that does
+39:14 copy of `rival.rival`
+41:8 copy of `coin`
+55:6 copy of `who`
+59:9 copy of `target`

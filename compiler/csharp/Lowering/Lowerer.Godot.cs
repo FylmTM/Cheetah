@@ -245,6 +245,28 @@ namespace PurrNet.Cheetah.CSharp
             }
         }
 
+        // Whether a reference to a simulated node in plain code is to one of the match's: a simulated field's, one the
+        // Inspector sets, an event's, one a handler is given or a `foreach` finds. A node the code made for itself (a
+        // preview) is that code's own, so a local, a [Local] field and a plain class's field say nothing
+        bool OfTheMatch(ExpressionSyntax node, CachedModel m)
+        {
+            if (!IsIdentity(m.GetTypeInfo(node).Type))
+                return false;
+            var held = m.GetSymbolInfo(Strip(node)).Symbol;
+            switch (held)
+            {
+                case IFieldSymbol or IPropertySymbol:
+                    return !held.IsStatic && ((IsIdentity(held.ContainingType) ? FieldKind(held) != "local" : IsMarked(held.ContainingType))
+                        || held.GetAttributes().Any(a => a.AttributeClass?.Name == "ExportAttribute"));
+                case IParameterSymbol given:
+                    return given.ContainingSymbol is IMethodSymbol heard && (MovedToPlain(heard) || IsCalledView(heard));
+                case ILocalSymbol local:
+                    return local.DeclaringSyntaxReferences.Select(r => r.GetSyntax()).OfType<ForEachStatementSyntax>()
+                        .Any(loop => Strip(loop.Expression) is InvocationExpressionSyntax found && CalledName(found) == "FindAll");
+            }
+            return false;
+        }
+
         // A command that ordinary code calls and the build's interceptors can't name (Generator.GodotCommands.cs)
         void GodotHiddenCommands(SyntaxNode body, CachedModel m)
         {

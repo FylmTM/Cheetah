@@ -427,6 +427,20 @@ reference to it, as an entity you hold is. This machine's code (a HUD, a {{view-
 match has: it sends a [command](commands.md) that does. For an explosion or a sound as it goes, hear its destroyed
 event in a {{local-handler}} ([Events](events.md)).
 
+:::unity
+The build refuses it at its line: `Destroy(gameObject)` in a `[View]` (PCS0553) or in a click's method (PCS0532).
+:::
+
+:::godot
+The build refuses it at its line (PGD0099): `queue_free()` in `_process`, in a `Simulated.view` or in a button's function.
+A node your code made for itself, like a ghost that shows where a wall would go, is its own to free.
+:::
+
+:::godot-csharp
+The build refuses it at its line: `QueueFree()` in a `[View]` (PCS0553), in `_Process` or in a button's method (PCS0532).
+A node your code made for itself, like a ghost that shows where a wall would go, is its own to free.
+:::
+
 What this machine's code destroys all the same is made again in the next frame, as the match still has it: the last one
 is gone with what your code had put on it.
 

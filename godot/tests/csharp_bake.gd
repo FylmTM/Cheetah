@@ -337,6 +337,18 @@ func _shapes_3d() -> void:
 	_shape_3d(table, WorldBoundaryShape3D.new()).name = "Edge"
 	_shape_3d(table, ConcavePolygonShape3D.new())
 	n.body = PurrBuild._body(table)
+	var walker := CharacterBody3D.new()
+	var can := CollisionShape3D.new()
+	can.name = "Can"
+	can.shape = CylinderShape3D.new()
+	walker.add_child(can)
+	for by: Array in [["Walker moves by Can, a CylinderShape3D", 1], ["Walker has no shape.", 0]]:
+		if by[1] == 0:
+			walker.remove_child(can)
+			can.free()
+		var bad := PurrBuildCSharp.shape_problems([{"path": "Walker", "class": "Walker", "flat": false, "body": PurrBuild._body(walker)}], "res://walker.tscn")
+		_check("a 3D character with a wrong shape, or none, is refused", bad.size() == 1 and bad[0].code == "PGD0093" and bad[0].message.begins_with(by[0]), str(bad))
+	walker.free()
 	var said := PurrBuildCSharp.shape_problems([n], "res://table.tscn").map(func(p): return "%s %s %s" % [p.code, p.file, p.message])
 	_check("a WorldBoundaryShape3D and a moving triangle mesh: refused, by name", said.size() == 2
 		and said[0].begins_with("PGD0087 res://table.tscn Table's ") and said[0].contains("WorldBoundaryShape3D") and said[1].begins_with("PGD0088"), str(said))

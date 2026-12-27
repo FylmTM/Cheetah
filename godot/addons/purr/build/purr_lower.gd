@@ -3371,7 +3371,7 @@ func _check_local_methods(classes: Array) -> void:
 			if not f.read and f.has("view_tokens"):
 				# PGD0021 already explains how to turn this local function into a helper.
 				var called: bool = _called_local.has(c.name + "." + f.name) and not _classes[c.name].bound_local.has(f.name)
-				_check_view_access(c.name, f.view_tokens, called)
+				_check_view_access(c.name, f.view_tokens, called, _classes[c.name].bound_local.has(f.name) or _classes[c.name].view_calls.has(f.name))
 			elif f.read and not sides.uses(self, "%s.%s" % [c.name, f.name]).is_empty():
 				# This machine's by what it does: what it hands on to be called is read as its other code is, `tween.tween_callback(refill)`
 				var said := errors
@@ -3389,7 +3389,7 @@ func _check_local_methods(classes: Array) -> void:
 			_file = s.path
 			var marks := PurrGDParser.new()
 			_misplaced_guess_marks(marks.read(s.text, _tokens))
-		if (has_physics_read(s.text) or changing.any(func(name: String) -> bool: return s.text.contains(name))) and _names_a_body(s.text):
+		if (has_physics_read(s.text) or s.text.contains("free(") or changing.any(func(name: String) -> bool: return s.text.contains(name))) and _names_a_body(s.text):
 			_file = s.path
 			var parser := PurrGDParser.new()
 			var tokens := parser.read(s.text, _tokens)
@@ -3499,7 +3499,9 @@ func _check_physics_read(cls: String, tokens: Array, at: int, names: Dictionary,
 	_error(t.line, t.col, "PGD0115", "`%s` reads Godot's local physics here. Save the match value in a simulated field in the tick %s and read that field here." % [t.text, sample])
 
 
-func _check_view_access(cls: String, tokens: Array, called_local := false) -> void:
+# `heard`: whether the match calls the function, with nodes of its own (a `Simulated.local` handler, a view call)
+func _check_view_access(cls: String, tokens: Array, called_local := false, heard := false) -> void:
+	var made = null   # made_here, once a node is freed
 	var names := {}
 	var scopes := []
 	var inner := {}    # loop variables and lambda parameters belong to the following block
@@ -3530,6 +3532,12 @@ func _check_view_access(cls: String, tokens: Array, called_local := false) -> vo
 			i = _view_parameters(tokens, i, inner)
 		elif cls == "" and t.k == "kw" and t.text == "func" and i + 1 < tokens.size() and tokens[i + 1].text == "(":
 			i = _view_parameters(tokens, i + 1, inner)
+		elif _found_changes == null and not called_local and t.k == "ident" and t.text in FREES and i < tokens.size() and tokens[i].text == "(":
+			if made == null:
+				made = made_here(tokens, heard)
+			var whose := freed(cls, tokens, i - 1, names, inner, made)
+			if whose != "":
+				_error(t.line, t.col, "PGD0099", "`%s` would only free this machine's copy of %s, and the match brings it back. Free it in a simulated handler, or send a command that does." % [t.text, whose])
 		elif _found_changes != null and t.k == "ident" and t.text in PurrLowerSides.CHANGES and i < tokens.size() and tokens[i].text == "(":
 			if _receiver(cls, tokens, i - 1, names, inner) != "":
 				_found_changes.append({"does": "calls `%s`" % t.text, "line": t.line})
@@ -3583,6 +3591,46 @@ func _receiver(cls: String, tokens: Array, at: int, names: Dictionary, inner: Di
 		cls = _classes[owner][table][field].type
 		first += 2
 	return cls if _classes.has(cls) else ""
+
+
+## Godot's own ways to free a node
+const FREES := ["queue_free", "free"]
+
+
+## The names in this machine's code (`tokens`) of nodes it made itself, a preview to free as it likes: `var ghost :=
+## crate.instantiate() as Crate`. What calls a function that isn't `heard` may hand it one, so its parameters are too
+func made_here(tokens: Array, heard: bool) -> Dictionary:
+	var made := {}
+	for i in tokens.size():
+		var t: Dictionary = tokens[i]
+		if not heard and (i == 0 or t.k == "kw" and t.text == "func"):
+			_view_parameters(tokens, i, made)
+		if t.k == "ident" and t.text in ["instantiate", "new", "duplicate"] and i + 1 < tokens.size() and tokens[i + 1].text == "(":
+			var first := i
+			while first > 0 and not tokens[first - 1].k in ["newline", "indent", "dedent"] and tokens[first - 1].text != ";":
+				first -= 1
+			while first < i and (tokens[first].k != "ident" or tokens[first - 1].text == "@"):
+				first += 1
+			made[tokens[first].text] = true
+	return made
+
+
+## Which of the match's nodes the `queue_free` at `at` is called on, in words, "" for none: one this machine's code made
+## (`made`) or keeps in a `_` field is its own
+func freed(cls: String, tokens: Array, at: int, names: Dictionary, inner: Dictionary, made: Dictionary) -> String:
+	if _receiver(cls, tokens, at, names, inner) == "":
+		return ""
+	var first := at
+	while first >= 2 and tokens[first - 1].text == ".":
+		first -= 2
+	var path := PackedStringArray()
+	for i in range(first, at, 2):
+		if tokens[i].k != "ident" and tokens[i].text != "self" or tokens[i].text.begins_with("_"):
+			return ""
+		path.append(tokens[i].text)
+	if path.is_empty() or path.size() == 1 and path[0] == "self":
+		return "this node"
+	return "" if made.has(path[0]) else "`%s`" % ".".join(path)
 
 
 # A function that changes the match, called in this machine's code or handed on to be called there (`pressed.connect(refill)`)
@@ -4567,6 +4615,14 @@ func _shapes_held(n: Dictionary, scene := "") -> bool:
 			problem = "%s can't contain a HeightMapShape3D, because code instantiates it. Put the terrain in the main scene." % scene
 		if problem != "":
 			problems.append([code, problem])
+	if body.get("type", "") == "Character" and n.get("class", "") != "" and problems.is_empty():
+		var by := _moves_by(body.get("shapes", []), PackedStringArray())
+		var is_a: String = "ConvexPolygonShape3D" if by.get("sized", {}).get("kind", 0) != 4 else "CylinderShape3D, which the match has as a convex shape"
+		if by.is_empty():
+			problems.append(["PGD0093", "%s has no shape%s. `move_and_slide` moves by a box, sphere or capsule CollisionShape3D: add one." % [path,
+				"" if body.get("shapes_off", []).is_empty() else " that's on, as `Disabled` is ticked in the Inspector"]])
+		elif not by.kind in ["Box", "Sphere", "Capsule"]:
+			problems.append(["PGD0093", "%s moves by %s, a %s. `move_and_slide` moves by a box, sphere or capsule CollisionShape3D: use one of those, or put one first in the scene." % [path, by.get("node", "its shape"), is_a]])
 	for p in problems:
 		_file = scene if scene != "" else _scene_file()
 		_error(0, 0, p[0], p[1])

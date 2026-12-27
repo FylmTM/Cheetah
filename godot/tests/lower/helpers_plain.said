@@ -1,2 +1,3 @@
 player.gd:15:9 `flash` uses `$Sprite` (line 27)
 shop.gd:7:33 `refill` changes `gold` (player.gd line 19)
+shop.gd:18:9 `queue_free` would only free this machine's copy of `player`, and the match brings it back

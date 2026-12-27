@@ -196,6 +196,22 @@ func _characters() -> void:
 	var body := _node(CharacterBody3D.new(), "Hero", s, [_shape("Stand", CapsuleShape3D.new()), _shape("Crouch", SphereShape3D.new(), true)])
 	_case("a character moves by the first of its shapes that's on", _lower(_root([body]), [s]), [
 		"shape = 2, radius = 0.5, height = 2.0", "body_0.Add(Godot.MovesBy { shapes = [body_0_shape_0, body_0_shape_1] });"])
+	var walks := "extends SimulatedCharacterBody3D" + TICKS + "\tmove_and_slide()\n"
+	for of: Array in [["a cylinder", [_shape("Can", CylinderShape3D.new())], "PGD0093 Hero moves by Can, a CylinderShape3D"],
+			["a convex shape before its capsule", [_shape("Rock", _hull()), _shape("Body", CapsuleShape3D.new())], "PGD0093 Hero moves by Rock, a ConvexPolygonShape3D"],
+			["no shape", [], "PGD0093 Hero has no shape. "],
+			["none that's on", [_shape("Body", CapsuleShape3D.new(), true)], "PGD0093 Hero has no shape that's on"]]:
+		var walker := _script(walks)
+		_case("a 3D character with %s is refused" % of[0], _lower(_root([_node(CharacterBody3D.new(), "Hero", walker, of[1])]), [walker]), [], [of[2]])
+	var guarded := _script(walks)
+	_case("...and one with a capsule and a cylinder after it isn't", _lower(_root([_node(CharacterBody3D.new(), "Hero", guarded,
+		[_shape("Body", CapsuleShape3D.new()), _shape("Can", CylinderShape3D.new())])]), [guarded]), ["shape = 2, radius = 0.5, height = 2.0"])
+
+
+func _hull() -> ConvexPolygonShape3D:
+	var hull := ConvexPolygonShape3D.new()
+	hull.points = PackedVector3Array([Vector3.ZERO, Vector3.RIGHT, Vector3.UP, Vector3.BACK])
+	return hull
 
 
 func _ground() -> void:
