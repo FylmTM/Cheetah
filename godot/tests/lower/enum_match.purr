@@ -8,7 +8,7 @@ enum MoodKeeper_Mood { WANDER = 0, CHASE = 3, REST = 4 }
 
 component MoodKeeper
 {
-    int state = MoodKeeper_Mood.WANDER;
+    int state = int(MoodKeeper_Mood.WANDER);
     MoodKeeper_Mood mood = MoodKeeper_Mood.WANDER;
     int ticks = 0;
 }
@@ -41,7 +41,7 @@ system MoodKeeper__step(mut MoodKeeper moodKeeper)
     }
     if (moodKeeper.mood == MoodKeeper_Mood(0))
     {
-        moodKeeper.state = MoodKeeper_Mood.CHASE;
+        moodKeeper.state = int(MoodKeeper_Mood.CHASE);
     }
     else if (moodKeeper.mood == MoodKeeper_Mood.CHASE)
     {

@@ -16,7 +16,8 @@ void AMember::Log(const FCall& Call) const
 	UE_LOG(LogTemp, Display, TEXT("%s of %d hears %d at %.2f"), *Name, Kind, Call.Number, GetActorLocation().X);
 }
 
-// One of those it goes through is itself, whose change isn't in the match before it ends
+// One of those it goes through is itself: the loop's own rows are as the match has them, without its change before it
+// ends, and a pointer to it reads what it has just changed
 void AMember::Total()
 {
 	if (Match::Tick() != 2 || Kind != 2) return;

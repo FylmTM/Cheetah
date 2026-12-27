@@ -2567,14 +2567,11 @@ func _expr_const(e: Dictionary, type: String, cls := "") -> String:
 				return ""
 			parts.append(ctx._as_player_id(ir))
 		return "[%s]" % ", ".join(parts)
-	var r: Array = ctx.expr(e)
+	var kept := _ctx_type(type, cls)
+	var r: Array = ctx.expr(ctx._numbers_in(e, kept))
 	if r[1] == "":
 		return ""
-	if r[1] == "int":
-		var ek := resolve_enum(type, cls)
-		if ek != "":
-			return "%s(%s)" % [_enums[ek].purr, r[0]]
-	return r[0]
+	return ctx._kept_as(r, kept)
 
 
 ## The Purr type a constant array of the type `t` holds (`const STEPS: Array[int] = [1, 2]`), "" for one it can't: Purr
