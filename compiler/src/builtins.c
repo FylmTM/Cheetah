@@ -1461,6 +1461,9 @@ static const setting settings[] = {
     {"hostMigration", TY_BOOL, "false",
      "When the host leaves or stops responding, another player's machine takes over the match. It can only restore "
      "what that player could see, so don't use it in games that hide state from players."},
+    {"propagateOwnership", TY_BOOL, "true",
+     "Whether giving an entity an owner, or taking it away, does the same for its children. Set it to false to give "
+     "each child its own."},
     {"prediction", TY_ENUM, "Prediction.Rollback",
      "How clients keep up with the match. `Prediction.Rollback` has little or no input delay: clients guess other "
      "players' inputs and run ticks again when a guess was wrong. `Prediction.Delay` never guesses, but delays input "

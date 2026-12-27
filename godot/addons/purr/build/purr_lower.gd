@@ -97,6 +97,9 @@ var gravity_2d := Vector2(0.0, 980.0)
 var flat := false
 ## Whether a player takes the match over when its host leaves (Project Settings > Cheetah > Host Migration)
 var host_migration := false
+## Whether an owner given to a node is given to the simulated nodes under it too (Project Settings > Cheetah > Propagate
+## Ownership)
+var propagate_ownership := true
 ## The most players a match takes (Project Settings > Cheetah > Max Players), and what it is until the project says: every
 ## engine's default is purrc's own (compiler/src/builtins.c; tools/frontends.mjs holds them to it)
 const DEFAULT_MAX_PLAYERS := 16
@@ -520,10 +523,11 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	_cur_class = ""
 	_find_workers(scripts, ordered, system_scripts)
 	_emit("// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.", "", 0)
-	_emit("settings { title = \"%s\"; tickRate = %d; maxPlayers = %d;%s%s%s }" % [_escape(title),
+	_emit("settings { title = \"%s\"; tickRate = %d; maxPlayers = %d;%s%s%s%s }" % [_escape(title),
 		tick_rate(),
 		maxi(max_players, 1),
 		" hostMigration = true;" if host_migration else "",
+		"" if propagate_ownership else " propagateOwnership = false;",
 		(" timeout = %d;" % clampi(timeout, 2, 3600)) if timeout != DEFAULT_TIMEOUT else "",
 		(" maxRewind = %s;" % _float(max_rewind)) if max_rewind > 0.0 else ""], "", 0)
 	_emit("scene Main { }", "", 0)

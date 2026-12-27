@@ -563,6 +563,22 @@ static type check_prefab_spawn(checker *c, expr *e, decl *d, const bool load, co
             vec_push(root->args, value);
         }
     }
+    // Spawned with an owner, what is under it that takes one is made with one too, and given the root's as the prefab
+    // is there (gen_owned_below in codegen.c)
+    bool owned = false;
+    for (int j = 0; j < root->args.count; j++) owned |= root->args.items[j]->type_decl == c->prog->owner;
+    for (int i = 1; owned && !local && i < p->entities.count; i++) {
+        expr *child = p->entities.items[i].spawn;
+        comp_mask has = {0};
+        for (int j = 0; j < child->args.count; j++) {
+            if (child->args.items[j]->type_decl) has = mask_or(has, bit(child->args.items[j]->type_decl));
+        }
+        if (!takes_owner(c->prog, has)) continue;
+        p->owns_below = c->prog->owned_below = true;
+        if (mask_has(has, c->prog->owner->index)) continue;
+        expr *value = NEW(expr); value->kind = E_LITERAL; value->at = e->at; value->name = c->prog->owner->name; value->type_decl = c->prog->owner;
+        vec_push(child->args, value);
+    }
     e->names_taken = true;
     bool text = false;
     const unit *saved = c->unit;

@@ -13,6 +13,7 @@ the one every player uses.
 | Timeout | How many seconds a player can go silent before they're dropped, and how long players wait for a silent host, from 2 to 3600 ([When a player's game freezes](network.md#when-a-players-game-freezes)). It can change without a new build for the others: each machine goes by its own |
 | Max rewind | How many seconds back physics queries can look, for lag compensation ([Physics](physics.md)). `0` keeps no collider history |
 | Host migration | When the host leaves, another player's machine takes the match over ([Where a match is played](network.md#when-the-host-leaves)). It can only restore what that player could see, so leave it off in a game that hides state from players ([Visibility](visibility.md)) |
+| Propagate ownership | An owner given to an object is given to its children too, and taken from them with it ([Owners](spawning.md#its-children-get-the-owner-too)). Turn it off to give each child its own |
 | Authenticator | Who may join ([Who may join a match](who-joins.md)). Without one, anyone can join |
 
 One line of C#, once, in any script of the game:
@@ -43,6 +44,7 @@ A field you leave out keeps its default.
 | `predictionRange` | With `Prediction.Rollback`, how far from this player's objects a client predicts, in world units; objects farther away show their last confirmed state. Needs a place (a `Transform`, a node's position) | everything is predicted |
 | `maxRewind` | Max rewind, in seconds | `0` |
 | `hostMigration` | Host migration | `false` |
+| `propagateOwnership` | Propagate ownership | `true` |
 | `shards` | Splits the world between several servers by position, for worlds too big for one. Needs `reach` | `false` |
 | `reach` | With `shards`, how far anything in the game can see or act, in world units | none |
 | `authenticator` | Who may join: `typeof` a `MatchAuthenticator<T>` of yours | anyone can join |

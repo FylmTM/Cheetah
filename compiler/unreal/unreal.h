@@ -30,6 +30,7 @@ typedef struct unreal_game {
     int tick_rate, max_players;
     int timeout;         // Seconds a silent player stays
     bool host_migration;
+    bool owners_alone;   // An Actor's owner isn't given to those attached to it
     float max_rewind;    // Seconds, 0 for none
     long long objects;   // The collision channels that are kinds of object, a bit each: the rest are for traces
     int own;             // How many of the sources are the project's. The rest are the plugin's simulated classes, which the

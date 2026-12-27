@@ -159,6 +159,17 @@ func _join(player: int) -> void:
 			% on.text.get_slice("\n", 1))
 	else:
 		print("ok   host migration, on and off")
+	# So is whether an owner is its children's too (Propagate Ownership, cheetah/propagate_ownership), on by default
+	var alone := PurrLower.new()
+	alone.set("propagate_ownership", false)
+	alone.lower(stick, [], actions, "Test")
+	cases += 1
+	if "propagateOwnership" in off.text or not "propagateOwnership = false;" in alone.text.get_slice("\n", 1):
+		failed += 1
+		printerr("FAIL propagate ownership: the game's settings should say propagateOwnership = false only when it's off: off, '%s'"
+			% alone.text.get_slice("\n", 1))
+	else:
+		print("ok   propagate ownership, on and off")
 	# The inherited tick still runs on the base system when no override or copy is needed.
 	var ordered := PurrLower.new()
 	ordered.lower([{"path": "res://skater.gd", "text": """class_name Skater

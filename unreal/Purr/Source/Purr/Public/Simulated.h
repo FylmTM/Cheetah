@@ -728,7 +728,7 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Cheetah", meta = (DisplayName = "Try Get Component", DeterminesOutputType = "ComponentClass"))
 	USimulatedComponent* K2_TryGetComponent(TSubclassOf<USimulatedComponent> ComponentClass) const;
 
-	/** Gives it to a player. Simulated code only. */
+	/** Gives it to a player, with the simulated Actors attached to it. Simulated code only. */
 	UFUNCTION(BlueprintCallable, Category = "Cheetah|Match")
 	void GiveOwnership(FPlayerID Player) { Purr::OnlySimulated(TEXT("GiveOwnership")); }
 	UFUNCTION(BlueprintCallable, Category = "Cheetah|Match")

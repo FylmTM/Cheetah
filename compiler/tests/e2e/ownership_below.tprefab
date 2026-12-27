@@ -1,0 +1,26 @@
+prefab Player
+{
+    Body;
+    entity Hand
+    {
+        Part { id = 1 };
+        entity Grip { Part { id = 2 }; }
+    }
+    entity Model // Nothing of the game's own: it takes no owner, and what is under it does
+    {
+        Transform;
+        entity Tip { Part { id = 3 }; }
+    }
+    entity Lent { Part { id = 4 }; Owner { player = PlayerID(5) }; }
+}
+
+prefab Rack
+{
+    Body;
+    entity Shelf
+    {
+        Part { id = 1 };
+        entity Box { Part { id = 2 }; }
+    }
+    entity Frame { Transform; }
+}
