@@ -1,6 +1,8 @@
 // T? fields: a value or nothing, in structs, components, singletons, scenes,
 // events, commands and the input, kept in the world as any field is.
 
+const int TWO = 2;
+
 enum Rank
 {
     Bronze,
@@ -357,6 +359,16 @@ void EveryKind(mut Results r, mut Holder holder, Entity self)
     cells[1] = 5;
     holder.kinds.cells = cells;
     Expect(r, holder.kinds.cells![1] == 5);
+    // A local names an array's T? type as any other: with a value, set later, in a for, and each kind of name and length
+    int[3]? held = cells;
+    Expect(r, held != null && held![1] == 5);
+    int[3]? later;
+    later = holder.kinds.cells;
+    Expect(r, later![1] == 5);
+    Rank[2][TWO + 1]? ranks = null;
+    Expect(r, ranks == null);
+    mut var loops = 0;
+    for (int[3]? each = cells; loops < 2; loops++) Expect(r, each![1] == 5);
     // Defaults a declaration writes, and `default` of the whole
     Expect(r, holder.defaults.level! == 3 && holder.defaults.title! == "none" && holder.defaults.ratio! == 0.5);
     Expect(r, holder.defaults.rank! == Rank.Gold && holder.defaults.nothing == null);
