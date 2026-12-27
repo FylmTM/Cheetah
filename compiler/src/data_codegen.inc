@@ -81,7 +81,8 @@ static bool data_static_struct_ok(const decl *d, const field_init *inits, const 
                 return false;
             continue;
         }
-        if (!data_empty(value) && !data_static_const_ok(value, f->type)) return false;
+        // (Empty text or an empty list given to a T? field is a value, not zeros)
+        if (is_stored_optional(f->type) || (!data_empty(value) && !data_static_const_ok(value, f->type))) return false;
     }
     return true;
 }
@@ -581,10 +582,12 @@ static void gen_data_foreach(gen *g, const stmt *s)
     task_pop(g, mark);
 }
 
-// item.maxStack: its row's field, through the reader.
+// item.maxStack: its row's field, through the reader, which returns a T? field as it's kept: read as the T? it is.
 static void gen_data_read(gen *g, sb *o, const expr *e)
 {
+    const bool optional = is_stored_optional(e->data_field->type);
+    if (optional) sb_printf(o, "%s_get(", type_cname(e->data_field->type.decl));
     sb_printf(o, "%s(", data_reader(e->object->type.decl, e->data_field));
     gen_expr(g, o, e->object);
-    sb_put(o, ")");
+    sb_put(o, optional ? "))" : ")");
 }

@@ -37725,8 +37725,8 @@ bool codegen(program *prog, const codegen_options *opts)
     gen_io_adapters(&g);
     gen_array_helpers(&g);
     gen_text_helpers(&g);
-    gen_data_rows(&g); // After the assets and the lists' helpers, which a row's value can be
     gen_optional_helpers(&g);
+    gen_data_rows(&g); // After the assets and the helpers of lists and T? fields, which a row's value can be
     gen_skinned_adapters(&g);
     gen_show_helpers(&g);
     gen_json_helpers(&g);
