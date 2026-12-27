@@ -236,6 +236,10 @@ namespace PurrNet.Cheetah.CSharp
                     return read.Reached;
                 case InvocationExpressionSyntax call when read.Reached && !(model.GetSymbolInfo(call).Symbol is IMethodSymbol method && IsQuiet(method)):
                     return true;
+                // A struct's own method may set its fields (`held.Take(spare)`)
+                case InvocationExpressionSyntax call when ReceiverOf(call) is ExpressionSyntax on && model.GetTypeInfo(on).Type is { IsValueType: true }
+                    && model.GetSymbolInfo(call).Symbol is IMethodSymbol { IsStatic: false, IsReadOnly: false } own && own.DeclaringSyntaxReferences.Length > 0:
+                    return read.Unknown || WrittenName(on) is ISymbol changed && read.Names.Contains(changed);
                 case AssignmentExpressionSyntax _:
                 case PrefixUnaryExpressionSyntax _:
                 case PostfixUnaryExpressionSyntax _:

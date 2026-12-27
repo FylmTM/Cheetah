@@ -1,6 +1,6 @@
 settings { maxPlayers = 65; }
 singleton Generation { int value; int started; int order; bool travel; bool multi; bool cancelTest; Entity destination; List<int> samples; }
-component Site { int value; }
+component Site { int value; int roll; }
 local singleton Heard { int roots; int sites; int verifiedRoots; }
 
 void Spin() { while (true) {} }
@@ -19,7 +19,7 @@ scene Main
         if (generation.cancelTest) Spin();
         generation.samples.Resize(20000);
         for (int i = 0; i < generation.samples.count; i++) generation.samples[i] = seed + i;
-        Spawn(Site { value = NextSite() });
+        Spawn(Site { value = NextSite(), roll = Random.NextInt(1000000) });
     }
 }
 
@@ -32,7 +32,7 @@ scene Region
         generation.value = seed;
         generation.started += 1;
         generation.order = generation.order * 100 + seed;
-        Spawn(Site { value = seed + 1 });
+        Spawn(Site { value = seed + 1, roll = Random.NextInt(1000000) });
     }
 }
 
@@ -68,6 +68,8 @@ event(EarlySpawned) Ready(Main main, Generation generation, query(Site site) sit
     }
     Debug.Assert(seen == 1);
 }
+
+event(EarlySpawned) Arrived(with Region) { Debug.Assert(Scene.IsPrepared(this)); }
 
 local event(EarlySpawned) SeeRoot(Main main, mut Heard heard)
 {

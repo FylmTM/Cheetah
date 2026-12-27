@@ -135,10 +135,13 @@ system Yard_Play(mut Yard yard, mut World world)
         case 23:
             Yard_Before();
             break;
+        case 24:
+            Yard_Held();
+            break;
     }
 }
 
-const int Yard_Forms = 23;
+const int Yard_Forms = 24;
 
 void Yard_Field() given (mut Yard yard, mut World world)
 {
@@ -445,6 +448,21 @@ void Yard_Before() given (mut Yard yard, mut World world)
     }
 }
 
+void Yard_Held() given (mut Yard yard, mut World world)
+{
+    mut var held = Held { unit = yard.last };
+    var truck = Entity<Truck>(held.unit);
+    if (world.Has<Truck>(truck))
+    {
+        held.Take(yard.spare);
+        world.Edit<Truck>(truck, otherTruck)
+        {
+            otherTruck.load = yard.form;
+        }
+    }
+    if (held.unit != yard.spare) yard.at = -1;
+}
+
 void Yard_Swap() given (mut Yard yard)
 {
     yard.last = yard.spare;
@@ -470,6 +488,16 @@ bool Yard_Ready() given (mut Yard yard, World world)
 {
     var truck = Entity<Truck>(yard.last);
     return world.Has<Truck>(truck) && Yard_Swaps(Entity<Unit>(truck)) && truck == yard.first;
+}
+
+struct Held
+{
+    Entity<Unit> unit;
+
+    mut void Take(Entity<Unit> other)
+    {
+        unit = other;
+    }
 }
 
 bool Yard_Swaps(Entity<Unit> unit) given (mut Yard yard, World world)

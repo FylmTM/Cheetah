@@ -590,11 +590,18 @@ namespace PurrNet.Cheetah.CSharp
             // calls of the simulation's: SimulationCalls)
             if (view != "a [ViewCall] method" && (IsGodotHost || view != "`View(...)`") && DestroyedBy(call, model) is string gone)
                 return $"`{Brief(WholeCall(call))}` destroys {gone}, which {view} can't do. Put it in {simulation}.";
-            // Godot's `Crate.Instantiate<Crate>()`, whose node would be this machine's alone
+            // Godot's `Crate.Instantiate<Crate>()`, whose node would be this machine's alone: as one kept in a [Local] field
+            // is meant to be (`preview = Crate.Instantiate<Crate>()`)
             if (method.Name == "Instantiate" && IsGodotPackedScene(method.ContainingType))
             {
                 var made = call.Parent is BinaryExpressionSyntax cast && cast.IsKind(SyntaxKind.AsExpression) ? model.GetTypeInfo(cast).Type
                     : call.Parent is CastExpressionSyntax typed ? model.GetTypeInfo(typed).Type : called.ReturnType;
+                SyntaxNode value = call;
+                while (value.Parent is ParenthesizedExpressionSyntax or CastExpressionSyntax || value.Parent is BinaryExpressionSyntax { RawKind: (int)SyntaxKind.AsExpression })
+                    value = value.Parent;
+                if (value.Parent is AssignmentExpressionSyntax { RawKind: (int)SyntaxKind.SimpleAssignmentExpression or (int)SyntaxKind.CoalesceAssignmentExpression } kept && kept.Right == value
+                    && model.GetSymbolInfo(Strip(kept.Left)).Symbol is ISymbol here && Has(here, "Local"))
+                    return null;
                 return IsIdentity(made) ? $"`{Brief(call)}` makes a simulated scene (`{Describe(made)}` is a simulated class), which {view} can't do. Put it in {simulation}, or use a scene with no simulated class." : null;
             }
             if (method.Name == "Instantiate" && IsMaking(method) && call.ArgumentList.Arguments.Count > 0)

@@ -41,6 +41,17 @@ public partial class BadEnds : SimulatedIdentity
         AddSibling(Scene.Instantiate<BadEnds>()); // expect: PCS0553
     }
 
+    // One this machine keeps for itself, in a [Local] field
+    [View]
+    void Places()
+    {
+        if (ghost != null) return;
+        ghost = Scene.Instantiate<BadEnds>();
+        AddChild(ghost);
+        AddChild(Preview ??= (BadEnds)Scene.Instantiate());
+        ghost.Position = Vector3.Up;
+    }
+
     public override void _Process(double delta)
     {
         if (Hp <= 0) QueueFree(); // expect: PCS0532

@@ -10,6 +10,8 @@
 static char calls[16];
 int purr_unity(const char *root, const build_options *opts) { (void)root; (void)opts; return 0; }
 int purr_web(const char *root, const build_options *opts) { (void)root; (void)opts; return 0; }
+bool purr_register_can(const char *project, const bool fed) { (void)project; (void)fed; return true; }
+int purr_register_built(const build_options *opts, const char *project, const bool fed) { (void)opts; (void)project; (void)fed; return 0; }
 int purr_replay(const char *root, const build_options *opts, const char *simulation) { (void)root; (void)opts; (void)simulation; return 0; }
 static size_t call_count;
 static const char *passed[128]; // What the last run was given for its game
@@ -106,8 +108,6 @@ int purr_runtime(const int argc, char **argv) { (void)argc; (void)argv; abort();
 int purr_unreal(const int argc, char **argv) { (void)argc; (void)argv; abort(); }
 int purr_edits(const int argc, char **argv) { (void)argc; (void)argv; abort(); }
 int purr_register(const int argc, char **argv) { (void)argc; (void)argv; abort(); }
-bool purr_register_can(const char *project, const bool fed) { (void)project; (void)fed; abort(); }
-int purr_register_built(const build_options *opts, const char *project, const bool fed) { (void)opts; (void)project; (void)fed; abort(); }
 int purr_server_check(const int argc, char **argv) { (void)argc; (void)argv; abort(); }
 void purr_register_take_token(void) { }
 char *unity_kinds(const char *names) { (void)names; abort(); }

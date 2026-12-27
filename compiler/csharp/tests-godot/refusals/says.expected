@@ -41,9 +41,6 @@ PCS0200 Set `HitFromInside` to `true` or `false` directly
 PCS0200 Make this query in the method that casts it >> A method that only makes one works too
 PCS0200 The build chooses the cast by the query's `Shape` >> Set it where the query is made, or make a query for each
 PCS0200 The build chooses the cast by the query's `Exclude`
-PCS0200 `LookAt` isn't supported >> `Quaternion = new Quaternion(Basis.LookingAt(target - Position));`
-PCS0200 `Translate` isn't supported >> `Position += Quaternion * offset;`
-PCS0542 `BadStats` is a Resource >> `[Export] public int Hp;`
 PCS0524 `made.Position` can't be used here yet >> on the lines right after that >> [On<Events.EarlySpawned>]
 PCS0524 `body.ApplyCentralImpulse` can't be used here yet
 PCS0553 `QueueFree()` destroys this node, which a [View] can't do >> [Simulate]
@@ -56,3 +53,32 @@ PCS0532 `one.QueueFree()` would only destroy this machine's copy of `one`
 PCS0532 `Ends.QueueFree()` would only destroy this machine's copy of `Ends` >> Put the `QueueFree` in a [Command] method and call that here
 PCS0506 `Gone` destroys a simulated object (`QueueFree()`, BadEnds.cs line >> which a [View] can't do
 PCS0038 `Storage` can't name a namespace >> It is a built-in name there >> `GameStorage`
+PCS0542 `Item.Damage`, which isn't simulated. `ItemData` is a `Resource`, so simulated code can't use it. >> [Export] public int Damage; >> or use `ItemData` from plain C#.
+PCS0910 `ItemData` is a `Resource` >> mark the field [Local]
+PCS0300 `CollisionLayer` is a `uint` >> `(CollisionLayer & 2) != 0` >> `GetCollisionLayerValue(2)`
+PCS0300 `Other.CollisionMask` is a `uint` >> `Other.GetCollisionMaskValue(2)`
+PCS0200 `Godot.Node3D.LookAt()` isn't supported in simulated code. Write `GlobalRotation = new Quaternion(Basis.LookingAt(target - GlobalPosition)).GetEuler();`.
+PCS0200 `Godot.Node3D.LookAt()` >> Basis.LookingAt(target - GlobalPosition, up)
+PCS0200 `Godot.Node3D.LookAt()` >> Basis.LookingAt(GlobalPosition - target)
+PCS0200 `Godot.Node3D.LookAt()` >> Basis.LookingAt((useModelFront ? GlobalPosition - target : target - GlobalPosition))
+PCS0200 `Godot.Node2D.MoveLocalY()` >> * (scaled ? Scale.Y : 1f) * delta;`
+PCS0200 `Godot.Node3D.RotateY()` >> Write `Quaternion = new Quaternion(Vector3.Up, angle) * Quaternion;` in a method of `BadTurns`, and call that on `Other`.
+PCS0200 `Godot.GodotObject.EmitSignal()` >> Write `View(() => EmitSignal(...));` in a method of `BadTurns`, and call that on `Other`, raise a C# event, >> `Other.Send(new Hit());`
+PCS0200 `Godot.Node3D.Rotate()` >> Write `Quaternion = new Quaternion(axis, angle) * Quaternion;`.
+PCS0200 `Godot.Node3D.RotateX()` >> Write `Quaternion = new Quaternion(Vector3.Right, angle) * Quaternion;`.
+PCS0200 `Godot.Node3D.RotateY()` >> Write `Quaternion = new Quaternion(Vector3.Up, angle) * Quaternion;`.
+PCS0200 `Godot.Node3D.RotateZ()` >> Write `Quaternion = new Quaternion(Vector3.Back, angle) * Quaternion;`.
+PCS0200 `Godot.Node3D.RotateObjectLocal()` >> Write `Quaternion *= new Quaternion(axis, angle);`.
+PCS0200 `Godot.Node3D.Translate()` >> Write `Position += Transform.Basis * offset;`.
+PCS0200 `Godot.Node3D.TranslateObjectLocal()` >> Write `Position += Transform.Basis * offset;`.
+PCS0200 `Godot.Node3D.GlobalTranslate()` >> Write `GlobalPosition += offset;`.
+PCS0200 `Godot.Node3D.ToLocal()` isn't supported in simulated code. Move this to `[View]` or `View(() => ...)`.
+PCS0200 `Godot.GodotObject.EmitSignal()` >> Write `View(() => EmitSignal(...));`, raise a C# event, or send simulated code an event: `Send(new Hit());`.
+PCS0200 `Godot.Node2D.LookAt()` >> Write `GlobalRotation = (target - GlobalPosition).Angle();`.
+PCS0200 `Godot.Node2D.Rotate()` >> Write `Rotation += angle;`.
+PCS0200 `Godot.Node2D.Translate()` >> Write `Position += offset;`.
+PCS0200 `Godot.Node2D.GlobalTranslate()` >> Write `GlobalPosition += offset;`.
+PCS0200 `Godot.Node2D.MoveLocalX()` >> Write `Position += Vector2.Right.Rotated(Rotation) * delta;`.
+PCS0200 `Godot.Node2D.MoveLocalX()` >> `Position += Vector2.Right.Rotated(Rotation) * Scale.X * delta;`
+PCS0200 `Godot.Node2D.MoveLocalY()` >> `Position += Vector2.Down.Rotated(Rotation) * Scale.Y * delta;`
+PCS0200 `Godot.Node2D.MoveLocalY()` >> Write `Position += Vector2.Down.Rotated(Rotation) * delta;`.

@@ -47,11 +47,11 @@ static int turrets(TurretBlueprint blueprint, int *level)
 
 PURR_TEST(identity_assets_run_buys_what_the_blueprint_says)
 {
-    static const struct { int money, built, refunds, tags, range, priced, named, shots; } at[] = {
-        {300, 1, 50, 1, 3, 300, 5, 2},
-        {150, 2, 75, 3, 11, 720, 12, 6},
-        {150, 2, 75, 3, 11, 720, 12, 6},
-        {150, 2, 75, 3, 11, 720, 12, 6},
+    static const struct { int money, built, refunds, tags, range, priced, named, shots, given, capped; } at[] = {
+        {300, 1, 50, 1, 3, 300, 5, 2, 1, 40},
+        {150, 2, 75, 3, 11, 720, 12, 6, 2, 80},
+        {150, 2, 75, 3, 11, 720, 12, 6, 2, 80},
+        {150, 2, 75, 3, 11, 720, 12, 6, 2, 80},
     };
     const float dt = 1.0f / 30.0f;
     purr_world_init(&world, dt);
@@ -70,6 +70,7 @@ PURR_TEST(identity_assets_run_buys_what_the_blueprint_says)
         PURR_CHECK(b.priced == at[k - 1].priced);
         PURR_CHECK(b.named == at[k - 1].named);
         PURR_CHECK(b.shots == at[k - 1].shots);
+        PURR_CHECK(b.given == at[k - 1].given && b.capped == at[k - 1].capped); // Its int? fields: nothing, and 40
         PURR_CHECK(b.high == 1);
         PURR_CHECK(b.cooldown == (k == 1 ? 1.0f - dt : (1.0f - dt) - dt));
         // The blueprint it goes on to: Missile after Basic, then none

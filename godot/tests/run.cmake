@@ -28,10 +28,10 @@ file(GLOB scripts "${TESTS}/*.gd")
 # workers_plain.gd is a plain script that names its own functions to Simulated.start_worker: right where no game is
 # built (MODE=lower), and refused (PGD0110) by every build of a project that has it
 # lower_cases.gd embeds simulated GDScript fixtures that would also be found in C# projects.
-list(FILTER scripts EXCLUDE REGEX "/(workers_plain|lower_cases|packages|fetch)\\.gd$") # The last two have runners of their own (packages.mjs, fetch.mjs)
+list(FILTER scripts EXCLUDE REGEX "/(workers_plain|lower_cases|item_data|packages|fetch)\\.gd$") # The last two have runners of their own (packages.mjs, fetch.mjs)
 file(COPY ${scripts} DESTINATION "${project}/tests")
 if(MODE STREQUAL "lower")
-    file(COPY "${TESTS}/workers_plain.gd" "${TESTS}/lower_cases.gd" DESTINATION "${project}/tests")
+    file(COPY "${TESTS}/workers_plain.gd" "${TESTS}/lower_cases.gd" "${TESTS}/item_data.gd" DESTINATION "${project}/tests")
 endif()
 file(WRITE "${project}/.godot/extension_list.cfg" "res://addons/purr/purr.gdextension\n")
 

@@ -392,8 +392,8 @@ static void prefab_check_values(checker *c, prefab_instance *p, const bool local
                 prefab_bind_expr(c, p, i, init->value, local, neutral, expected);
                 const unit *before = c->unit;
                 if (init->value->authored_unit) c->unit = init->value->authored_unit;
-                if (!is_constant(c, init->value)) diag_error(init->at, "prefab values must be constants, assets or "
-                                                             "named entities");
+                if (init->value->kind != E_NULL && !is_constant(c, init->value)) // null: the nothing of a T? field
+                    diag_error(init->at, "prefab values must be constants, assets or named entities");
                 c->unit = before;
             }
             check_literal(c, value);

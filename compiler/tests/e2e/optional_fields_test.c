@@ -49,10 +49,20 @@ PURR_TEST(optional_fields_all_checks_pass)
     PURR_REQUIRE(purr_has_Results(&world, HOLDER));
     const Results r = purr_get_Results(&world, HOLDER);
     if (r.firstFailure) printf("    check %d failed\n", (int)r.firstFailure);
-    if (r.checks != 88) printf("    %d checks\n", (int)r.checks);
-    PURR_CHECK(r.checks == 88);
+    if (r.checks != 111) printf("    %d checks\n", (int)r.checks);
+    PURR_CHECK(r.checks == 111);
     PURR_CHECK(r.passed == r.checks);
     PURR_CHECK(purr_scratch_mark() == 0); // Every run cleared what it made
+    // null given by a prefab, and by a field's default in the struct it is
+    int dials = 0;
+    for (uint32_t i = 0; i < world.entities.next_unused; i++) {
+        const purr_entity e = purr_entity_in_slot(&world.entities, i);
+        if (!purr_has_Dial(&world, e)) continue;
+        const Dial dial = purr_get_Dial(&world, e);
+        PURR_CHECK(!dial.turned.ok && !dial.tuned.level.ok && dial.tuned.kept == 5);
+        dials++;
+    }
+    PURR_CHECK(dials == 1);
     // Events: one with its fields and one with none of them
     PURR_CHECK(world.Game.hits == 102);
     PURR_CHECK(world.Game.motto.ok && is(purr_text_read(&world.heap, world.Game.motto.value), "check!"));

@@ -470,6 +470,63 @@ PURR_TEST(embed_shapes_a_command_is_read_as_it_was_written)
     end(&m);
 }
 
+PURR_TEST(embed_shapes_a_command_keeps_what_its_arrays_hold)
+{
+    match m = start();
+    PURR_REQUIRE(m.schema != NULL);
+    for (int i = 0; i < 4; i++) purr_embed_frame(m.e, 1.0f / 30.0f, NULL, 800.0f, 600.0f);
+    const purr_view_type *type = purr_view_schema_find_command(m.schema, "Carry"), *carried = purr_view_schema_find_type(m.schema, "Carried");
+    PURR_REQUIRE(type && carried);
+    char error[200] = "";
+    uint32_t size = 0, row = 0;
+    const uint8_t *packet = purr_embed_view(m.e, &size), *bytes = NULL, *at = NULL;
+    purr_view_packet pkt;
+    purr_view_section sec;
+    purr_view_entity who;
+    PURR_REQUIRE(purr_view_packet_open(&pkt, packet, size, error, sizeof error) && purr_view_packet_component(&pkt, carried->id, &sec));
+    PURR_REQUIRE(purr_view_section_row(&sec, 0u, &row, &at) && purr_view_packet_entity(&pkt, row, &who));
+
+    static const char bag[] = "<[[\"a\", \"\"], [\"c\", \"hello\"]], [[], [<1, 2>, <3, 4>]], [<\"left\", [1, 2, 3], null>, <\"right\", [], \"torn\">], "
+                              "[[<\"\", [], null>, <\"last\", [7], \"\">]]>";
+    purr_view_command_builder b = {0};
+    purr_view_writer w;
+    PURR_REQUIRE(purr_view_cmd_begin(&b, m.schema, type->id));
+    purr_view_write_begin(&w, &b, "command `Carry`", NULL, NULL);
+    const char *p = bag;
+    PURR_REQUIRE(purr_view_write_field(&w, 0u) && give(&w, &p) && !*p);
+    p = "[[[1, 2], [3, 4, 5]]]";
+    PURR_REQUIRE(purr_view_write_field(&w, 1u) && give(&w, &p) && !*p);
+    PURR_REQUIRE(purr_view_cmd_finish(&b, &bytes, &size));
+
+    // One that names an entry its tail hasn't isn't sent, however deep it is
+    const uint32_t deepest = type->fields[0].offset + (uint32_t)(offsetof(Bag, deep) + sizeof(Pocket) + offsetof(Pocket, label));
+    const uint32_t none = 1000u;
+    uint8_t *wrong = malloc(size);
+    PURR_REQUIRE(wrong != NULL);
+    memcpy(wrong, bytes, size);
+    memcpy(wrong + deepest, &none, sizeof none);
+    PURR_CHECK(!purr_embed_command(m.e, type->id, who.birth, who.lineage, wrong, size));
+    PURR_CHECK(purr_embed_refused(m.e)[0] != 0);
+    free(wrong);
+
+    PURR_REQUIRE(purr_embed_command(m.e, type->id, who.birth, who.lineage, bytes, size));
+    purr_view_cmd_free(&b);
+    for (int i = 0; i < 6; i++) purr_embed_frame(m.e, 1.0f / 30.0f, NULL, 800.0f, 600.0f);
+    packet = purr_embed_view(m.e, &size);
+    PURR_REQUIRE(purr_view_packet_open(&pkt, packet, size, error, sizeof error) && purr_view_packet_component(&pkt, carried->id, &sec));
+    PURR_REQUIRE(purr_view_section_row(&sec, 0u, &row, &at));
+    static words got;
+    got.size = 0;
+    said_of(&got, &m, &pkt, carried->fields[0].shape, at + carried->fields[0].offset);
+    if (strcmp(got.at, bag) != 0) printf("gave %s\ngot  %s\n", bag, got.at);
+    PURR_CHECK(strcmp(got.at, bag) == 0);
+    got.size = 0;
+    said_of(&got, &m, &pkt, carried->fields[1].shape, at + carried->fields[1].offset);
+    if (strcmp(got.at, "[3, 4, 5]") != 0) printf("got  %s\n", got.at);
+    PURR_CHECK(strcmp(got.at, "[3, 4, 5]") == 0);
+    end(&m);
+}
+
 PURR_TEST(embed_shapes_the_console_reads_and_sends_each_number_of_a_vector)
 {
     match m = start();

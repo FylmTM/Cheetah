@@ -1440,6 +1440,29 @@ namespace PurrNet.Cheetah.CSharp
             return $"long({Expression(value)}) & 0xFFFFFFFFL";
         }
 
+        // Layers, and layers kept, added, flipped or left out by their bits: the same bits as an int's
+        bool IsGodotLayerBits(ExpressionSyntax value) => Strip(value) switch
+        {
+            BinaryExpressionSyntax { RawKind: (int)SyntaxKind.BitwiseAndExpression or (int)SyntaxKind.BitwiseOrExpression or (int)SyntaxKind.ExclusiveOrExpression } both =>
+                IsGodotLayerBits(both.Left) && (IsGodotLayerBits(both.Right) || model.GetConstantValue(both.Right).HasValue) || model.GetConstantValue(both.Left).HasValue && IsGodotLayerBits(both.Right),
+            PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.BitwiseNotExpression } not => IsGodotLayerBits(not.Operand),
+            var one => model.GetSymbolInfo(one).Symbol is IPropertySymbol { Name: "CollisionLayer" or "CollisionMask" } layers && IsGodot(layers.ContainingType),
+        };
+
+        // `(int)(CollisionLayer >> 1)`: the simulation has no uint, whose sum or shift isn't an int's
+        string GodotLayerCast(CastExpressionSyntax cast, ITypeSymbol from)
+        {
+            if (!IsGodotHost || from?.SpecialType != SpecialType.System_UInt32)
+                return null;
+            var layers = cast.Expression.DescendantNodesAndSelf().OfType<ExpressionSyntax>().FirstOrDefault(e => e is not ParenthesizedExpressionSyntax &&
+                model.GetSymbolInfo(e).Symbol is IPropertySymbol { Name: "CollisionLayer" or "CollisionMask" } p && IsGodot(p.ContainingType));
+            if (layers == null)
+                return null;
+            string name = model.GetSymbolInfo(layers).Symbol.Name, on = layers is MemberAccessExpressionSyntax of ? of.Expression + "." : "";
+            Report(cast, "PCS0300", $"`{layers}` is a `uint`, which can't be cast in simulated code. Use it as it is, `({layers} & 2) != 0`, or ask for one layer: `{on}Get{name}Value(2)`.");
+            return "0";
+        }
+
         // A query's. One that may leave layer 1 out needs every body's layer written (PurrLowerLayers.resolve)
         string GodotQueryMask(ExpressionSyntax value)
         {
