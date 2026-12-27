@@ -106,6 +106,9 @@ const DEFAULT_TIMEOUT := 5
 var timeout := DEFAULT_TIMEOUT
 ## Historical collider query window in seconds (Project Settings > Cheetah > Max Rewind; 0 disables history)
 var max_rewind := 0.0
+## How clients keep up with the match (Project Settings > Cheetah > Prediction): which of Purr's Prediction, in its order
+const PREDICTIONS: Array[String] = ["Rollback", "Delay", "Owned"]
+var prediction := 0
 ## Compiled view lambdas for godot.json: {"Godot.Views.V0": {fn, params, body, verified}}
 var views := {}
 var system_views := []
@@ -520,12 +523,13 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	_cur_class = ""
 	_find_workers(scripts, ordered, system_scripts)
 	_emit("// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.", "", 0)
-	_emit("settings { title = \"%s\"; tickRate = %d; maxPlayers = %d;%s%s%s }" % [_escape(title),
+	_emit("settings { title = \"%s\"; tickRate = %d; maxPlayers = %d;%s%s%s%s }" % [_escape(title),
 		tick_rate(),
 		maxi(max_players, 1),
 		" hostMigration = true;" if host_migration else "",
 		(" timeout = %d;" % clampi(timeout, 2, 3600)) if timeout != DEFAULT_TIMEOUT else "",
-		(" maxRewind = %s;" % _float(max_rewind)) if max_rewind > 0.0 else ""], "", 0)
+		(" maxRewind = %s;" % _float(max_rewind)) if max_rewind > 0.0 else "",
+		prediction_setting(prediction)], "", 0)
 	_emit("scene Main { }", "", 0)
 	_emit("component GodotSource { int node; } // Which node of the main scene an entity stands for", "", 0)
 	_emit("component GodotScene { int scene; } // Which scene an entity code instantiated stands for", "", 0)
@@ -5274,6 +5278,12 @@ static func _float3(v: Vector3) -> String:
 
 static func _quat(q: Quaternion) -> String:
 	return "quaternion(%s, %s, %s, %s)" % [_float(q.x), _float(q.y), _float(q.z), _float(q.w)]
+
+
+
+# What the game's settings say of its prediction: nothing where it's rollback, which it is by default
+static func prediction_setting(which: int) -> String:
+	return " prediction = Prediction.%s;" % PREDICTIONS[which] if which > 0 and which < PREDICTIONS.size() else ""
 
 
 ## The ticks a second of a game that says no rate of its own: Godot's (Project Settings > Physics > Common > Physics

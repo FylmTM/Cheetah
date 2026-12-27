@@ -1221,6 +1221,7 @@ func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array,
 		var rewind := float(ProjectSettings.get_setting(_build().MAX_REWIND, 0.0))
 		if rewind > 0.0:
 			extra += " maxRewind = %s;" % PurrLower._float(rewind)
+		extra += PurrLower.prediction_setting(int(ProjectSettings.get_setting(_build().PREDICTION, 0)))
 		out.append("settings { title = \"%s\"; tickRate = %d; maxPlayers = %d;%s }" % [title, PurrLower.tick_rate(), max_p, extra])
 	if not has_scene:
 		out.append("scene Main { }")
