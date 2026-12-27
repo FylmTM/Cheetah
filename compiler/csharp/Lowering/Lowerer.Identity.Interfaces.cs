@@ -438,6 +438,8 @@ namespace PurrNet.Cheetah.CSharp
                 return RefuseAt(call, "PCS0513", $"`{member.Name}` needs {An(type.Name)} to call it on, like `target.{member.Name}(...)`.");
             if (ImplementationRefused(call, type, member) is string refused)
                 return refused;
+            if (JustMade(new Held { Kind = Hold.Reference, Entity = receiver }, call))
+                return "default";
             var d = InterfaceDispatcherOf(member);
             MovedThrough(call, d, member.Name, receiver, false);
             return CalledAt(Dispatched(d) + "(" + string.Join(", ", CallArguments(call, method, d)) + ")", EntityText(receiver), call);
@@ -453,6 +455,8 @@ namespace PurrNet.Cheetah.CSharp
                 return RefuseAt(m, "PCS0522", $"`{member.Name}` can't be read, because it has no `get`. Add one.");
             if (ImplementationRefused(m, type, member) is string refused)
                 return refused;
+            if (JustMade(new Held { Kind = Hold.Reference, Entity = m.Expression }, m))
+                return "default";
             var d = InterfacePropertyOf(member);
             var of = SpaceOf(member);
             return "(" + DispatchedRead(d) + " at " + EntityText(m.Expression) + ")";

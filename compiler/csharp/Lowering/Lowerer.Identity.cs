@@ -1161,6 +1161,11 @@ namespace PurrNet.Cheetah.CSharp
         static SyntaxNode WholeCall(InvocationExpressionSyntax call) =>
             call.Expression is MemberBindingExpressionSyntax && call.Parent is ConditionalAccessExpressionSyntax whole ? whole : call;
 
+        // Whether a call is in an `[On<Events.Destroyed>, Local]` method
+        static bool HearsItsEnd(SyntaxNode call, CachedModel m) =>
+            call.Ancestors().OfType<MethodDeclarationSyntax>().FirstOrDefault() is MethodDeclarationSyntax method && m.GetDeclaredSymbol(method) is IMethodSymbol heard
+            && heard.GetAttributes().Any(a => a.AttributeClass is { IsGenericType: true, Name: "On" or "OnAttribute" } on && on.TypeArguments[0].Name == "Destroyed");
+
         // What of the match's a line of plain C# destroys with the engine's own call (`Destroy(gameObject)`, `QueueFree()`),
         // in words: "this entity", "`other`'s entity". Null for anything else
         string DestroyedBy(InvocationExpressionSyntax call, CachedModel m)
@@ -1173,9 +1178,10 @@ namespace PurrNet.Cheetah.CSharp
             {
                 if (!(destroy.Name is "QueueFree" or "Free") || !IsGodot(destroy.ContainingType))
                     return null;
-                var node = ReceiverOf(call);
+                var node = ReceiverOf(call) ?? (Strip(call.Expression) as MemberAccessExpressionSyntax)?.Expression;
+                // (one that hears its own end may free itself: the match is done with it)
                 if (node == null || node is ThisExpressionSyntax)
-                    return !inside.IsStatic && IsIdentity(inside.ContainingType) ? "this node" : null;
+                    return !inside.IsStatic && IsIdentity(inside.ContainingType) && !HearsItsEnd(call, m) ? "this node" : null;
                 return OfTheMatch(node, m) ? $"`{node}`, a `{m.GetTypeInfo(node).Type.Name}`" : null;
             }
             if (call.ArgumentList.Arguments.Count == 0 || !(destroy.Name is "Destroy" or "DestroyImmediate") || !IsUnity(destroy.ContainingType) || destroy.ContainingType.Name != "Object")

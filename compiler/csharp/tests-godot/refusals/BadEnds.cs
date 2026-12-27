@@ -12,6 +12,7 @@ public partial class BadEnds : SimulatedIdentity
     [Export] public PackedScene Scene;
     [Export] public PackedScene Sparks;
     [Local] BadEnds ghost;
+    [Export, Local] public BadEnds Preview;
 
     [Simulate]
     void Tick()
@@ -27,6 +28,9 @@ public partial class BadEnds : SimulatedIdentity
     [On<Ended>, Local] void Hears(Ended beat) => beat.Who.Free(); // expect: PCS0553
     [View] void Below() { if (Hp <= 0) Gone(); } // expect: PCS0506
     void Gone() => QueueFree();
+    [View] void Asked() => (this.QueueFree)(); // expect: PCS0553
+    [View] void Hides() => Preview?.QueueFree();
+    [On<Events.Destroyed>, Local] void Ends() => QueueFree(); // (the match is done with it)
 
     [View]
     void Makes()
