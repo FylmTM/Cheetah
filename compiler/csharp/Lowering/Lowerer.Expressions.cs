@@ -1160,14 +1160,16 @@ namespace PurrNet.Cheetah.CSharp
             var held = Expression(cast.Expression);
             if (to == null || IsPhysicsMaterial2D(to))
                 return held;
-            // `(int)CollisionLayer`: Godot's layers, a `uint` in C#, are written as the int whose bits they are (GodotOwnProperty)
-            if (IsGodotHost && from?.SpecialType == SpecialType.System_UInt32 && to.SpecialType == SpecialType.System_Int32
-                && model.GetSymbolInfo(Strip(cast.Expression)).Symbol is IPropertySymbol { Name: "CollisionLayer" or "CollisionMask" } layers && IsGodot(layers.ContainingType))
+            // `(int)CollisionLayer`, `(int)(CollisionMask & 2)`: Godot's layers, a `uint` in C#, are written as the int whose
+            // bits they are (GodotOwnProperty)
+            if (IsGodotHost && from?.SpecialType == SpecialType.System_UInt32 && to.SpecialType == SpecialType.System_Int32 && IsGodotLayerBits(cast.Expression))
                 return held;
             // `(int[])costs.Clone()`: C# has the copy as an object, and the copy is the value
             if (to is IArrayTypeSymbol && Strip(cast.Expression) is InvocationExpressionSyntax cloned && model.GetSymbolInfo(cloned).Symbol is IMethodSymbol clone
                 && clone.Name == "Clone" && clone.ContainingType?.SpecialType == SpecialType.System_Array)
                 return held;
+            if (GodotLayerCast(cast, from) is string layers) // (Lowerer.Godot.Nodes.cs)
+                return layers;
             string name = null;
             if (from != null)
             {

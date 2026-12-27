@@ -1127,22 +1127,25 @@ func _type_error(line: int, col: int, code: String, what: String, gd_type: Strin
 				_error(line, col, code, "%s can't use `%s` as a Dictionary key. Use int, String, Vector2i, Vector3i, an enum or a simulated node." % [what, g[1]])
 				return
 		_error(line, col, code, "%s can't have type `%s` in the match. Write `%s`." % [what, gd_type, example])
-	elif _is_resource(gd_type.trim_prefix("Array[").trim_suffix("]")):
+	elif _resource_in(gd_type) != "":
 		_error(line, col, code, "%s can't have type `%s`: the match can't read a Resource. Export each value it needs instead, such as `@export var hp := 100`, or read the Resource from `_process` or a view." % [what, gd_type])
 	else:
 		_error(line, col, code, "%s needs a supported simulation type. Try `%s`." % [what, example])
 
 
-# Whether a class is a Resource: Godot's own, or a script's with a `class_name`
-static func _is_resource(name: String) -> bool:
-	for depth in 32:
-		if ClassDB.class_exists(name):
-			return ClassDB.is_parent_class(name, &"Resource")
-		var found := ProjectSettings.get_global_class_list().filter(func(c): return c.class == name)
-		if found.is_empty():
-			return false
-		name = str(found[0].base)
-	return false
+## The Resource a type is or has in it (`ItemData`, `Array[ItemData]`): the project's class or Godot's own, or "". (A
+## PackedScene is one the match does hold.)
+static func _resource_in(gd_type: String) -> String:
+	var bases := {}
+	for entry in ProjectSettings.get_global_class_list():
+		bases[str(entry["class"])] = str(entry.base)
+	for word in RegEx.create_from_string("[\\w.]+").search_all(gd_type):   # (`ItemData.Kind`, its enum, is none)
+		var native := word.get_string()
+		while bases.has(native):
+			native = bases[native]
+		if native != "PackedScene" and ClassDB.class_exists(native) and ClassDB.is_parent_class(native, "Resource"):
+			return word.get_string()
+	return ""
 
 
 static func _signature(params: Array) -> String:
@@ -2398,6 +2401,8 @@ func _field_decl_line(c: Dictionary, f: Dictionary, is_static: bool) -> String:
 				_type_error(f.line, f.col, "PGD0005", "`%s`" % f.name, "Dictionary", "var %s: Dictionary[int, int] = {}" % f.name)
 			else:
 				_error(f.line, f.col, "PGD0003", "Give `%s` a type or infer it with `%svar %s := value`." % [f.name, "static " if is_static else "", f.name])
+		elif _resource_in(f.type) != "":
+			_error(f.line, f.col, "PGD0005", "`%s` can't hold a Resource (`%s`) in the match. Put the values it needs in fields, such as `@export var damage := 3`, or name it `_%s` to use it outside simulated code." % [f.name, _resource_in(f.type), f.name])
 		else:
 			_type_error(f.line, f.col, "PGD0005", "`%s`" % f.name, f.type, "%svar %s: int = 0" % ["static " if is_static else "", f.name])
 		return ""

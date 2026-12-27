@@ -1,0 +1,6 @@
+4:13 `item` can't hold a Resource (`ItemData`) in the match. Put the values it needs in fields, such as `@export var damage := 3`, or name it `_item` to use it outside simulated code.
+5:13 `items` can't hold a Resource (`ItemData`)
+6:5 `curve` can't hold a Resource (`Curve`)
+7:5 `by_name` can't hold a Resource (`ItemData`)
+8:5 `label` needs a supported simulation type
+9:5 `kind` needs a supported simulation type
