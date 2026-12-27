@@ -163,13 +163,6 @@ func _site(e: Dictionary, key: String) -> void:
 		side.sites.append({"key": key, "line": e.line, "col": e.col})
 
 
-# Report this at the GDScript expression, before the compiler sees a mangled enum name.
-func _check_enum_number(at: Dictionary, expected: String, actual: String) -> void:
-	if expected == "int" and actual.begins_with("Enum:") and not planning:
-		var enum_name := actual.trim_prefix("Enum:")
-		err(at, "PGD0116", "This expects an int. Use `int(value)` for the number, or declare the parameter or return type as `%s`." % enum_name)
-
-
 func run(stmts: Array) -> void:
 	_waits = _stmts_have_await(stmts)
 	assigned.merge(lower.handed_written(stmts))
@@ -556,7 +549,6 @@ func block(stmts: Array, depth: int) -> Array:
 						err(s, "PGD0010", "This function returns nothing. Write `return` alone.")
 						continue
 					var rv := expr(s.value)
-					_check_enum_number(s.value, ret_type, rv[1])
 					if rv[0] == "":
 						continue
 					if ret_type != "" and PurrLower.has_player_type(rv[1]) and PurrLower.merge_player_type(ret_type, rv[1]) != ret_type:
@@ -564,6 +556,8 @@ func block(stmts: Array, depth: int) -> Array:
 							lower.note_player("ret:%s.%s" % [_scope_cls(), fname], ret_type, rv[1])
 					elif ret_type == "PlayerID" and rv[1] == "int":
 						rv = [_as_player_id(rv), "PlayerID"]
+					else:
+						rv = [_kept_as(rv, ret_type), ret_type]
 					out.append({"text": "%sreturn %s;" % [pad, rv[0]], "line": s.line})
 				else:
 					out.append({"text": pad + "return;", "line": s.line})
@@ -2279,7 +2273,7 @@ func expr(e: Dictionary, target := false) -> Array:
 		"data_make":
 			var given := PackedStringArray()
 			for f in e.fields:
-				var v: String = expr(f[1])[0]
+				var v := _kept_as(expr(f[1]), lower.shared_types.get(e.type, {}).get("fields", {}).get(f[0], ""))
 				if v == "":
 					return ["", ""]
 				given.append("%s = %s" % [PurrLower.word(f[0]), v])
@@ -3293,8 +3287,7 @@ func _input_call(e: Dictionary, own: String, text: String, name: String) -> Arra
 		var r := expr(e.args[i])
 		if r[0] == "":
 			return ["", ""]
-		_check_enum_number(e.args[i], lower.param_ctx_type(given.name, name, i, f.params[i].type), r[1])
-		texts.append(r[0])
+		texts.append(_kept_as(r, lower.param_ctx_type(given.name, name, i, f.params[i].type)))
 	texts.append_array(_defaults(e, f, given.name))
 	return ["%s_%s(%s)" % [given.name, name, ", ".join(texts)], lower.ret_ctx_type(given.name, name, f.ret) if f.ret != "" else "void"]
 
@@ -5152,7 +5145,6 @@ func _other_call(e: Dictionary, o: String, other: String, name: String, texts: P
 	for ai in call_args.size():
 		if ai < found.params.size():
 			var p_ctx := lower.param_ctx_type(cls, found.name, ai, found.params[ai].type)
-			_check_enum_number(e.args[ai], p_ctx, call_args[ai][1])
 			if PurrLower.has_player_type(call_args[ai][1]) and PurrLower.merge_player_type(p_ctx, call_args[ai][1]) != p_ctx:
 				if not planning:
 					for v in variants:
@@ -5162,6 +5154,8 @@ func _other_call(e: Dictionary, o: String, other: String, name: String, texts: P
 							lower.note_player("param:%s.%s.%d" % [v[0], v[1].name, ai], vc_t, call_args[ai][1])
 			elif p_ctx == "PlayerID" and call_args[ai][1] == "int":
 				adj_texts[ai] = _as_player_id(call_args[ai])
+			else:
+				adj_texts[ai] = _kept_as([adj_texts[ai], call_args[ai][1]], p_ctx)
 	for ai in lower.written_params(cls, found.name):
 		if ai < e.args.size():
 			adj_texts[ai] = _handed_itself(e.args[ai], lower.param_ctx_type(cls, found.name, ai, found.params[ai].type), found)[0]
@@ -5244,12 +5238,13 @@ func _given(e: Dictionary, f: Dictionary, cls: String) -> Array:
 				if not written.has(i):
 					texts[i] = _kept_before([texts[i], lower.param_ctx_type(cls, f.name, i, f.params[i].type)], e.args[i], from, "before")[0]
 		var code: String = ar[0]
-		_check_enum_number(e.args[ai], p_ctx, ar[1])
 		if PurrLower.has_player_type(ar[1]) and PurrLower.merge_player_type(p_ctx, ar[1]) != p_ctx:
 			if not planning:
 				lower.note_player("param:%s.%s.%d" % [cls, f.name, ai], p_ctx, ar[1])
 		elif p_ctx == "PlayerID" and ar[1] == "int":
 			code = _as_player_id(ar)
+		else:
+			code = _kept_as(ar, p_ctx)
 		texts.append(code)
 	return texts + _defaults(e, f, cls)
 
@@ -5386,6 +5381,8 @@ func _emit_signal(e: Dictionary, target: String, sig: String, args: Array) -> Ar
 				lower.note_player("signal:%s.%d" % [sig, i], p_ctx, args[i][1])
 		elif p_ctx == "PlayerID" and args[i][1] == "int":
 			code = _as_player_id(args[i])
+		else:
+			code = _kept_as(args[i], p_ctx)
 		fields.append("%s = %s" % [PurrLower.word(s.params[i].name), code])
 	if target == "":
 		return ["Send(Godot.Signals.%s { %s })" % [sig, ", ".join(fields)], "void"]

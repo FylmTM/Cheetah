@@ -1,0 +1,102 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+enum EnumCaller_Mood { WANDER = 0, CHASE = 1 }
+
+struct EnumCaller_Brain
+{
+    int state = 0;
+    float weight = 0.0;
+}
+
+// The scripts' signals: a signal emitted on a node is an event the match sends to its entity, an events autoload's
+// to the whole match
+namespace Godot.Signals
+{
+    event changed { int old; int now; }
+}
+
+component EnumCaller
+{
+    EnumCaller_Brain brain = EnumCaller_Brain { state = int(EnumCaller_Mood.CHASE) };
+    EnumCaller_Mood mood = EnumCaller_Mood.WANDER;
+    Entity other;
+    int total = 0;
+}
+
+event(Godot.Signals.changed e) EnumCaller__on(mut EnumCaller enumCaller)
+{
+    enumCaller.total += e.now;
+}
+
+[Tick]
+system EnumCaller__run(mut EnumCaller enumCaller, World world)
+{
+    EnumCaller_Brain__go(enumCaller.brain, int(enumCaller.mood));
+    enumCaller.brain = EnumCaller_Brain__new(int(enumCaller.mood));
+    EnumCaller_add(int(EnumCaller_Mood.CHASE), int(enumCaller.mood));
+    enumCaller.mood = EnumCaller_pick(int(EnumCaller_Mood.CHASE));
+    enumCaller.mood = EnumCaller_pick(1);
+    this.Send(Godot.Signals.changed { old = int(EnumCaller_Mood.WANDER), now = int(enumCaller.mood) });
+    if (world.Exists(enumCaller.other))
+    {
+        EnumCaller_add(int(enumCaller.mood), int(EnumCaller_Mood.CHASE)) at enumCaller.other;
+        enumCaller.other.Send(Godot.Signals.changed { old = int(enumCaller.mood), now = int(EnumCaller_Mood.CHASE) });
+    }
+    enumCaller.total += EnumCaller_Brain__first(enumCaller.brain) + EnumCaller_Brain__at(enumCaller.brain);
+}
+
+command(int next) EnumCaller_force(PlayerID sender, mut EnumCaller enumCaller)
+{
+    enumCaller.total = next;
+}
+
+int EnumCaller_add(int n, float f) given (mut EnumCaller enumCaller)
+{
+    enumCaller.total += n + int(f);
+    return int(enumCaller.mood);
+}
+
+EnumCaller_Mood EnumCaller_pick(int n)
+{
+    return EnumCaller_Mood(n);
+}
+
+EnumCaller_Brain EnumCaller_Brain__new(int first)
+{
+    mut EnumCaller_Brain self__ = EnumCaller_Brain { };
+    self__.state = first;
+    return self__;
+}
+
+void EnumCaller_Brain__go(mut EnumCaller_Brain self__, int next)
+{
+    self__.state = next;
+}
+
+int EnumCaller_Brain__at(EnumCaller_Brain self__)
+{
+    return self__.state;
+}
+
+int EnumCaller_Brain__first(EnumCaller_Brain self__)
+{
+    return int(EnumCaller_Mood.CHASE);
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
