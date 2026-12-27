@@ -338,10 +338,8 @@ func block(stmts: Array, depth: int) -> Array:
 				if r[0] != "":
 					if t == "PlayerID" and r[1] == "int":
 						rhs = " = " + _as_player_id(r)
-					elif t.begins_with("Enum:") and r[1] == "int":
-						rhs = " = %s(%s)" % [purr, r[0]]
 					else:
-						rhs = " = " + r[0]
+						rhs = " = " + _kept_as(r, t)
 				out.append({"text": "%s%s%s %s%s;" % [pad, "mut " if assigned.has(s.name) else "", purr, s.name, rhs], "line": s.line})
 			"assign":
 				if s.target.k == "name" and command_params.has(s.target.id):
@@ -358,7 +356,7 @@ func block(stmts: Array, depth: int) -> Array:
 				if _angles_assign(s, pad, out) or _other_assign(s, pad, out):
 					continue
 				var t := expr(s.target, true)
-				var v := expr(s.value)
+				var v := expr(_numbers_in(s.value, t[1]))
 				if t[0] == "" or v[0] == "":
 					continue
 				if s.op == "+=" and t[1].begins_with("Array[") and v[1].begins_with("Array["):
@@ -403,10 +401,7 @@ func block(stmts: Array, depth: int) -> Array:
 					var z_val := "1.0" if base_xf.ends_with("localScale") and s.op == "=" else "0.0"
 					out.append({"text": "%s%s %s float3((%s).x, (%s).y, %s);" % [pad, base_xf, s.op, v[0], v[0], z_val], "line": s.line})
 					continue
-				if t[1].begins_with("Enum:") and v[1] == "int" and s.op == "=":
-					out.append({"text": "%s%s = %s(%s);" % [pad, t[0], lower.purr_of_ctx(t[1]), v[0]], "line": s.line})
-					continue
-				out.append({"text": "%s%s %s %s;" % [pad, t[0], s.op, v[0]], "line": s.line})
+				out.append({"text": "%s%s %s %s;" % [pad, t[0], s.op, _kept_as(v, t[1]) if s.op == "=" else _number(v)[0]], "line": s.line})
 			"expr":
 				if _spawn_call(s, pad, out) or _layer_call(s, pad, out) or PurrLowerShape.stated(self, s, pad, out):
 					continue
@@ -713,7 +708,7 @@ func _counted_loop(s: Dictionary, args: Array, counted: Array, pad: String, out:
 				return false
 			if r[1] == "float":
 				r = ["int(%s)" % r[0], "int"]
-			given.append(r)
+			given.append(_number(r))
 	var end_at := 0 if given.size() == 1 else 1
 	var from: String = given[0][0] if end_at == 1 else "0"
 	var to: String = given[end_at][0]
@@ -1548,7 +1543,7 @@ func _container_var(s: Dictionary, pad: String, out: Array, lkey := "") -> bool:
 			locals[s.name] = ct
 		var items := PackedStringArray()
 		for r in items_r:
-			items.append(_as_player_id(r) if elem_ctx == "PlayerID" and r[1] == "int" else r[0])
+			items.append(_as_player_id(r) if elem_ctx == "PlayerID" and r[1] == "int" else _kept_as(r, elem_ctx))
 		out.append({"text": "%s%s%s %s = [%s];" % [pad, mut_kw, purr, s.name, ", ".join(items)], "line": s.line})
 		return true
 	if s.value.k == "dictionary":
@@ -1578,8 +1573,8 @@ func _container_var(s: Dictionary, pad: String, out: Array, lkey := "") -> bool:
 			locals[s.name] = ct
 		out.append({"text": "%s%s%s %s = [];" % [pad, mut_kw, purr, s.name], "line": s.line})
 		for pr in pairs_r:
-			var kcode: String = _as_player_id(pr[0]) if k_ctx == "PlayerID" and pr[0][1] == "int" else pr[0][0]
-			var vcode: String = _as_player_id(pr[1]) if v_ctx == "PlayerID" and pr[1][1] == "int" else pr[1][0]
+			var kcode: String = _as_player_id(pr[0]) if k_ctx == "PlayerID" and pr[0][1] == "int" else _kept_as(pr[0], k_ctx)
+			var vcode: String = _as_player_id(pr[1]) if v_ctx == "PlayerID" and pr[1][1] == "int" else _kept_as(pr[1], v_ctx)
 			out.append({"text": "%s%s[%s] = %s;" % [pad, s.name, kcode, vcode], "line": s.line})
 		return true
 	var r := expr(s.value)
@@ -2214,6 +2209,36 @@ func _dotted(e: Dictionary) -> String:
 	return of + "." + e.name if of != "" else ""
 
 
+# An enum's value where a number is worked out: an int in GDScript, which Purr takes only as `int(value)`
+static func _number(r: Array) -> Array:
+	return ["int(%s)" % r[0], "int"] if r[1].begins_with("Enum:") and r[0] != "" else r
+
+
+# A value as a place of the type `type` keeps it: an enum's as a number where that's an int or a float, and an int as
+# the enum's where it's one
+func _kept_as(r: Array, type: String) -> String:
+	if type in ["int", "float"]:
+		return _number(r)[0]
+	if type.begins_with("Enum:") and r[1] == "int" and r[0] != "":
+		return "%s(%s)" % [lower.purr_of_ctx(type), r[0]]
+	return r[0]
+
+
+# `e` as a place of the type `type` takes it: the enum values written in a list or a dictionary of ints are ints
+func _numbers_in(e: Dictionary, type: String) -> Dictionary:
+	var g := PurrLower.parse_generic(type) if type.contains("[") else []
+	var numbers := g.slice(1).map(func(t: String) -> bool: return t in ["int", "float"])
+	if not true in numbers:
+		return e
+	var item := func(i: Dictionary, number: bool) -> Dictionary:
+		return {"k": "number", "e": i, "line": i.get("line", 0), "col": i.get("col", 0)} if number and i.k in ["attr", "name", "call", "paren", "ternary", "index"] else i
+	if e.k == "array" and g.size() == 2:
+		return e.merged({"items": e.items.map(func(i: Dictionary) -> Dictionary: return item.call(i, true))}, true)
+	if e.k == "dictionary" and g.size() == 3:
+		return e.merged({"pairs": e.pairs.map(func(p: Array) -> Array: return [item.call(p[0], numbers[0]), item.call(p[1], numbers[1])])}, true)
+	return e
+
+
 func _as_player_id(r: Array) -> String:
 	if r[1] == "PlayerID" or r[0] == "default" or r[0] == "":
 		return r[0]
@@ -2280,6 +2305,8 @@ func expr(e: Dictionary, target := false) -> Array:
 		"paren":
 			var r := expr(e.e)
 			return ["(" + r[0] + ")", r[1]]
+		"number":
+			return _number(expr(e.e))
 		"unary":
 			var op: String = {"not": "!", "!": "!", "-": "-", "+": "+"}.get(e.op, e.op)
 			var r := _truth(expr(e.e), true) if op == "!" else _there(expr(e.e))
@@ -2288,6 +2315,8 @@ func expr(e: Dictionary, target := false) -> Array:
 			if op == "-" and r[1] == "PlayerID":
 				_player_arith_err(e, "-")
 				return ["", ""]
+			if op in ["-", "~"]:
+				r = _number(r)
 			if op == "-" and r[0].begins_with("-"):
 				return ["-(" + r[0] + ")", r[1]]
 			if op == "!" and r[0].begins_with("!") and r[0].substr(1).is_valid_identifier():
@@ -2307,6 +2336,9 @@ func expr(e: Dictionary, target := false) -> Array:
 			if e.has("data"):   # an object, or null: a local given the one or the other
 				a[1] = e.data
 				lower.purr_of_ctx(a[1])
+			elif a[1] != b[1] and (a[1].begins_with("Enum:") or b[1].begins_with("Enum:")):
+				a = _number(a)
+				b = _number(b)
 			if (_ahead.size() > from or e.has("data")) and a[0] != "" and b[0] != "" and lower.purr_of_ctx(a[1]) != "":
 				# What a side needs ahead runs only where that side is the one taken
 				var lines_a := _ahead.slice(from, second)
@@ -2365,6 +2397,8 @@ func expr(e: Dictionary, target := false) -> Array:
 					_record_slot(e.obj, o[1], "Dictionary[%s, ?]" % idx[1])
 				elif k_ctx == "PlayerID" and idx[1] == "int":
 					idx = [_as_player_id(idx), "PlayerID"]
+				else:
+					idx = [_kept_as(idx, k_ctx), k_ctx]
 				return ["%s[%s]" % [o[0], idx[0]], v_ctx]
 			if o[1] == "String":
 				if target:
@@ -2462,6 +2496,10 @@ func _binary(e: Dictionary) -> Array:
 		return [("!" if op == "==" else "") + l[0], "bool"]
 	if op in ["==", "!="] and [l[1], r[1]].has("Null") and (l[1].begins_with("Entity") or r[1].begins_with("Entity")):
 		return [("!" if op == "==" else "") + _exists(l[0] if r[1] == "Null" else r[0]), "bool"]
+	# Two of one enum are compared as they are, and one with an int as the enum's (below)
+	if not op in ["==", "!=", "<", ">", "<=", ">=", "in"] or (l[1] != r[1] and op != "in" and not (op in ["==", "!="] and "int" in [l[1], r[1]])):
+		l = _number(l)
+		r = _number(r)
 	if op == "**":
 		if "PlayerID" in [l[1], r[1]]:
 			_player_arith_err(e, "**")
@@ -2482,7 +2520,7 @@ func _binary(e: Dictionary) -> Array:
 				_record_slot(e.r, r[1], "Array[%s]" % l[1])
 			elif elem_ctx == "PlayerID" and l[1] == "int":
 				return ["%s.Contains(%s)" % [r[0], _as_player_id(l)], "bool"]
-			return ["%s.Contains(%s)" % [r[0], l[0]], "bool"]
+			return ["%s.Contains(%s)" % [r[0], _kept_as(l, elem_ctx)], "bool"]
 		if r[1].begins_with("Dictionary["):
 			var k_ctx: String = PurrLower.parse_generic(r[1])[1]
 			if (k_ctx == "int" or k_ctx == "?") and l[1] == "PlayerID":
@@ -2491,7 +2529,7 @@ func _binary(e: Dictionary) -> Array:
 				_record_slot(e.r, r[1], "Dictionary[%s, ?]" % l[1])
 			elif k_ctx == "PlayerID" and l[1] == "int":
 				return ["%s.Has(%s)" % [r[0], _as_player_id(l)], "bool"]
-			return ["%s.Has(%s)" % [r[0], l[0]], "bool"]
+			return ["%s.Has(%s)" % [r[0], _kept_as(l, k_ctx)], "bool"]
 		if r[1] == "String":
 			return ["%s.Contains(%s)" % [r[0], l[0]], "bool"]
 		err(e, "PGD0014", "`in` needs an `Array[T]`, `Dictionary[K, V]` or `String`. This is a %s." % r[1])
@@ -2640,7 +2678,8 @@ func _other_assign(s: Dictionary, pad: String, out: Array) -> bool:
 		return true
 	elif part == "" and s.op == "=" and f_ctx == "PlayerID" and v[1] == "int":
 		v = [_as_player_id(v), "PlayerID"]
-	out.append({"text": pad + _edited(cls, o[0], "edited.%s%s %s %%s;" % [t.name, part, s.op], [v[0]]), "line": s.line})
+	var given_to: String = _kept_as(v, f_ctx) if part == "" and s.op == "=" else _number(v)[0]
+	out.append({"text": pad + _edited(cls, o[0], "edited.%s%s %s %%s;" % [t.name, part, s.op], [given_to]), "line": s.line})
 	return true
 
 
@@ -4016,6 +4055,8 @@ func _called(e: Dictionary) -> Array:
 			for i in args.size():
 				args[i] = _kept_before(args[i], e.args[i], from, "before")
 		args.append(r)
+	if callee.k == "name" and (MATH.has(name) or not PurrLowerMath.of(name).is_empty() or name in ["float", "floori", "ceili", "Vector2", "Vector3", "Vector2i", "Vector3i"]):
+		args = args.map(_number)
 	var texts := PackedStringArray()
 	for a in args:
 		texts.append(a[0])
@@ -4682,6 +4723,7 @@ func _exists(entity: String) -> String:
 # What GDScript takes as a condition: a number or a vector is true where it isn't zero, a node where it's there, a
 # String where it has text. `inside`: as a part of a longer one
 func _truth(r: Array, inside := false) -> Array:
+	r = _number(r)
 	if r[0] != "" and r[1].begins_with("Entity"):
 		return [_exists(r[0]), "bool"]
 	if r[0] != "" and (r[1] in ["int", "float", "String"] or r[1].begins_with("Vector")):
@@ -6139,9 +6181,7 @@ func _array_method(e: Dictionary, recv: String, arr_type: String, name: String, 
 				_record_slot(recv_node, arr_type, "Array[%s]" % a[1])
 		elif elem_ctx == "PlayerID" and a[1] == "int":
 			return _as_player_id(a)
-		elif elem_ctx == "int" and a[1].begins_with("Enum:"):
-			return "int(%s)" % texts[idx]
-		return texts[idx]
+		return _kept_as([texts[idx], a[1]], elem_ctx)
 	match name:
 		"size":
 			return ["%s.count" % recv, "int"]
@@ -6237,9 +6277,7 @@ func _dict_method(e: Dictionary, recv: String, dict_type: String, name: String, 
 				_record_slot(recv_node, dict_type, "Dictionary[%s, ?]" % a[1])
 		elif k_ctx == "PlayerID" and a[1] == "int":
 			return _as_player_id(a)
-		elif k_ctx == "int" and a[1].begins_with("Enum:"):
-			return "int(%s)" % texts[idx]
-		return texts[idx]
+		return _kept_as([texts[idx], a[1]], k_ctx)
 	var val_arg := func(idx: int) -> String:
 		var a: Array = args[idx]
 		if (v_ctx == "int" or v_ctx == "?") and a[1] == "PlayerID":
@@ -6253,9 +6291,7 @@ func _dict_method(e: Dictionary, recv: String, dict_type: String, name: String, 
 				_record_slot(recv_node, dict_type, "Dictionary[?, %s]" % a[1])
 		elif v_ctx == "PlayerID" and a[1] == "int":
 			return _as_player_id(a)
-		elif v_ctx == "int" and a[1].begins_with("Enum:"):
-			return "int(%s)" % texts[idx]
-		return texts[idx]
+		return _kept_as([texts[idx], a[1]], v_ctx)
 	match name:
 		"size":
 			return ["%s.count" % recv, "int"]

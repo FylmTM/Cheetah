@@ -1,0 +1,138 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+enum MoodCounter_Mood { WANDER = 0, CHASE = 3, REST = 4 }
+
+const int MoodCounter_FIRST = int(MoodCounter_Mood.CHASE);
+
+component MoodCounter
+{
+    int state = int(MoodCounter_Mood.WANDER);
+    int last = 0;
+    List<int> moods = [int(MoodCounter_Mood.CHASE), 2];
+    Map<int, int> table;
+    Entity other;
+}
+
+singleton MoodCounterStatics
+{
+    int shared = int(MoodCounter_Mood.REST);
+}
+
+[Tick]
+system MoodCounter__step(mut MoodCounter moodCounter, mut MoodCounterStatics moodCounterStatics, mut World world, query (with MoodCounter) everyMoodCounter)
+{
+    mut int a = int(MoodCounter_Mood.CHASE);
+    mut int b = 1;
+    b = int(MoodCounter_Mood.REST);
+    mut MoodCounter_Mood mood = MoodCounter_Mood.REST;
+    a = int(mood);
+    moodCounter.state = int(MoodCounter_Mood.CHASE);
+    moodCounter.state = int(mood);
+    moodCounter.state = int(MoodCounter_Mood.REST);
+    moodCounter.last += int(MoodCounter_Mood.CHASE);
+    moodCounter.last |= int(MoodCounter_Mood.CHASE);
+    moodCounter.last -= int(mood);
+    moodCounter.last = int(MoodCounter_Mood.CHASE) + 1;
+    moodCounter.last = 1 + int(MoodCounter_Mood.CHASE);
+    moodCounter.last = int(mood) * 2;
+    moodCounter.last = (b > 2 ? int(MoodCounter_Mood.CHASE) : 0);
+    moodCounter.last = (b > 2 ? 0 : int(mood));
+    moodCounter.last = int((b > 2 ? MoodCounter_Mood.CHASE : MoodCounter_Mood.REST));
+    moodCounter.last = (int(MoodCounter_Mood.CHASE) | int(MoodCounter_Mood.REST));
+    moodCounter.last = -int(mood);
+    moodCounterStatics.shared = int(MoodCounter_Mood.WANDER);
+    moodCounterStatics.shared = int(mood);
+    moodCounter.moods[0] = int(MoodCounter_Mood.REST);
+    moodCounter.moods.Add(int(MoodCounter_Mood.REST));
+    moodCounter.moods = [int(MoodCounter_Mood.REST), int(mood)];
+    moodCounter.table[int(MoodCounter_Mood.CHASE)] = int(MoodCounter_Mood.REST);
+    mut Map<int, int> entries__47_10 = [];
+    entries__47_10[int(MoodCounter_Mood.CHASE)] = int(MoodCounter_Mood.REST);
+    moodCounter.table = entries__47_10;
+    mut List<int> listed = [int(MoodCounter_Mood.CHASE)];
+    mut Map<int, int> tabled = [];
+    tabled[1] = int(MoodCounter_Mood.CHASE);
+    listed[0] = int(mood);
+    tabled[2] = int(mood);
+    if (world.Exists(moodCounter.other))
+    {
+        world.Edit<MoodCounter>(moodCounter.other, edited) { edited.state = int(MoodCounter_Mood.CHASE); }
+        world.Edit<MoodCounter>(moodCounter.other, edited) { edited.last += int(mood); }
+    }
+    foreach (var k in everyMoodCounter)
+    {
+        world.Edit<MoodCounter>(k.entity, edited) { edited.state = int(MoodCounter_Mood.CHASE); }
+    }
+    if (moodCounter.state > int(MoodCounter_Mood.CHASE) || int(MoodCounter_Mood.REST) <= moodCounter.state)
+    {
+        moodCounter.last = Math.Max(moodCounter.state, int(MoodCounter_Mood.CHASE));
+    }
+    moodCounter.last = a + b + listed[0] + tabled[2] + MoodCounter_FIRST;
+    mut float f = int(MoodCounter_Mood.CHASE);
+    moodCounter.last = int(f);
+    if (int(mood) != 0)
+    {
+        moodCounter.last += 1;
+    }
+    if (!(int(mood) != 0) && moodCounter.last > 0 || (int(mood) != 0))
+    {
+        moodCounter.last += 1;
+    }
+    moodCounter.last = (int(mood) != 0 ? 4 : 5);
+    f = float(int(mood)) + Math.Abs(int(mood)) + Math.Clamp(f, int(MoodCounter_Mood.WANDER), int(MoodCounter_Mood.REST));
+    moodCounter.last = Math.Abs(int(mood)) + Math.Clamp(moodCounter.last, int(MoodCounter_Mood.WANDER), int(MoodCounter_Mood.REST)) + Math.Min(moodCounter.last, int(MoodCounter_Mood.CHASE)) + Math.Min(int(mood), int(MoodCounter_Mood.REST));
+    float2 at = float2(int(mood), int(MoodCounter_Mood.CHASE));
+    moodCounter.last += int(at.x);
+    int i__end_71 = int(MoodCounter_Mood.REST);
+    for (mut int i = 0; i < i__end_71; i++)
+    {
+        moodCounter.last += i;
+    }
+    for (mut int i = int(MoodCounter_Mood.WANDER); i < int(mood); i++)
+    {
+        moodCounter.last += i;
+    }
+    if (moodCounter.moods.Contains(int(MoodCounter_Mood.CHASE)) || moodCounter.moods.Contains(int(mood)))
+    {
+        moodCounter.last += (moodCounter.table.Get(int(mood)) ?? 0) + moodCounter.table[int(mood)];
+    }
+    if (moodCounter.table.Has(int(MoodCounter_Mood.CHASE)) && mood < MoodCounter_Mood.REST && mood == MoodCounter_Mood(moodCounter.state) && mood != MoodCounter_Mood.CHASE)
+    {
+        moodCounter.table.Remove(int(MoodCounter_Mood.CHASE));
+    }
+    mood = MoodCounter_Mood.WANDER;
+    mood = MoodCounter_Mood(3);
+    mood = MoodCounter_Mood(1 + int(mood));
+    mood = MoodCounter_Mood((b > 1 ? int(MoodCounter_Mood.CHASE) : 0));
+    f = f + int(mood);
+    moodCounter.last = int(f * int(mood));
+    moodCounter.last = ~int(mood);
+    moodCounter.last = 1 << int(MoodCounter_Mood.CHASE);
+    moodCounter.last = (moodCounter.state != 0 ? moodCounter.state : int(MoodCounter_Mood.CHASE));
+    while (int(mood) > 0 && moodCounter.last > int(mood))
+    {
+        moodCounter.last -= 1;
+    }
+    if (MoodCounter_Mood(moodCounter.last) == MoodCounter_Mood.CHASE)
+    {
+        moodCounter.last = 0;
+    }
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
