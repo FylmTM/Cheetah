@@ -406,7 +406,7 @@ if (!web) test('a Player Hosted match with no port to be on either', {}, async (
     const taken = createSocket('udp4').on('error', () => {}); // By another program already: as good
     await new Promise(resolve => taken.on('error', resolve).bind(7777, '127.0.0.1', resolve)); // Where a hidden host listens
     try {
-        const p = player('host', hosts, ['open', 'gone'], nowhere);
+        const p = player('host', hosts, ['open', 'gone'], { ...nowhere, PURR_HIDDEN: '1' });
         const [, why] = await p.line(/^gone \d+, server \d: (.*)/);
         check(unreachable.test(why), `it said "${why}"`);
         await p.done();

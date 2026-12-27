@@ -1,0 +1,34 @@
+scene Main { }
+
+namespace int.Heroes
+{
+    component Hero
+    {
+        int health = 3;
+        int.Rank rank;
+    }
+
+    [Tick]
+    system Hero_Rise(mut Hero hero)
+    {
+        if (hero.health > 2) hero.rank.level = int.Ranks_Next(hero.rank.level);
+    }
+}
+
+namespace int
+{
+    event(EarlySpawned) Ranks_Setup(with Main)
+    {
+        Spawn(int.Heroes.Hero);
+    }
+
+    struct Rank
+    {
+        int level;
+    }
+
+    int Ranks_Next(int level)
+    {
+        return level + 1;
+    }
+}

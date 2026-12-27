@@ -39,6 +39,19 @@ static const char MAGIC[8] = {'P', 'U', 'R', 'R', 'T', 'I', 'M', 'E'};
 #define PACKED_DELTA 1u
 #define PACKED_RAW 2u
 
+// Records lie one after another in blocks, of up to this many and this many
+// bytes (or one longer record). Most are a few dozen bytes, so an allocation
+// each would take more than the records do.
+#define BLOCK_RECORDS 256u
+#define BLOCK_BYTES (64u << 10)
+
+typedef struct record_block {
+    uint8_t *bytes;
+    uint32_t size, room;
+    uint32_t first, count;        // The tick of its first record, and how many it has
+    uint32_t ends[BLOCK_RECORDS]; // Where each ends, and the next begins
+} record_block;
+
 typedef struct kept {
     void *world;
     uint32_t tick;
@@ -74,10 +87,10 @@ struct purr_timeline {
     bool following;  // A match another machine runs: no records, the worlds kept alone (purr_timeline_follow)
     uint32_t first;  // The tick it starts at...
     void *start;     // ...and its world
-    uint8_t **records;
-    uint32_t *sizes;
-    uint32_t count, room;
-    size_t record_bytes;
+    record_block **blocks; // The records of the ticks from first on (the first block may start before it)...
+    uint32_t block_count, block_room;
+    uint32_t count;        // ...how many
+    size_t record_bytes;   // ...and the blocks' bytes of them
     jump *jumps;     // In the order of their ticks, after first
     uint32_t jump_count;
     kept *kept;      // The worlds of the latest ticks made, by tick % keep: those from made + 1 - keep to made
@@ -135,6 +148,53 @@ static void drop_jumps_after(purr_timeline *t, const uint32_t tick)
     }
 }
 
+static void drop_block(purr_timeline *t, record_block *b)
+{
+    t->record_bytes -= b->size;
+    free(b->bytes);
+    free(b);
+}
+
+// The record of `tick`, one it has: what went into the tick after `tick` ticks
+static const uint8_t *record_at(const purr_timeline *t, const uint32_t tick, uint32_t *size)
+{
+    uint32_t low = 0, high = t->block_count;
+    while (high - low > 1u) { // The last block that starts at or before it
+        const uint32_t middle = low + (high - low) / 2u;
+        if (t->blocks[middle]->first <= tick) low = middle;
+        else high = middle;
+    }
+    const record_block *b = t->blocks[low];
+    const uint32_t k = tick - b->first, from = k ? b->ends[k - 1u] : 0u;
+    *size = b->ends[k] - from;
+    return b->bytes + from;
+}
+
+// The records from `tick`'s on let go
+static void drop_records_from(purr_timeline *t, const uint32_t tick)
+{
+    while (t->block_count && t->blocks[t->block_count - 1u]->first >= tick) drop_block(t, t->blocks[--t->block_count]);
+    if (t->block_count) {
+        record_block *b = t->blocks[t->block_count - 1u];
+        if (tick - b->first < b->count) {
+            b->count = tick - b->first;
+            t->record_bytes -= b->size - b->ends[b->count - 1u];
+            b->size = b->ends[b->count - 1u];
+        }
+    }
+    t->count = tick - t->first;
+}
+
+// The records before `tick`'s let go, with every block that has no other
+static void drop_records_before(purr_timeline *t, const uint32_t tick)
+{
+    uint32_t gone = 0;
+    while (gone < t->block_count && tick - t->blocks[gone]->first >= t->blocks[gone]->count) drop_block(t, t->blocks[gone++]);
+    if (gone) memmove(t->blocks, t->blocks + gone, (size_t)(t->block_count - gone) * sizeof *t->blocks);
+    t->block_count -= gone;
+    t->count -= tick - t->first;
+}
+
 // Everything it has let go, but its kept slots' room
 static void clear(purr_timeline *t)
 {
@@ -159,9 +219,8 @@ static void clear(purr_timeline *t)
         t->kept[i] = (kept){0};
     }
     t->following = false;
-    for (uint32_t i = 0; i < t->count; i++) free(t->records[i]);
+    while (t->block_count) drop_block(t, t->blocks[--t->block_count]);
     t->count = 0;
-    t->record_bytes = 0;
     drop_jumps_after(t, 0);
     t->started = false;
     t->first = t->made = 0;
@@ -190,8 +249,7 @@ void purr_timeline_destroy(purr_timeline *t)
 {
     if (!t) return;
     clear(t);
-    free(t->records);
-    free(t->sizes);
+    free(t->blocks);
     free(t->jumps);
     free(t->kept);
     free(t);
@@ -260,23 +318,38 @@ void purr_timeline_begin(purr_timeline *t, const void *world, const uint32_t tic
     t->check.checked = tick;
 }
 
+static void fit_block(record_block *b, const uint32_t room)
+{
+    uint8_t *bytes = realloc(b->bytes, room);
+    if (!bytes) purr_out_of_memory();
+    b->bytes = bytes;
+    b->room = room;
+}
+
 static void add_record(purr_timeline *t, const uint8_t *record, const uint32_t size)
 {
-    if (t->count == t->room) {
-        const uint32_t room = t->room ? 2u * t->room : 1024u;
-        uint8_t **records = realloc(t->records, room * sizeof *records);
-        if (!records) purr_out_of_memory();
-        t->records = records;
-        uint32_t *sizes = realloc(t->sizes, room * sizeof *sizes);
-        if (!sizes) purr_out_of_memory();
-        t->sizes = sizes;
-        t->room = room;
+    record_block *b = t->block_count ? t->blocks[t->block_count - 1u] : NULL;
+    if (!b || b->count == BLOCK_RECORDS || size > BLOCK_BYTES || b->size > BLOCK_BYTES - size) {
+        if (b && b->size && b->size < b->room) fit_block(b, b->size); // Full
+        if (t->block_count == t->block_room) {
+            const uint32_t room = t->block_room ? 2u * t->block_room : 16u;
+            record_block **blocks = realloc(t->blocks, room * sizeof *blocks);
+            if (!blocks) purr_out_of_memory();
+            t->blocks = blocks;
+            t->block_room = room;
+        }
+        b = calloc(1, sizeof *b);
+        if (!b) purr_out_of_memory();
+        b->first = t->first + t->count;
+        t->blocks[t->block_count++] = b;
     }
-    uint8_t *copy = malloc(size ? size : 1u);
-    if (!copy) purr_out_of_memory();
-    memcpy(copy, record, size);
-    t->records[t->count] = copy;
-    t->sizes[t->count] = size;
+    const uint32_t end = b->size + size;
+    if (!b->bytes || end > b->room) {
+        const uint32_t twice = b->room ? 2u * b->room : 1024u;
+        fit_block(b, end > twice ? end : twice);
+    }
+    if (size) memcpy(b->bytes + b->size, record, size);
+    b->size = b->ends[b->count++] = end;
     t->count++;
     t->record_bytes += size;
 }
@@ -288,14 +361,7 @@ static void trim(purr_timeline *t)
     const void *world = kept_at(t, from);
     if (from <= t->first || !world) return;
     t->game->copy_world(t->start, world);
-    const uint32_t gone = from - t->first;
-    for (uint32_t i = 0; i < gone; i++) {
-        t->record_bytes -= t->sizes[i];
-        free(t->records[i]);
-    }
-    memmove(t->records, t->records + gone, (size_t)(t->count - gone) * sizeof *t->records);
-    memmove(t->sizes, t->sizes + gone, (size_t)(t->count - gone) * sizeof *t->sizes);
-    t->count -= gone;
+    drop_records_before(t, from);
     uint32_t kept_jumps = 0;
     for (uint32_t i = 0; i < t->jump_count; i++) {
         if (t->jumps[i].tick > from) t->jumps[kept_jumps++] = t->jumps[i];
@@ -444,9 +510,10 @@ const uint8_t *purr_timeline_record(const purr_timeline *t, const uint32_t tick,
 {
     if (size) *size = 0;
     if (!t || !t->started || t->following || tick <= t->first || tick - t->first > t->count) return NULL;
-    const uint32_t i = tick - 1u - t->first;
-    if (size) *size = t->sizes[i];
-    return t->records[i];
+    uint32_t bytes;
+    const uint8_t *record = record_at(t, tick - 1u, &bytes);
+    if (size) *size = bytes;
+    return record;
 }
 
 // `world`, the world after `tick` ticks, made the world after the next, and that world jumped to where the match
@@ -454,8 +521,9 @@ const uint8_t *purr_timeline_record(const purr_timeline *t, const uint32_t tick,
 static bool replay(purr_timeline *t, void *world, const uint32_t tick)
 {
     uint64_t expected = 0, got = 0;
-    const uint32_t i = tick - t->first;
-    const purr_replay_result result = purr_replay_check(t->game, world, t->records[i], t->sizes[i], t->jobs, &expected, &got);
+    uint32_t size;
+    const uint8_t *record = record_at(t, tick, &size);
+    const purr_replay_result result = purr_replay_check(t->game, world, record, size, t->jobs, &expected, &got);
     const uint32_t made = tick + 1u;
     if (result == PURR_REPLAY_UNREADABLE) {
         if (!t->check.unreadable || made < t->check.unreadable) t->check.unreadable = made;
@@ -499,10 +567,10 @@ uint32_t purr_timeline_verify(purr_timeline *t, const uint32_t budget, purr_time
     }
     uint32_t done = 0;
     while (done < budget && t->shadow_tick < t->made && t->shadow_tick - t->first < t->count) {
-        const uint32_t i = t->shadow_tick - t->first;
+        uint32_t size;
+        const uint8_t *record = record_at(t, t->shadow_tick, &size);
         uint64_t expected = 0, got = 0;
-        const purr_replay_result result =
-            purr_replay_check(t->game, t->shadow, t->records[i], t->sizes[i], t->jobs, &expected, &got);
+        const purr_replay_result result = purr_replay_check(t->game, t->shadow, record, size, t->jobs, &expected, &got);
         const uint32_t made = ++t->shadow_tick;
         done++;
         if (result == PURR_REPLAY_UNREADABLE) { // Nothing to check it with: stays there until the timeline changes
@@ -602,9 +670,9 @@ bool purr_timeline_heard(purr_timeline *t, const uint32_t tick, purr_event_log *
     void *world = new_world(t);
     t->game->copy_world(world, before);
     uint64_t expected = 0, got = 0;
-    const uint32_t i = tick - 1u - t->first;
-    const purr_replay_result result =
-        purr_replay_heard(t->game, world, t->records[i], t->sizes[i], t->jobs, heard, &expected, &got);
+    uint32_t size;
+    const uint8_t *record = record_at(t, tick - 1u, &size);
+    const purr_replay_result result = purr_replay_heard(t->game, world, record, size, t->jobs, heard, &expected, &got);
     drop_world(t, world);
     return result != PURR_REPLAY_UNREADABLE;
 }
@@ -615,11 +683,7 @@ bool purr_timeline_cut(purr_timeline *t, const uint32_t tick, const void *world)
     const void *made = purr_timeline_world(t, tick);
     const bool same = made && t->game->hash_world(made) == t->game->hash_world(world);
     drop_jumps_after(t, same || tick == t->first ? tick : tick - 1u); // Another world at `tick` is a jump of its own
-    for (uint32_t i = tick - t->first; i < t->count; i++) {
-        t->record_bytes -= t->sizes[i];
-        free(t->records[i]);
-    }
-    t->count = tick - t->first;
+    drop_records_from(t, tick);
     for (uint32_t i = 0; i < t->keep; i++) {
         if (t->kept[i].used && t->kept[i].tick > tick) t->kept[i].used = false;
     }
@@ -677,8 +741,10 @@ uint8_t *purr_timeline_save(purr_timeline *t, const uint32_t tick_rate, const ui
     bool ok = purr_recording_write_head(&w, VERSION, g, t->start, t->first, tick_rate, player, layout, layout_size);
     purr_write_u32(&w, t->count);
     for (uint32_t i = 0; i < t->count; i++) {
-        purr_write_u32(&w, t->sizes[i]);
-        purr_write_bytes(&w, t->records[i], t->sizes[i]);
+        uint32_t bytes;
+        const uint8_t *record = record_at(t, t->first + i, &bytes);
+        purr_write_u32(&w, bytes);
+        purr_write_bytes(&w, record, bytes);
     }
     purr_write_u32(&w, t->jump_count);
     for (uint32_t i = 0; ok && i < t->jump_count; i++) {

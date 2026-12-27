@@ -9,8 +9,8 @@ input Controls
 {
     bool fire;
     // What the code asks of the player's camera and screen (UnityScreen)
-    [Absolute] float3 screen0;
-    [Absolute] float2 screen1;
+    [Reads("Camera.main.ScreenToWorldPoint(new Vector3(Input.mousePosition.x, Input.mousePosition.y, 5f))")] [Absolute] float3 screen0;
+    [Reads("Camera.main.ScreenPointToRay(Input.mousePosition).direction, as angles")] [Absolute] float2 screen1;
 
     Sample(Devices devices, UnityScreen purrScreen)
     {

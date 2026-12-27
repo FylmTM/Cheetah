@@ -1,0 +1,17 @@
+// expect: 'Pad' already has a field called "jump.performed": 'action0'
+// expect: 'Pad' already has a field called "fire": 'fire'
+// expect: [Reads] needs what the game's code reads there, in quotes: [Reads("jump.performed")]
+// expect: [Reads] can only go on an input's own fields
+input Pad
+{
+    bool fire;
+    [Reads("jump.performed")] bool action0;
+    [Reads("jump.performed")] bool action1;
+    [Reads("fire")] bool action2;
+    [Reads] bool action3;
+}
+component Body
+{
+    [Reads("jump.performed")] bool jumps;
+}
+scene Main { }

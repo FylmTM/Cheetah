@@ -2683,3 +2683,4 @@ int switch_choice(const expr *e); // A constant switch's selected arm, or -1 for
 
 // A field's key in JSON: what its [Json("key")] says, as written between the quotes, or its name.
 str json_field_key(const field *f);
+const attribute *input_reads(const field *f); // [Reads("...")], NULL for none

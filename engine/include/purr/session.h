@@ -759,6 +759,42 @@ bool purr_consensus_playback_open(purr_consensus_playback *play, const purr_game
 int purr_consensus_playback_next(purr_consensus_playback *play, uint64_t *hash);
 void purr_consensus_playback_close(purr_consensus_playback *play);
 
+// A match closed by hand, a tick at a time, in place of a relay: from nothing, or as a recording has it until somebody
+// takes its players. Each tick is a decision as the relay writes one (protocol 4), which the playback above then runs, so
+// what comes of it is a recording like any other: `row` after each tick, one after another, and `digest`.
+// A seat follows the recording until it's taken, and one that's taken does as it's told. A seat that follows, past the
+// recording's end, lets go of everything and stays. For private replays: one thread, and nothing of a network.
+typedef struct purr_consensus_hand purr_consensus_hand;
+
+// `record` may have no ticks (`ticks` 0): then nobody is in the match until they're taken. It and `world`, the caller's
+// and zeroed, must outlive the hand. `let_go` writes the input (the game's input_size bytes) of a player who lets go of
+// `held`, or who never held any (NULL). NULL for a game without inputs. Gives NULL for a record this game can't run.
+purr_consensus_hand *purr_consensus_hand_open(const purr_game *game, const purr_consensus_record *record, void *world,
+                                              void (*let_go)(void *input, const void *held));
+// The three say false for a seat the match hasn't got, or for what makes no sense of it: `error` says why.
+bool purr_consensus_hand_take(purr_consensus_hand *hand, uint32_t seat);  // Theirs to say from now on. In the match, if they weren't
+bool purr_consensus_hand_give(purr_consensus_hand *hand, uint32_t seat);  // Back to what the recording has
+bool purr_consensus_hand_leave(purr_consensus_hand *hand, uint32_t seat); // A taken one is gone from the match
+// The input a taken seat holds, to change in place, then set: it's held until it's set again. NULL as above.
+void *purr_consensus_hand_input(purr_consensus_hand *hand, uint32_t seat);
+bool purr_consensus_hand_set(purr_consensus_hand *hand, uint32_t seat);
+// One command of a taken seat, as the game packs it, in the next tick with room for it
+bool purr_consensus_hand_command(purr_consensus_hand *hand, uint32_t seat, const uint8_t *data, uint32_t size);
+// Runs the next tick: 1, 0 once the match has finished (nothing ran), -1 on failure, after which the hand is of no use.
+int purr_consensus_hand_tick(purr_consensus_hand *hand, uint64_t *hash);
+typedef struct purr_consensus_hand_state {
+    uint32_t ticks;             // Run so far
+    uint64_t active, taken;     // A bit a seat, as the last tick left them
+    uint64_t rejoined;          // ...in the last tick
+    bool finished, over;        // The match; and the recording, which has no more for those who follow it
+    const uint8_t *row;         // The last tick's decision, until the next
+    uint32_t row_size;
+} purr_consensus_hand_state;
+purr_consensus_hand_state purr_consensus_hand_said(const purr_consensus_hand *hand);
+void purr_consensus_hand_digest(const purr_consensus_hand *hand, uint8_t digest[32]); // Of every row
+const char *purr_consensus_hand_error(const purr_consensus_hand *hand);
+void purr_consensus_hand_close(purr_consensus_hand *hand);
+
 // Independently run the approved game from its seed, checking all decisions
 // even after the simulation finishes. Supply a zeroed world of game->world_size
 // bytes and space for ticks hashes. On success, *applied ticks ran (possibly

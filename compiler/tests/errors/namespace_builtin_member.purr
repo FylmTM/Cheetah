@@ -1,0 +1,18 @@
+// expect: 'Math.Max' is a built-in name. Rename it
+// expect: 'Shards.on' is a built-in name. Rename it
+// expect: 'Scene.Load' is a built-in name. Rename it
+// expect: 'Math.Abs' is a built-in name. Rename it
+// expect: 'Debug.Log' is a built-in name. Rename it
+// expect: 'Visibility.IsClientHidden' is a built-in name. Rename it
+scene Main { }
+namespace Math
+{
+    int Max(int a, int b) { return a > b ? a : b; }
+    int Twice(int x) { return x * 2; }
+}
+namespace Shards { const int on = 1; }
+namespace Scene { int Load(int x) { return x; } }
+// Each called as a function is, Math.Abs(-1) and Debug.Log(1)
+namespace Math { enum Abs { Low = -1, High = 1 } }
+namespace Debug { command(int code) Log(PlayerID sender) { } }
+namespace Visibility { bool IsClientHidden(int group) { return group > 0; } }

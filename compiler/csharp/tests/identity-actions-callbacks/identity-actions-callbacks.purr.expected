@@ -174,19 +174,19 @@ local singleton UnityActions
 // The player's input, made for what the code reads of the Input System's actions.
 input UnityInput
 {
-    [DontExtrapolate] bool action0;
-    [DontExtrapolate] bool action1;
-    bool action2;
-    [DontExtrapolate] bool action3;
-    [Clamp(-UnityEngine.ActionLimits.Move, UnityEngine.ActionLimits.Move)] [DontExtrapolate] float2 action4;
-    [DontExtrapolate] bool action5;
-    [DontExtrapolate] bool action6;
-    [Clamp(-UnityEngine.ActionLimits._003afire, UnityEngine.ActionLimits._003afire)] [DontExtrapolate] float action7;
-    [DontExtrapolate] bool action8;
-    bool action9;
-    [DontExtrapolate] bool action10;
-    bool action11;
-    [DontExtrapolate] bool action12;
+    [Reads("jump.performed")] [DontExtrapolate] bool action0;
+    [Reads("move.canceled")] [DontExtrapolate] bool action1;
+    [Reads("move, while it is active")] bool action2;
+    [Reads("move.performed")] [DontExtrapolate] bool action3;
+    [Reads("move, as its callbacks are told it")] [Clamp(-UnityEngine.ActionLimits.Move, UnityEngine.ActionLimits.Move)] [DontExtrapolate] float2 action4;
+    [Reads("fire.action.started")] [DontExtrapolate] bool action5;
+    [Reads("fire.action.performed")] [DontExtrapolate] bool action6;
+    [Reads("fire.action, as its callbacks are told it")] [Clamp(-UnityEngine.ActionLimits._003afire, UnityEngine.ActionLimits._003afire)] [DontExtrapolate] float action7;
+    [Reads("InputSystem.actions.FindAction(\"Player/Aim\").canceled")] [DontExtrapolate] bool action8;
+    [Reads("InputSystem.actions.FindAction(\"Player/Aim\"), while it is active")] bool action9;
+    [Reads("InputSystem.actions.FindAction(\"Player/Aim\").started")] [DontExtrapolate] bool action10;
+    [Reads("jump.IsPressed()")] bool action11;
+    [Reads("shoot.action.performed")] [DontExtrapolate] bool action12;
 
     Sample(UnityActions actions)
     {

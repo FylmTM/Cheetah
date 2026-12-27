@@ -3248,3 +3248,298 @@ PURR_TEST(consensus_session_compact_verify_matches_v3_hashes)
     wrong.compact = true;
     PURR_CHECK(!purr_consensus_verify(&room_game, &wrong, &w_bad, h_bad, &a_bad));
 }
+
+// A match closed by hand (purr_consensus_hand): what the recording's readers check it against
+typedef struct hand_kept {
+    uint8_t bytes[16384], digest[32];
+    uint32_t size, ticks;
+    uint64_t hashes[64];
+} hand_kept;
+
+static void hand_runs(purr_consensus_hand *hand, hand_kept *kept, const uint32_t ticks)
+{
+    for (uint32_t i = 0; i < ticks; i++) {
+        PURR_REQUIRE(kept->ticks < 64 && purr_consensus_hand_tick(hand, &kept->hashes[kept->ticks]) == 1);
+        const purr_consensus_hand_state said = purr_consensus_hand_said(hand);
+        PURR_REQUIRE(said.ticks == ++kept->ticks && said.row_size && kept->size + said.row_size <= sizeof kept->bytes);
+        memcpy(kept->bytes + kept->size, said.row, said.row_size);
+        kept->size += said.row_size;
+    }
+    purr_consensus_hand_digest(hand, kept->digest);
+}
+
+// What it made is a match that whoever checks one checks, to the same hashes
+static void hand_checks(const purr_game *game, const hand_kept *kept, const purr_consensus_record *of, void *world)
+{
+    purr_consensus_record record = *of;
+    record.data = kept->bytes;
+    record.size = kept->size;
+    record.digest = kept->digest;
+    record.ticks = kept->ticks;
+    record.compact = true;
+    record.legacy = false;
+    uint64_t hashes[64] = {0};
+    uint32_t applied = 0;
+    memset(world, 0, game->world_size);
+    PURR_REQUIRE(purr_consensus_verify(game, &record, world, hashes, &applied));
+    PURR_CHECK(applied == kept->ticks && !memcmp(hashes, kept->hashes, applied * sizeof *hashes));
+}
+
+static void hand_let_go(void *input, const void *held)
+{
+    *(uint8_t *)input = held && *(const uint8_t *)held == 10 ? 10 : 0; // 10 stands for an [Absolute] one
+}
+
+PURR_TEST(consensus_hand_followed_to_the_end_is_the_match_it_follows)
+{
+    uint8_t digest[32];
+    const purr_consensus_record record = room_archive(room_archive_decisions, sizeof room_archive_decisions, 5, digest);
+    for (int finishes = 0; finishes <= 1; finishes++) {
+        purr_game game = room_game;
+        game.uses_finish = finishes != 0;
+        game.ended = finishes ? room_finished : NULL;
+        uint64_t hashes[5], hash;
+        uint32_t applied = 0;
+        room_world world = {0};
+        PURR_REQUIRE(purr_consensus_verify(&game, &record, &world, hashes, &applied));
+        world = (room_world){0};
+        purr_consensus_hand *hand = purr_consensus_hand_open(&game, &record, &world, hand_let_go);
+        PURR_REQUIRE(hand);
+        hand_kept kept = {0};
+        hand_runs(hand, &kept, applied);
+        PURR_CHECK(!memcmp(kept.hashes, hashes, applied * sizeof *hashes));
+        PURR_CHECK(purr_consensus_hand_said(hand).finished == (finishes != 0));
+        // Then it's over, unless the match goes on: with nobody in it here
+        PURR_CHECK(purr_consensus_hand_tick(hand, &hash) == !finishes);
+        PURR_CHECK(purr_consensus_hand_said(hand).over == !finishes);
+        purr_consensus_hand_close(hand);
+        hand_checks(&game, &kept, &record, &world);
+    }
+}
+
+PURR_TEST(consensus_hand_keeps_the_opening_of_the_match_it_follows)
+{
+    purr_game game = room_game;
+    game.uses_finish = false;
+    game.ended = NULL;
+    game.start = room_open_start;
+    game.start_size = sizeof(room_opening);
+    game.start_opening = offsetof(room_opening, size);
+    game.opening_bytes = 8;
+    const uint8_t decisions[] = {0, 2, 0, 1, 0, 0, 0, 1, 3, 1, 2, 3, 1, 1, 4, 255, 255, 4, 9, 0, 1, 3, 255, 255, 8, 1, 2, 1, 5, 1, 0, 3, 1, 1, 3, 3, 255, 255, 6};
+    uint8_t digest[32];
+    const purr_consensus_record record = room_archive(decisions, sizeof decisions, 2, digest);
+    uint64_t hashes[2];
+    uint32_t applied = 0;
+    room_world world = {0};
+    room_opener = 1;
+    PURR_REQUIRE(purr_consensus_verify(&game, &record, &world, hashes, &applied) && applied == 2);
+    for (uint32_t taken = 0; taken < 3; taken++) { // Nobody, who opened it, the other: each comes when they did
+        world = (room_world){0};
+        purr_consensus_hand *hand = purr_consensus_hand_open(&game, &record, &world, hand_let_go);
+        PURR_REQUIRE(hand);
+        if (taken) {
+            const uint32_t seat = taken - 1u;
+            PURR_REQUIRE(purr_consensus_hand_take(hand, seat));
+            *(uint8_t *)purr_consensus_hand_input(hand, seat) = seat ? 3 : 2;
+            PURR_REQUIRE(purr_consensus_hand_set(hand, seat));
+            if (seat) PURR_REQUIRE(purr_consensus_hand_command(hand, seat, (const uint8_t[]){5}, 1));
+        }
+        hand_kept kept = {0};
+        hand_runs(hand, &kept, 1);
+        purr_consensus_hand_close(hand);
+        PURR_CHECK(world.score >= 100 && world.active == 3);
+        if (!taken) PURR_CHECK(kept.hashes[0] == hashes[0]);
+        hand_checks(&game, &kept, &record, &world);
+    }
+}
+
+PURR_TEST(consensus_hand_plays_seats_of_its_own)
+{
+    purr_game game = room_game;
+    game.uses_finish = false;
+    game.ended = NULL;
+    uint8_t digest[32] = {0};
+    const purr_consensus_record none = {.simulation = room_build, .digest = digest, .players = 3, .seed = 87};
+    room_world world = {0};
+    purr_consensus_hand *hand = purr_consensus_hand_open(&game, &none, &world, hand_let_go);
+    PURR_REQUIRE(hand);
+    hand_kept kept = {0};
+    hand_runs(hand, &kept, 2);
+    PURR_CHECK(!world.active && !world.numbered && world.tick == 2 && purr_consensus_hand_said(hand).over);
+
+    PURR_CHECK(!purr_consensus_hand_input(hand, 0) && strstr(purr_consensus_hand_error(hand), "Take control"));
+    PURR_CHECK(!purr_consensus_hand_take(hand, 3) && strstr(purr_consensus_hand_error(hand), "players 1 to 3"));
+    PURR_CHECK(!purr_consensus_hand_give(hand, 0));
+    PURR_REQUIRE(purr_consensus_hand_take(hand, 0) && purr_consensus_hand_take(hand, 2));
+    PURR_CHECK(!purr_consensus_hand_give(hand, 0) && strstr(purr_consensus_hand_error(hand), "no recording"));
+    *(uint8_t *)purr_consensus_hand_input(hand, 0) = 4;
+    PURR_REQUIRE(purr_consensus_hand_set(hand, 0));
+    hand_runs(hand, &kept, 3); // Held until told otherwise
+    PURR_CHECK(world.active == 5 && world.numbered == 5 && world.score == 12);
+    *(uint8_t *)purr_consensus_hand_input(hand, 0) = 11; // None of its players could send it
+    PURR_CHECK(!purr_consensus_hand_set(hand, 0));
+    *(uint8_t *)purr_consensus_hand_input(hand, 0) = 0;
+    PURR_REQUIRE(purr_consensus_hand_set(hand, 0));
+
+    // A tick takes so many commands. One that's no command is refused where it's said
+    PURR_CHECK(!purr_consensus_hand_command(hand, 0, (const uint8_t[]){99}, 1));
+    PURR_CHECK(!purr_consensus_hand_command(hand, 1, (const uint8_t[]){1}, 1));
+    for (uint32_t i = 0; i < PURR_COMMANDS_PER_TICK; i++) PURR_REQUIRE(purr_consensus_hand_command(hand, i % 2u ? 2 : 0, (const uint8_t[]){1}, 1));
+    PURR_CHECK(!purr_consensus_hand_command(hand, 0, (const uint8_t[]){1}, 1) && strstr(purr_consensus_hand_error(hand), "16 commands"));
+    hand_runs(hand, &kept, 1);
+    PURR_CHECK(world.score == 28 && world.sequence[0] == 8 && world.sequence[2] == 8);
+
+    // One who leaves says no more, and starts anew when they're back
+    PURR_REQUIRE(purr_consensus_hand_command(hand, 2, (const uint8_t[]){9}, 1) && purr_consensus_hand_leave(hand, 2));
+    PURR_CHECK(!purr_consensus_hand_command(hand, 2, (const uint8_t[]){9}, 1));
+    hand_runs(hand, &kept, 1);
+    PURR_CHECK(world.active == 1 && world.score == 28 && purr_consensus_hand_said(hand).active == 1);
+    PURR_REQUIRE(purr_consensus_hand_take(hand, 2));
+    hand_runs(hand, &kept, 1);
+    PURR_CHECK(world.active == 5);
+    purr_consensus_hand_close(hand);
+    hand_checks(&game, &kept, &none, &world);
+}
+
+PURR_TEST(consensus_hand_takes_a_seat_and_gives_it_back)
+{
+    // Two seats: the first holds 3, 10 on tick 2 and is late on tick 3; the second 1, with a command on ticks 1 and 3
+    const uint8_t rows[] = {
+        0, 1, 2, 0, 0, 0, 1, 1, 3, 1, 1,    1, 4 + 8, 3, 1, 1, 1, 1, 5,    2, 4, 2, 1, 10,    3, 2 + 4 + 8, 1, 2, 1, 1, 2, 1, 5,
+        4, 4, 2, 1, 3,    5, 4, 3,
+    };
+    uint8_t digest[32];
+    purr_consensus_record record = room_archive(rows, sizeof rows, 6, digest);
+    record.players = 2;
+    record.compact = true;
+    purr_game game = room_game;
+    game.uses_finish = false;
+    game.ended = NULL;
+    uint64_t hashes[6];
+    uint32_t applied = 0;
+    room_world world = {0};
+    PURR_REQUIRE(purr_consensus_verify(&game, &record, &world, hashes, &applied) && applied == 6);
+    const uint32_t whole = world.score;
+
+    // Taken after tick 2 the first keeps what's [Absolute], the second lets go; given back they hold what the recording has
+    world = (room_world){0};
+    purr_consensus_hand *hand = purr_consensus_hand_open(&game, &record, &world, hand_let_go);
+    PURR_REQUIRE(hand);
+    hand_kept kept = {0};
+    hand_runs(hand, &kept, 3);
+    PURR_CHECK(!memcmp(kept.hashes, hashes, 3 * sizeof *hashes));
+    PURR_REQUIRE(purr_consensus_hand_take(hand, 0) && purr_consensus_hand_take(hand, 1));
+    PURR_CHECK(*(uint8_t *)purr_consensus_hand_input(hand, 0) == 10 && !*(uint8_t *)purr_consensus_hand_input(hand, 1));
+    const uint32_t before = world.score;
+    PURR_REQUIRE(purr_consensus_hand_command(hand, 1, (const uint8_t[]){7}, 1));
+    PURR_REQUIRE(purr_consensus_hand_give(hand, 1)); // What was said for them is forgotten: they do as they did
+    hand_runs(hand, &kept, 1);
+    PURR_CHECK(world.score == before + 10 + 2 + 5);
+    PURR_REQUIRE(purr_consensus_hand_give(hand, 0));
+    hand_runs(hand, &kept, 2);
+    PURR_CHECK(world.inputs[0] == 3 && world.inputs[1] == 1 && purr_consensus_hand_said(hand).taken == 0);
+    PURR_CHECK(world.score == whole); // A late seat held its 10 in the recording too
+    // Past the end: everyone's there, and holds nothing
+    PURR_CHECK(!purr_consensus_hand_said(hand).over);
+    hand_runs(hand, &kept, 2);
+    PURR_CHECK(purr_consensus_hand_said(hand).over && world.active == 3 && !world.inputs[0] && !world.inputs[1] && world.score == whole);
+    purr_consensus_hand_close(hand);
+    hand_checks(&game, &kept, &record, &world);
+
+    // Told exactly what the recording has, a taken seat makes the match it was
+    for (uint32_t from = 0; from < 6; from++) {
+        const uint8_t did[] = {1, 1, 1, 1, 1, 1};
+        world = (room_world){0};
+        kept = (hand_kept){0};
+        hand = purr_consensus_hand_open(&game, &record, &world, hand_let_go);
+        PURR_REQUIRE(hand);
+        hand_runs(hand, &kept, from);
+        PURR_REQUIRE(purr_consensus_hand_take(hand, 1));
+        for (uint32_t tick = from; tick < 6; tick++) {
+            *(uint8_t *)purr_consensus_hand_input(hand, 1) = did[tick];
+            PURR_REQUIRE(purr_consensus_hand_set(hand, 1));
+            if (tick == 1 || tick == 3) PURR_REQUIRE(purr_consensus_hand_command(hand, 1, (const uint8_t[]){5}, 1));
+            hand_runs(hand, &kept, 1);
+        }
+        PURR_CHECK(!memcmp(kept.hashes, hashes, sizeof hashes));
+        purr_consensus_hand_close(hand);
+    }
+}
+
+static void wide_let_go(void *input, const void *held)
+{
+    (void)held;
+    memset(input, 0, WIDE_INPUT);
+}
+
+// A game whose inputs go as what differs from an earlier one: the hand writes whole ones, whatever the recording did
+PURR_TEST(consensus_hand_follows_inputs_sent_as_what_differs)
+{
+    purr_game game = wide_game;
+    game.write_input_delta = wide_write_delta;
+    game.read_input_delta = wide_read_delta;
+    static uint8_t bytes[4096];
+    static wide_world world;
+    purr_writer w = {bytes, sizeof bytes, 0, false, false};
+    uint8_t whole[1 + WIDE_INPUT] = {0};
+    memset(whole + 1, 40, WIDE_INPUT);
+    purr_write_bytes(&w, (const uint8_t[]){0, 1, 2, 0, 0, 0, 1}, 7);
+    for (int p = 0; p < 2; p++) {
+        purr_write_u8(&w, sizeof whole);
+        purr_write_bytes(&w, whole, sizeof whole);
+    }
+    for (uint8_t t = 1; t < 20; t++) purr_write_bytes(&w, (const uint8_t[]){t, 4, 2, 3, 1, 5, t}, 7); // The first's fifth byte alone
+    uint8_t digest[32];
+    purr_sha256_of(bytes, w.size, digest);
+    const purr_consensus_record record = {.simulation = room_build, .digest = digest, .data = bytes, .size = w.size, .players = 2,
+        .seed = 87, .ticks = 20, .compact = true};
+    uint64_t hashes[20];
+    uint32_t applied = 0;
+    PURR_REQUIRE(purr_consensus_verify(&game, &record, &world, hashes, &applied) && applied == 20);
+    for (int taken = 0; taken <= 1; taken++) {
+        memset(&world, 0, sizeof world);
+        purr_consensus_hand *hand = purr_consensus_hand_open(&game, &record, &world, wide_let_go);
+        PURR_REQUIRE(hand);
+        static hand_kept kept;
+        memset(&kept, 0, sizeof kept);
+        hand_runs(hand, &kept, 10);
+        if (taken) {
+            PURR_REQUIRE(purr_consensus_hand_take(hand, 0));
+            memset(purr_consensus_hand_input(hand, 0), 40, WIDE_INPUT);
+        }
+        for (uint8_t t = 10; t < 20; t++) {
+            if (taken) ((uint8_t *)purr_consensus_hand_input(hand, 0))[5] = t;
+            if (taken) PURR_REQUIRE(purr_consensus_hand_set(hand, 0));
+            hand_runs(hand, &kept, 1);
+        }
+        PURR_CHECK(!memcmp(kept.hashes, hashes, sizeof hashes));
+        purr_consensus_hand_close(hand);
+        hand_checks(&game, &kept, &record, &world);
+    }
+}
+
+// A recording that breaks off says so at the tick it does, and what ran stands
+PURR_TEST(consensus_hand_refuses_a_recording_it_cannot_read)
+{
+    uint8_t bytes[sizeof room_archive_decisions], digest[32];
+    memcpy(bytes, room_archive_decisions, sizeof bytes);
+    bytes[46] = 9; // The fourth tick's number
+    purr_consensus_record record = room_archive(bytes, sizeof bytes, 5, digest);
+    purr_game game = room_game;
+    game.uses_finish = false;
+    game.ended = NULL;
+    room_world world = {0};
+    purr_consensus_hand *hand = purr_consensus_hand_open(&game, &record, &world, hand_let_go);
+    PURR_REQUIRE(hand);
+    hand_kept kept = {0};
+    uint64_t hash;
+    hand_runs(hand, &kept, 3);
+    PURR_CHECK(purr_consensus_hand_tick(hand, &hash) == -1 && strstr(purr_consensus_hand_error(hand), "can't be read"));
+    PURR_CHECK(world.tick == 3 && !purr_consensus_hand_take(hand, 0) && purr_consensus_hand_tick(hand, &hash) == -1);
+    purr_consensus_hand_close(hand);
+    digest[0] ^= 1;
+    PURR_CHECK(!purr_consensus_hand_open(&game, &record, &world, hand_let_go));
+    record.simulation = (const uint8_t[32]){1};
+    PURR_CHECK(!purr_consensus_hand_open(&game, &record, &world, hand_let_go));
+}

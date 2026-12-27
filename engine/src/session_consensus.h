@@ -47,6 +47,13 @@ typedef struct consensus_world {
     uint8_t chain[32];
 } consensus_world;
 
+// What consensus_decode found in the last row, for whoever writes it again (purr_consensus_hand)
+typedef struct consensus_row {
+    uint32_t events_at, events; // In the row's reader, two bytes each: 0 a join or 1 a leave, and the seat
+    uint64_t late;              // Whose input came too late, or was no input of this game
+    uint32_t commands_at;       // In the frame, from their count on: 0 for none that count
+} consensus_row;
+
 // Pacing belongs to one connection. It is never part of the world or its record.
 #define CONSENSUS_REACH 0.4      // Seconds of round trip a player's inputs can still be in time over
 #define CONSENSUS_RISE 10u       // Half ticks its lead goes past the round trip's for late inputs now and then
@@ -147,6 +154,7 @@ typedef struct consensus_client {
     bool offers, takes_back; // This machine's own: said again after each checkpoint, or on its way back
     uint8_t offer[32];
     uint32_t offered, offered_as; // In which interval it was last said, from 1, and its number among the commands
+    consensus_row row;
 } consensus_client;
 
 static uint32_t consensus_limit(const purr_client *c)
@@ -1042,6 +1050,7 @@ static bool consensus_decode(purr_client *c, purr_reader *r, bool historical, ui
         if (!events) return false;
     }
     if (r->failed || events > 2u * room->players || r->size - r->at < 2u * events) return false;
+    room->row = (consensus_row){.events_at = r->at, .events = events};
     // How many the frame says, a varint before them: a join is two for a game that keeps players' numbers. A room
     // of 64 has 128 when everyone joins, past what a byte says as a varint.
     uint32_t written = 0;
@@ -1186,6 +1195,8 @@ static bool consensus_decode(purr_client *c, purr_reader *r, bool historical, ui
     else w.size = at;
     w.data[8] = (events ? FRAME_EVENTS : 0) | (changed ? FRAME_INPUTS : 0) |
                 (late ? FRAME_LATE : 0) | (accepted ? FRAME_COMMANDS : 0);
+    room->row.late = late;
+    room->row.commands_at = accepted ? at : 0;
     *out = (pending_frame){.tick = tick, .size = w.size, .data = w.data,
                            .roster = events ? room->active : 0, .rejoined = rejoined};
     consensus_agree(c, tick, historical);
@@ -1439,25 +1450,22 @@ uint32_t purr_consensus_record_limit(uint32_t ticks, uint32_t players, uint32_t 
     return bytes >= least * ticks && bytes <= (uint64_t)limit * ticks ? limit : 0;
 }
 
-bool purr_consensus_playback_open(purr_consensus_playback *play, const purr_game *game,
-                                  const purr_consensus_record *record, void *world)
+// Whether `game` can run a room of `record`'s seed, seats and rate, whatever its ticks
+static bool consensus_plays(const purr_game *game, const purr_consensus_record *record)
 {
-    if (!play || !game || !record || !world || !record->simulation || !record->digest || !record->data ||
-        !game->world_size || game->input_size == UINT32_MAX || purr_game_players(game) > PURR_PLAYERS_MOST ||
-        (game->uses_finish && !game->ended) ||
-        (game->prepare_pending && game->prepare && (!game->pack_world || !game->unpack_world)) ||
-        consensus_game_refusal(game, record->rate) || memcmp(game->simulation, record->simulation, 32) ||
-        !record->seed || record->seed > INT32_MAX || record->players > purr_game_players(game)) return false;
-    const uint32_t limit = purr_consensus_record_limit(record->ticks, record->players, record->size, record->legacy, record->compact);
-    if (!limit) return false;
-    uint8_t digest[32];
-    purr_sha256_of(record->data, record->size, digest);
-    if (memcmp(record->digest, digest, sizeof digest)) return false;
+    return game && record && record->simulation && game->world_size && game->input_size != UINT32_MAX &&
+           purr_game_players(game) <= PURR_PLAYERS_MOST && !(game->uses_finish && !game->ended) &&
+           !(game->prepare_pending && game->prepare && (!game->pack_world || !game->unpack_world)) &&
+           !consensus_game_refusal(game, record->rate) && !memcmp(game->simulation, record->simulation, 32) &&
+           record->seed && record->seed <= INT32_MAX && record->players >= 2 && record->players <= purr_game_players(game);
+}
 
-    // Borrow just the decoder and simulation state. There is no transport,
-    // prediction ring, player, peer report, checkpoint or presentation log.
+// Borrow just the decoder and simulation state. There is no transport,
+// prediction ring, player, peer report, checkpoint or presentation log.
+static purr_client *consensus_reader(const purr_game *game, const purr_consensus_record *record, void *world)
+{
     purr_client *c = calloc(1, sizeof *c);
-    if (!c) return false;
+    if (!c) return NULL;
     c->game = c->desc.game = game;
     c->players = purr_game_players(game);
     c->tick_rate = consensus_rate(game, record->rate);
@@ -1466,7 +1474,7 @@ bool purr_consensus_playback_open(purr_consensus_playback *play, const purr_game
     c->scratch = calloc(1, scratch_size(game));
     if (!c->input || !c->packet || !c->scratch) {
         purr_client_destroy(c);
-        return false;
+        return NULL;
     }
     consensus_init(c);
     consensus_client *room = c->consensus;
@@ -1476,10 +1484,30 @@ bool purr_consensus_playback_open(purr_consensus_playback *play, const purr_game
     room->inline_size = CONSENSUS_INLINE;
     room->compact = record->compact;
     room->replay = world;
+    return c;
+}
+
+// The most bytes a tick of `record` has: 0 for a record that is none, or whose decisions aren't those its digest says
+static uint32_t consensus_record_checked(const purr_consensus_record *record)
+{
+    if (!record->digest || !record->data) return 0;
+    uint8_t digest[32];
+    purr_sha256_of(record->data, record->size, digest);
+    if (memcmp(record->digest, digest, sizeof digest)) return 0;
+    return purr_consensus_record_limit(record->ticks, record->players, record->size, record->legacy, record->compact);
+}
+
+bool purr_consensus_playback_open(purr_consensus_playback *play, const purr_game *game,
+                                  const purr_consensus_record *record, void *world)
+{
+    if (!play || !world || !consensus_plays(game, record)) return false;
+    const uint32_t limit = consensus_record_checked(record);
+    purr_client *c = limit ? consensus_reader(game, record, world) : NULL;
+    if (!c) return false;
     *play = (purr_consensus_playback){.client = c, .rows = {record->data, record->size, 0, false}, .limit = limit};
     // The first tick has what the match opened with
     pending_frame first;
-    if (consensus_decode(c, &play->rows, true, 0, &first) && play->rows.at <= limit) consensus_keep(room, &first);
+    if (consensus_decode(c, &play->rows, true, 0, &first) && play->rows.at <= limit) consensus_keep(c->consensus, &first);
     else play->rows.failed = true;
     consensus_seed(c);
     return true;
@@ -1547,6 +1575,8 @@ bool purr_consensus_verify(const purr_game *game, const purr_consensus_record *r
     *applied = count;
     return true;
 }
+
+#include "consensus_hand.h"
 
 // The relay needs two reports before it can request a world. Even an ordinary
 // round trip can exceed the rollback ring. Retain one eligible verified world

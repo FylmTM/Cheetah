@@ -124,7 +124,8 @@ try {
     const one = await replay(plain, desktop);
     assert.equal(one.code, 0, one.said);
     const { pack } = parts(one.bytes);
-    assert.deepEqual(exported(one.bytes), ["memory", "purr_replay_begin", "purr_replay_next", "purr_replay_rate",
+    const plays = ["begin", "command", "error", "input", "open", "row", "schema", "seat", "state", "text", "tick"].map(name => `purr_play_${name}`);
+    assert.deepEqual(exported(one.bytes), ["memory", ...plays, "purr_replay_begin", "purr_replay_next", "purr_replay_rate",
         "purr_replay_schema", "purr_replay_state", "purr_replay_verify"]);
     assert(pack.includes(rules), "the match's own asset is in it");
     for (const text of [secret, picture, "picture.txt", ".purr", root, root.replaceAll("\\", "/")]) assert(!one.bytes.includes(text), `it has ${text}`);
