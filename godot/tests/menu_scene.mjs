@@ -3,7 +3,8 @@
 //   plain: the main scene is a menu whose plain script changes to the level itself. The match doesn't have the level: the
 //     build says so where a scene set in the level is missing, and warns of a class only the level has; the game warns once
 //     as the level opens. A change to a scene with nothing of the match in it says nothing
-//   over: the level is the main scene, and the page's menu is over it: the player is there, and nothing is said
+//   over: the level is the main scene, and the page's menu is over it: the player is there, and nothing is said. A join that
+//     fails brings the menu back, over a match again
 //   lobby: the main scene is the page's lobby, whose command changes the scene: the level is the match's, and its
 //     spawner makes the player, and nothing is said
 //   uid: the lobby again, the main scene set as the editor's Set as Main Scene saves it, a uid://, and named by its path in
@@ -172,6 +173,17 @@ func _run() -> void:
 				printerr("FAIL: the menu is still there")
 				get_tree().quit(1)
 				return
+			# A join that nothing answers: the menu is away while it tries, then back, a match of this machine's own under it
+			var purr := get_node("/root/Purr")
+			purr.set("godot_network", true)
+			menu.call("Join" if ${csharp} else "join", "127.0.0.1:9")
+			if menu.visible:
+				printerr("FAIL: the menu is there while it joins")
+				get_tree().quit(1)
+				return
+			await _wait("the menu back after a failed join", func() -> bool: return menu.visible)
+			await _wait("a player under the menu again", func() -> bool: return Match.tick > 5 and _players().size() == 1)
+			print("said: %s" % purr.get("message"))
 		"lobby", "uid":
 			get_tree().current_scene.get_node("Button").call("Press")
 			await _wait("the level", _is_at.bind("res://arena.tscn"))
