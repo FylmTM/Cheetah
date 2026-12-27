@@ -230,6 +230,12 @@ event(Spawned) Target_Begin(mut Box3D.Body body, with Target)
     body.rewind = true;
 }
 
+command() Target_Hide(mut Box3D.Body body, mut Target target, with ownership)
+{
+    body.rewind = false;
+    target.Kept = 0;
+}
+
 [Tick]
 system Target_Masks(mut Godot.Layers layers, mut Box3D.CollisionFilter filter, mut Target target)
 {

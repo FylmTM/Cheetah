@@ -16,10 +16,14 @@ public partial class BadQueries : SimulatedRigidBody3D
             Shape = new CylinderShape3D { Radius = 3f, Height = 4f }, // expect: PCS0200
             Transform = GlobalTransform,
             CollideWithBodies = false, // expect: PCS0200
+            Margin = 2f, // expect: PCS0200
             Exclude = new Godot.Collections.Array<Rid> { GetRid(), GetRid(), default }, // expect: PCS0200
         };
         Count = space.IntersectShape(query).Count;
         var ball = new SphereShape3D { Radius = 1f, Margin = 2f }; // expect: PCS0200
+        query.Transform *= Transform3D.Identity; // expect: PCS0200
+        var at = GlobalTransform;
+        at *= Transform3D.Identity; // expect: PCS0200
     }
 
     [Simulate]
@@ -30,6 +34,7 @@ public partial class BadQueries : SimulatedRigidBody3D
         ray.CollideWithBodies = false; // expect: PCS0200
         ray.HitBackFaces = false; // expect: PCS0200
         ray.HitFromInside = Hit; // expect: PCS0200
+        ray.HitFromInside &= true; // expect: PCS0200
         var hit = space.IntersectRay(ray);
         Hit = hit.Count > 0;
         var picked = Hit ? ray : PhysicsRayQueryParameters3D.Create(Vector3.Up, Vector3.Zero); // expect: PCS0200

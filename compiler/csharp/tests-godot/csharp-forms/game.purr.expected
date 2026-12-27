@@ -11,6 +11,7 @@ component Forms
     string Text = "abc";
     char Last;
     Rect Area;
+    List<Rect> Areas = [default, default, default];
     bool Done;
 }
 
@@ -32,6 +33,10 @@ system Forms_Read(mut Forms forms)
     }
     forms.First = first;
     if (forms.Text.length > 0) forms.Last = forms.Text[forms.Text.length - 1];
+    forms.Text = forms.Names[0];
+    mut var built = "";
+    built += forms.First;
+    if (built.length > 0) forms.Last = built[built.length - 1];
 }
 
 [Tick]
@@ -40,6 +45,8 @@ system Forms_Parts(mut Forms forms)
     RectSetPosition(forms.Area, float2(1.0, 2.0));
     RectSetSize(forms.Area, forms.Area.size + float2(1.0, 0.0));
     RectSetEnd(forms.Area, float2(1, 1));
+    forms.Areas[1] = RectWithPosition(forms.Areas[1], (forms.Area.position + forms.Area.size));
+    forms.Areas[1] = RectWithSize(forms.Areas[1], forms.Areas[1].size + float2(1, 1));
 }
 
 async event(Spawned) Forms_Waits(mut Forms forms)
@@ -58,11 +65,44 @@ event(EarlySpawned) Setup_Begin(with Main)
     Spawn(Wall, Box3D.Body);
 }
 
-component Spike { }
+component Spike
+{
+    Entity Last;
+    Entity Kept;
+    List<Entity> Met = [default, default, default, default];
+    int Next;
+}
 
 event(Box3D.Touched t) Spike_Hurt(mut World world, with Spike)
 {
     if (IDamageable_has(t.other, world)) IDamageable_Damage_any(1) at t.other;
+}
+
+event(Box3D.Touched t) Spike_Changed(mut Spike spike, mut World world)
+{
+    Entity before = spike.Last;
+    if (IDamageable_has(before, world))
+    {
+        spike.Last = t.other;
+        IDamageable_Damage_any(2) at before;
+    }
+    mut var other = t.other;
+    Entity first = other;
+    if (IDamageable_has(first, world) && spike.Next < 4)
+    {
+        other = this;
+        IDamageable_Damage_any(3) at first;
+    }
+    Entity met = spike.Met[spike.Next++];
+    if (IDamageable_has(met, world)) IDamageable_Damage_any(4) at met;
+    mut Entity turned = t.other;
+    if (IDamageable_has(turned, world))
+    {
+        turned = spike.Met[0];
+        if (IDamageable_has(turned, world)) IDamageable_Damage_any(5) at turned;
+    }
+    if (spike.Next > 3) spike.Next = 0;
+    else if (IDamageable_has(spike.Kept, world)) IDamageable_Damage_any(6) at spike.Kept;
 }
 
 component Turner
@@ -114,3 +154,7 @@ void RectSetEnd(mut Rect rect, float2 to) { rect.width = to.x - rect.x; rect.hei
 void RectSetPosition(mut Rect rect, float2 to) { rect.x = to.x; rect.y = to.y; }
 
 void RectSetSize(mut Rect rect, float2 to) { rect.width = to.x; rect.height = to.y; }
+
+Rect RectWithPosition(Rect was, float2 to) { mut var rect = was; rect.x = to.x; rect.y = to.y; return rect; }
+
+Rect RectWithSize(Rect was, float2 to) { mut var rect = was; rect.width = to.x; rect.height = to.y; return rect; }

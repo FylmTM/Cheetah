@@ -4615,14 +4615,19 @@ func _shapes_held(n: Dictionary, scene := "") -> bool:
 			problem = "%s can't contain a HeightMapShape3D, because code instantiates it. Put the terrain in the main scene." % scene
 		if problem != "":
 			problems.append([code, problem])
-	if body.get("type", "") == "Character" and n.get("class", "") != "" and problems.is_empty():
-		var by := _moves_by(body.get("shapes", []), PackedStringArray())
+	# A SimulatedCharacterBody3D that can't move by what it has. Where code names one of its shapes it may turn on another
+	# before it moves, and one its animation's root motion moves walks by any (PurrBuildAnimator._walks)
+	if body.get("moved", false) and n.get("class", "") != "" and problems.is_empty() \
+			and not n.get("animator_desc", n.get("animator", {})).get("apply_root_motion", false):
+		var who := "The scene's root" if path == "." else path
+		var shapes: Array = body.get("shapes", [])
+		var by := _moves_by(shapes, PackedStringArray())
 		var is_a: String = "ConvexPolygonShape3D" if by.get("sized", {}).get("kind", 0) != 4 else "CylinderShape3D, which the match has as a convex shape"
 		if by.is_empty():
-			problems.append(["PGD0093", "%s has no shape%s. `move_and_slide` moves by a box, sphere or capsule CollisionShape3D: add one." % [path,
+			problems.append(["PGD0093", "%s has no shape%s. `move_and_slide` moves by a box, sphere or capsule CollisionShape3D: add one." % [who,
 				"" if body.get("shapes_off", []).is_empty() else " that's on, as `Disabled` is ticked in the Inspector"]])
-		elif not by.kind in ["Box", "Sphere", "Capsule"]:
-			problems.append(["PGD0093", "%s moves by %s, a %s. `move_and_slide` moves by a box, sphere or capsule CollisionShape3D: use one of those, or put one first in the scene." % [path, by.get("node", "its shape"), is_a]])
+		elif not (shapes if PurrLowerShape.any(n) else [by]).any(func(s: Dictionary) -> bool: return s.kind in ["Box", "Sphere", "Capsule"]):
+			problems.append(["PGD0093", "%s moves by %s, a %s. `move_and_slide` moves by a box, sphere or capsule CollisionShape3D: use one of those, or put one first in the scene." % [who, by.get("node", "its shape"), is_a]])
 	for p in problems:
 		_file = scene if scene != "" else _scene_file()
 		_error(0, 0, p[0], p[1])
@@ -5047,10 +5052,11 @@ func _scenes_code() -> void:
 					.replace("            return body;", "            %s\n            return body;" % (set_under % "body")))
 		_placing = ""
 		if spawns.is_empty():
-			var site: Dictionary = _spawned[cls]
-			_file = site.file
-			_error(site.line, site.col, "PGD0063", "No scene has a %s root. Assign its PackedScene in the Inspector or preload the scene." % cls)
-			_file = ""
+			if values.is_empty():   # (what is wrong with its scene is said, where it has one)
+				var site: Dictionary = _spawned[cls]
+				_file = site.file
+				_error(site.line, site.col, "PGD0063", "No scene has a %s root. Assign its PackedScene in the Inspector or preload the scene." % cls)
+				_file = ""
 			continue
 		_emit("    %s %s(int scene, %s)\n    {\n%s\n        position = default;\n        rotation = %s;\n        return %s { };\n    }" % [
 			cls, cls, pose_out, "\n".join(values), "0.0" if flat else "quaternion.identity", cls], "", 0)

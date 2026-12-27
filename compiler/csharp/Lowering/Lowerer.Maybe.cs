@@ -340,7 +340,8 @@ namespace PurrNet.Cheetah.CSharp
             // Text is never null in the match: one with no value is empty, as what `FirstOrDefault()` finds none of is
             if (IsText(model.GetTypeInfo(left).Type))
             {
-                if (model.GetConstantValue(b.Right) is { HasValue: true, Value: "" })
+                if (model.GetConstantValue(b.Right) is { HasValue: true, Value: "" }
+                    || model.GetSymbolInfo(Strip(b.Right)).Symbol is IFieldSymbol { Name: "Empty", ContainingType: { SpecialType: SpecialType.System_String } })
                     return Expression(left);
                 return RefuseAt(b, "PCS0103", $"Text is never `null` in simulated code: with no value it is empty. {(Calm(left) && IsPlace(left) ? $"Use `{left}.Length > 0 ? {left} : {Short(b.Right)}`" : $"Store `{Short(left)}` in a local, then use its `Length`: `found.Length > 0 ? found : {Short(b.Right)}`")}.");
             }

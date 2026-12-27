@@ -26,7 +26,7 @@ public partial class Prober : SimulatedRigidBody3D
         if (Other == null) return;
         var space = GetWorld3D().DirectSpaceState;
         var ball = new SphereShape3D { Radius = Reach };
-        var query = new PhysicsShapeQueryParameters3D { Shape = ball, Transform = Other.GlobalTransform };
+        var query = new PhysicsShapeQueryParameters3D { Shape = ball, Transform = Other.GlobalTransform, Margin = 0f };
         query.CollisionMask |= 4;
         if (Hit) query.CollideWithAreas = true;
         var hits = space.IntersectShape(query);

@@ -864,8 +864,9 @@ namespace PurrNet.Cheetah.CSharp
         static bool IsWritten(ExpressionSyntax e)
         {
             SyntaxNode at = e;
-            while (at.Parent is ParenthesizedExpressionSyntax)
-                at = at.Parent;
+            // `(Rewind, hits) = (true, 0);` writes each part of its left side
+            while (at.Parent is ParenthesizedExpressionSyntax || at.Parent is ArgumentSyntax { Parent: TupleExpressionSyntax _ })
+                at = at.Parent is ArgumentSyntax part ? part.Parent : at.Parent;
             switch (at.Parent)
             {
                 case AssignmentExpressionSyntax a: return a.Left == at;

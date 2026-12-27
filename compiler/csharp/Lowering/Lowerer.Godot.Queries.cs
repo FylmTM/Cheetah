@@ -6,6 +6,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -159,7 +160,7 @@ namespace PurrNet.Cheetah.CSharp
                 From(at);
                 if (left is IdentifierNameSyntax)
                 {
-                    if (!GodotTransform(set.Right, place.is2d, out string pos, out string rot))
+                    if (!set.IsKind(SyntaxKind.SimpleAssignmentExpression) | !GodotTransform(set.Right, place.is2d, out string pos, out string rot))
                         Refused(set.Right, GodotTransformAdvice(place.is2d));
                     Line(depth, place.pos + " = " + pos + ";");
                     Line(depth, place.rot + " = " + rot + ";");
@@ -215,12 +216,17 @@ namespace PurrNet.Cheetah.CSharp
                 case "CollideWithAreas" when plain is "|" or "&":
                     Line(depth, query.Name + "_areas = " + query.Name + "_areas " + plain + plain + " (" + Expression(set.Right) + ");");
                     return;
-                case "Transform" when !query.Ray:
+                case "Transform" when !query.Ray && plain == "":
                     if (!GodotTransform(set.Right, query.Flat, out string pos, out string rot))
                         Refused(set.Right, GodotTransformAdvice(query.Flat));
                     Line(depth, query.Name + "_pos = " + pos + ";");
                     Line(depth, query.Name + "_rot = " + rot + ";");
                     return;
+            }
+            if (plain != "")
+            {
+                Refused(set, name == "Transform" && !query.Ray ? GodotTransformAdvice(query.Flat) : $"Set a query's `{name}` with `=`: `{query.Name}.{name} = ...;`");
+                return;
             }
             GodotQueryChoice(query, name, set.Left, set.Right, at, depth);
         }
@@ -248,6 +254,10 @@ namespace PurrNet.Cheetah.CSharp
                     return;
                 case "CollideWithBodies":
                     if (!(constant is true)) Refused(value, $"A simulated {what} always hits bodies. Remove `CollideWithBodies`.");
+                    return;
+                case "Margin" when !query.Ray:
+                    if (constant == null || Convert.ToDouble(constant, CultureInfo.InvariantCulture) != 0)
+                        Refused(value, "A simulated shape query has no margin. Make the shape larger instead, and remove `Margin`.");
                     return;
                 case "HitBackFaces" when query.Ray:
                     if (!(constant is true)) Refused(value, "A simulated ray always hits back faces. Remove `HitBackFaces`.");

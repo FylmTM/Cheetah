@@ -196,16 +196,27 @@ func _characters() -> void:
 	var body := _node(CharacterBody3D.new(), "Hero", s, [_shape("Stand", CapsuleShape3D.new()), _shape("Crouch", SphereShape3D.new(), true)])
 	_case("a character moves by the first of its shapes that's on", _lower(_root([body]), [s]), [
 		"shape = 2, radius = 0.5, height = 2.0", "body_0.Add(Godot.MovesBy { shapes = [body_0_shape_0, body_0_shape_1] });"])
-	var walks := "extends SimulatedCharacterBody3D" + TICKS + "\tmove_and_slide()\n"
-	for of: Array in [["a cylinder", [_shape("Can", CylinderShape3D.new())], "PGD0093 Hero moves by Can, a CylinderShape3D"],
-			["a convex shape before its capsule", [_shape("Rock", _hull()), _shape("Body", CapsuleShape3D.new())], "PGD0093 Hero moves by Rock, a ConvexPolygonShape3D"],
-			["no shape", [], "PGD0093 Hero has no shape. "],
-			["none that's on", [_shape("Body", CapsuleShape3D.new(), true)], "PGD0093 Hero has no shape that's on"]]:
-		var walker := _script(walks)
-		_case("a 3D character with %s is refused" % of[0], _lower(_root([_node(CharacterBody3D.new(), "Hero", walker, of[1])]), [walker]), [], [of[2]])
-	var guarded := _script(walks)
-	_case("...and one with a capsule and a cylinder after it isn't", _lower(_root([_node(CharacterBody3D.new(), "Hero", guarded,
-		[_shape("Body", CapsuleShape3D.new()), _shape("Can", CylinderShape3D.new())])]), [guarded]), ["shape = 2, radius = 0.5, height = 2.0"])
+	var walks := "extends SimulatedCharacterBody3D" + TICKS + "%s\tmove_and_slide()\n"
+	for of: Array in [["a cylinder", "", [_shape("Can", CylinderShape3D.new())], "PGD0093 Hero moves by Can, a CylinderShape3D"],
+			["a convex shape before its capsule", "", [_shape("Rock", _hull()), _shape("Body", CapsuleShape3D.new())], "PGD0093 Hero moves by Rock, a ConvexPolygonShape3D"],
+			["a cylinder code resizes", "\t$Can.shape.height = 1.0\n", [_shape("Can", CylinderShape3D.new())], "PGD0093 Hero moves by Can, a CylinderShape3D"],
+			["a cylinder alone, which code turns on", "\t$Can.disabled = false\n", [_shape("Can", CylinderShape3D.new(), true)], "PGD0093 Hero moves by Can, a CylinderShape3D"],
+			["no shape", "", [], "PGD0093 Hero has no shape. "],
+			["none that's on", "", [_shape("Body", CapsuleShape3D.new(), true)], "PGD0093 Hero has no shape that's on"]]:
+		var walker := _script(walks % of[1])
+		_case("a 3D character with %s is refused" % of[0], _lower(_root([_node(CharacterBody3D.new(), "Hero", walker, of[2])]), [walker]), [], [of[3]])
+	for of: Array in [["a capsule and a cylinder after it", "", [_shape("Body", CapsuleShape3D.new()), _shape("Can", CylinderShape3D.new())], "shape = 2, radius = 0.5, height = 2.0"],
+			["a cylinder code turns on beside its capsule", "\t$Can.disabled = false\n", [_shape("Body", CapsuleShape3D.new()), _shape("Can", CylinderShape3D.new(), true)], "shape = 2, radius = 0.5, height = 2.0"],
+			["a cylinder code swaps for its capsule before it moves", "\t$Can.disabled = true\n\t$Body.disabled = false\n",
+				[_shape("Can", CylinderShape3D.new()), _shape("Body", CapsuleShape3D.new(), true)], "Godot.MovesBy { shapes = [body_0_shape_0, body_0_shape_1] }"]]:
+		var walker := _script(walks % of[1])
+		_case("...and one with %s isn't" % of[0], _lower(_root([_node(CharacterBody3D.new(), "Hero", walker, of[2])]), [walker]), [of[3]])
+	var still := _script("extends SimulatedIdentity\n\n@export var rewind := false" + TICKS + "\tpass\n")
+	_case("...nor one whose script never moves it, and one with none", _lower(_root([_node(CharacterBody3D.new(), "Post", still, [_shape("Can", CylinderShape3D.new())]),
+		_node(CharacterBody3D.new(), "Prop", {}, [])]), [still]), ["Godot.Character3D { "])
+	var made := _script("class_name CaseWalker\n" + walks % "")
+	var maker := _maker("CaseWalker", _node(CharacterBody3D.new(), "CaseWalker", made, [_shape("Can", CylinderShape3D.new())]))
+	_case("...and the root of a scene code makes is said once", _lower(_root([maker[0]]), [made, maker[1]]), [], ["PGD0093 The scene's root moves by Can, a CylinderShape3D"])
 
 
 func _hull() -> ConvexPolygonShape3D:
@@ -253,21 +264,26 @@ func _flat_character() -> void:
 		["PGD0093 Hero starts with 2 shapes on."])
 
 
-func _instantiated() -> void:
-	var crate := _script("class_name CaseCrate\nextends SimulatedRigidBody3D" + TICKS + "\t$Side.disabled = true\n")
-	var made := _node(RigidBody3D.new(), "CaseCrate", crate, [_shape("Side", BoxShape3D.new()), _shape("Top", BoxShape3D.new())])
+# A node whose code instantiates a scene of `made`, a `cls`, and its script
+func _maker(cls: String, made: Node) -> Array:
 	for c: Node in made.get_children():
 		c.owner = made
 	var packed := PackedScene.new()
 	packed.pack(made)
-	var path := "res://tests/case_crate%d.tscn" % cases
+	var path := "res://tests/case_made%d.tscn" % cases
 	ResourceSaver.save(packed, path)
 	made.free()
-	var s := _script("extends SimulatedIdentity\n\n@export var crate: PackedScene\n")
+	var s := _script("extends SimulatedIdentity\n\n@export var scene: PackedScene\n")
 	var maker := _node(Node3D.new(), "Maker", s, [])
-	maker.set("crate", load(path))
-	s.text += TICKS + "\tvar made := crate.instantiate() as CaseCrate\n\tmade.position = Vector3.UP\n\tget_parent().add_child(made)\n"
-	_case("the shapes of a scene code instantiates", _lower(_root([maker]), [crate, s]), [
+	maker.set("scene", load(path))
+	s.text += TICKS + "\tvar one := scene.instantiate() as %s\n\tone.position = Vector3.UP\n\tget_parent().add_child(one)\n" % cls
+	return [maker, s]
+
+
+func _instantiated() -> void:
+	var crate := _script("class_name CaseCrate\nextends SimulatedRigidBody3D" + TICKS + "\t$Side.disabled = true\n")
+	var maker := _maker("CaseCrate", _node(RigidBody3D.new(), "CaseCrate", crate, [_shape("Side", BoxShape3D.new()), _shape("Top", BoxShape3D.new())]))
+	_case("the shapes of a scene code instantiates", _lower(_root([maker[0]]), [crate, maker[1]]), [
 		"var root_shape_0 = Spawn(Box3D.Part { of = root }", "Godot.CollisionShape {  }, GodotPart { root = root, node = 0 }", "root.Send(", "godot_shape_0 = root_shape_0"])
 
 

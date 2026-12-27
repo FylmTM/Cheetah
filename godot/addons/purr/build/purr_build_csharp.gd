@@ -651,7 +651,7 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 	for made in resolved_scenes:
 		diagnostics.append_array(keep_problems(made.nodes, made.path, by_name, true))
 	for made in resolved_scenes:
-		var at_root := {"path": made.path, "class": made["class"], "flat": made.flat, "body": made.body}
+		var at_root := {"path": made.path, "class": made["class"], "flat": made.flat, "body": made.body, "animator_desc": made.get("animator_desc", {})}
 		diagnostics.append_array(shape_problems([at_root] + made.nodes + made.fixed, made.path))
 		diagnostics.append_array(place_problems([at_root.merged({"path": "."}, true)] + made.nodes, made.path, by_name))
 

@@ -680,6 +680,7 @@ namespace Godot
         public Shape3D Shape { get; set; }
         public Transform3D Transform { get; set; } = Transform3D.Identity;
         public Vector3 Motion { get; set; }
+        public float Margin { get; set; }
         public uint CollisionMask { get; set; } = uint.MaxValue;
         public bool CollideWithAreas { get; set; }
         public bool CollideWithBodies { get; set; } = true;
@@ -828,6 +829,7 @@ namespace Godot
         public Shape2D Shape { get; set; }
         public Transform2D Transform { get; set; } = Transform2D.Identity;
         public Vector2 Motion { get; set; }
+        public float Margin { get; set; }
         public uint CollisionMask { get; set; } = uint.MaxValue;
         public bool CollideWithAreas { get; set; }
         public bool CollideWithBodies { get; set; } = true;

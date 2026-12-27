@@ -296,10 +296,21 @@ namespace PurrNet.Cheetah.CSharp
             bool whole = a.IsKind(SyntaxKind.SimpleAssignmentExpression);
             if (!whole && !Calm(part.Expression))
                 return RefuseAt(part.Expression, "PCS0551", $"Store `{Short(part.Expression)}` in a local before changing its `{part.Name}`.");
+            // An array's element is put back whole, so it's written twice, and read before the value is worked out
+            bool element = part.Expression.DescendantNodesAndSelf().Any(at => at is ElementAccessExpressionSyntax);
+            if (element && !Calm(part.Expression))
+                return RefuseAt(part.Expression, "PCS0551", $"Store `{Short(part.Expression)}` in a local before changing its `{part.Name}`.");
+            if (element && !Calm(a.Right))
+                return RefuseAt(a.Right, "PCS0551", $"Store `{Short(a.Right)}` in a local before setting `{Short(part)}` to it.");
             string rect = Expression(part.Expression), to = Expression(a.Right);
             Changes(a.Left, rect);
             if (!whole)
                 to = Expression(part) + " " + a.OperatorToken.Text.TrimEnd('=') + " " + Operand(a.Right, to);
+            if (element)
+            {
+                string with = "RectWith" + Capitalize(name);
+                return rect + " = " + Use(with, $"Rect {with}(Rect was, float2 to) {{ mut var rect = was; {set} return rect; }}\n") + "(" + rect + ", " + to + ")";
+            }
             string helper = "RectSet" + Capitalize(name);
             return Use(helper, $"void {helper}(mut Rect rect, float2 to) {{ {set} }}\n") + "(" + rect + ", " + to + ")";
         }

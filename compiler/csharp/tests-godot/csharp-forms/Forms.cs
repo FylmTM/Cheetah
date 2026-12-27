@@ -11,6 +11,7 @@ public partial class Forms : SimulatedIdentity
     public string Text = "abc";
     public char Last;
     public Rect2 Area;
+    public Rect2[] Areas = new Rect2[3];
     public bool Done;
 
     [Simulate]
@@ -18,6 +19,10 @@ public partial class Forms : SimulatedIdentity
     {
         First = Names.OrderBy(n => n).FirstOrDefault() ?? "";
         if (Text.Length > 0) Last = Text[^1];
+        Text = Names.FirstOrDefault() ?? string.Empty;
+        var built = new System.Text.StringBuilder();
+        built.Append(First);
+        if (built.Length > 0) Last = built[^1];
     }
 
     [Simulate]
@@ -26,6 +31,8 @@ public partial class Forms : SimulatedIdentity
         Area.Position = new Vector2(1f, 2f);
         Area.Size += new Vector2(1f, 0f);
         Area.End = Vector2.One;
+        Areas[1].Position = Area.End;
+        Areas[1].Size += Vector2.One;
     }
 
     [On<Events.Spawned>]

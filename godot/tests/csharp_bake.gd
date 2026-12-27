@@ -337,7 +337,12 @@ func _shapes_3d() -> void:
 	_shape_3d(table, WorldBoundaryShape3D.new()).name = "Edge"
 	_shape_3d(table, ConcavePolygonShape3D.new())
 	n.body = PurrBuild._body(table)
+	# (a script as a C# one is read, whose own property is `Rewind`)
+	var moves := GDScript.new()
+	moves.source_code = "extends CharacterBody3D\n@export var Rewind := false\n"
+	moves.reload()
 	var walker := CharacterBody3D.new()
+	walker.set_script(moves)
 	var can := CollisionShape3D.new()
 	can.name = "Can"
 	can.shape = CylinderShape3D.new()
@@ -348,6 +353,8 @@ func _shapes_3d() -> void:
 			can.free()
 		var bad := PurrBuildCSharp.shape_problems([{"path": "Walker", "class": "Walker", "flat": false, "body": PurrBuild._body(walker)}], "res://walker.tscn")
 		_check("a 3D character with a wrong shape, or none, is refused", bad.size() == 1 and bad[0].code == "PGD0093" and bad[0].message.begins_with(by[0]), str(bad))
+		_check("...but not one its animation's root motion walks", PurrBuildCSharp.shape_problems([{"path": "Walker", "class": "Walker", "flat": false,
+			"body": PurrBuild._body(walker), "animator_desc": {"apply_root_motion": true}}], "").is_empty(), "it is")
 	walker.free()
 	var said := PurrBuildCSharp.shape_problems([n], "res://table.tscn").map(func(p): return "%s %s %s" % [p.code, p.file, p.message])
 	_check("a WorldBoundaryShape3D and a moving triangle mesh: refused, by name", said.size() == 2
