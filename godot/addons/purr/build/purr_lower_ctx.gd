@@ -483,10 +483,10 @@ func block(stmts: Array, depth: int) -> Array:
 				lower.check_name(s)
 				if _emitting():
 					needs.local_sites[s.name] = s
-				var it: Dictionary = s.iter
-				var ranged: bool = it.k == "call" and it.callee.k == "name" and it.callee.id == "range"
+				var it := PurrLowerLists.written(s.iter)
+				var ranged := PurrLowerLists.is_range(it)
 				if ranged and (it.args.is_empty() or it.args.size() > 3):
-					err(it, "PGD0009", "`range` takes an end, a start and an end, or a start, an end and a step: `range(0, 10, 2)`.")
+					err(it, "PGD0009", PurrLowerLists.RANGE_TAKES)
 					continue
 				var r: Array = ["", ""]
 				if not ranged:
@@ -2417,11 +2417,15 @@ func expr(e: Dictionary, target := false) -> Array:
 				items_r.append(r)
 				if elem == "" or (elem == "int" and r[1] == "float"):   # `[1, 2.5]`: floats
 					elem = r[1]
+				elif elem != r[1] and "Enum:" in [elem.left(5), r[1].left(5)] and _number([elem, elem])[1] in ["int", "float"] and _number(r)[1] in ["int", "float"]:
+					elem = "float" if "float" in [elem, r[1]] else "int"   # `[Mood.CHASE, 7]`: ints
 				else:
 					elem = PurrLower.merge_player_type(elem, r[1])
 			var parts := PackedStringArray()
 			for r in items_r:
-				parts.append(_as_player_id(r) if elem == "PlayerID" and r[1] == "int" else r[0])
+				parts.append(_as_player_id(r) if elem == "PlayerID" and r[1] == "int" else (_number(r)[0] if elem in ["int", "float"] else r[0]))
+			e["texts"] = parts   # (PurrLowerLists.sought)
+			e["types"] = PackedStringArray(items_r.map(func(r: Array) -> String: return r[1]))
 			return ["[%s]" % ", ".join(parts), "Array[%s]" % elem]
 		"dictionary":
 			if e.pairs.is_empty():
@@ -2442,6 +2446,17 @@ func expr(e: Dictionary, target := false) -> Array:
 		return ["", ""]
 	err(e, "PGD0013", "Unsupported simulated expression. Move local work to `Simulated.view(func(): ...)` or `_process`.")
 	return ["", ""]
+
+
+# Whether `x + 1 in list` needs its left side worked out ahead: Godot does that first, and Purr's `list.Contains(x + 1)`
+# the list, which tells where a function that one of the two calls changes the other. A variable alone is read last in both
+func _in_order(e: Dictionary) -> bool:
+	if PurrLowerLists.written(e.l).k in ["name", "num", "str", "bool", "null"]:
+		return false
+	if _runs_code(e.r):
+		return not _settled(e.l, {}, [e.r])
+	var list := PurrLowerLists.written(e.r)
+	return list.k == "array" and _runs_code(e.l) and not list.items.all(func(i: Dictionary) -> bool: return _settled(i, {}, [e.l]))
 
 
 func _binary(e: Dictionary) -> Array:
@@ -2466,6 +2481,8 @@ func _binary(e: Dictionary) -> Array:
 			return placed
 	if op == "%" and e.l.k == "str":
 		return _format(e)
+	if op == "in" and PurrLowerLists.is_range(e.r):
+		return PurrLowerLists.in_range(self, e)
 	var truth: bool = op in ["&&", "||"]
 	var l := _truth(expr(e.l), true) if truth else _there(expr(e.l))
 	var from := _ahead.size()
@@ -2473,7 +2490,7 @@ func _binary(e: Dictionary) -> Array:
 	var r := _truth(expr(e.r), true) if truth else _there(expr(e.r))
 	if l[0] == "" or r[0] == "":
 		return ["", ""]
-	if not truth and _put > put:
+	if not truth and (_put > put or op == "in" and _in_order(e)):
 		l = _kept_before(l, e, from, "left")
 	if truth and _ahead.size() > from:   # what the right side needs ahead runs only where the left lets it
 		var both := "both__%d_%d" % [e.line, e.col]
@@ -2509,6 +2526,9 @@ func _binary(e: Dictionary) -> Array:
 		return ["Math.Pow(%s, %s)" % [l[0], r[0]], "float"]
 	if op == "in":
 		if r[1].begins_with("Array["):
+			r = PurrLowerLists.sought(self, e.r, r, e.l, l)
+			if r[0] == "":
+				return r
 			var elem_ctx: String = PurrLower.parse_generic(r[1])[1]
 			if PurrLowerRects.TYPES.has(elem_ctx):
 				return ["(%s >= 0)" % PurrLowerRects.found(self, r[0], elem_ctx, l[0]), "bool"]
@@ -2532,6 +2552,9 @@ func _binary(e: Dictionary) -> Array:
 			return ["%s.Has(%s)" % [r[0], _kept_as(l, k_ctx)], "bool"]
 		if r[1] == "String":
 			return ["%s.Contains(%s)" % [r[0], l[0]], "bool"]
+		if r[1] in ["EmptyArray", "EmptyDictionary"]:
+			err(e.r, "PGD0014", "This is empty, so nothing is ever in it.")
+			return ["", ""]
 		err(e, "PGD0014", "`in` needs an `Array[T]`, `Dictionary[K, V]` or `String`. This is a %s." % r[1])
 		return ["", ""]
 	if op == "%" and l[1] == "String":
@@ -6165,6 +6188,12 @@ func _string_method(e: Dictionary, recv: String, name: String, args: Array, text
 
 
 func _array_method(e: Dictionary, recv: String, arr_type: String, name: String, args: Array, texts: PackedStringArray, recv_node := {}) -> Array:
+	if name in ["has", "find", "rfind", "count"] and args.size() > 0 and not recv_node.is_empty():
+		var held := PurrLowerLists.sought(self, recv_node, [recv, arr_type], e.args[0], args[0])
+		if held[0] == "":
+			return held
+		recv = held[0]
+		arr_type = held[1]
 	var g := PurrLower.parse_generic(arr_type)
 	var elem_ctx: String = g[1]
 	var elem_purr := lower.purr_of_ctx(elem_ctx)

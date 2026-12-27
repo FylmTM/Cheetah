@@ -1,0 +1,135 @@
+class_name ListsInPlace
+extends SimulatedIdentity
+# Lists written right where they're read, and `in range(...)`, each answer added to `said`. lists_in_place.answers has
+# them, and is held to both sides: lower_cases.gd runs this file in Godot, and purrc_e2e_godot_lists_in_place runs its
+# lowered Purr. A function one side of an `in` calls changes what the other reads, which tells the order
+
+enum Mood { WANDER, CHASE = 3, REST }
+
+var said: Array[int] = []
+var hp := 2
+var speed := 2.5
+var team := "red"
+var place := Vector3.UP
+var cell := Vector2i(3, 4)
+var mood := Mood.CHASE
+var tags: Array[int] = [5, 6]
+
+
+func _ready() -> void:
+	Simulated.on(tick, _step)
+
+
+func _step(_delta: float) -> void:
+	if not said.is_empty():
+		return
+	finds()
+	moods()
+	reads()
+	order()
+	ranges()
+
+
+func add(yes: bool) -> void:
+	said.append(1 if yes else 0)
+
+
+func hurt() -> int:
+	hp += 1
+	return hp
+
+
+func finds() -> void:
+	add(hp in [1, 2])
+	add(hp in [3, 4])
+	add(hp not in [3, 4])
+	add(not hp in ([1, 2]))
+	add(speed in [1.0, 2.5])
+	add(team in ["red", "blue"])
+	add(place in [Vector3.ZERO, Vector3.UP])
+	add(cell in [Vector2i(3, 4)])
+	add(true in [hp > 5, speed > 1.0])
+	add([1, 2].has(hp))
+	said.append([4, hp, 2].find(2))
+	said.append([2, hp, 3].count(2))
+	if hp in [7] or hp in [2] and team in ["red"]:
+		add(true)
+	elif hp in [2]:
+		add(false)
+	said.append(10 if hp in [1, 2] else 20)
+	while hp in [2, 3, 4]:
+		hp += 1
+	said.append(hp)
+	hp = 2
+
+
+func moods() -> void:
+	add(mood in [Mood.CHASE, Mood.REST])
+	add(mood in [3, 4])
+	add(mood in [0, Mood.REST])
+	add(hp + 1 in [Mood.CHASE, Mood.REST])
+	add(4 in [Mood.WANDER, 4])
+	said.append([Mood.WANDER, 7][1] + [Mood.REST, 7][0])
+
+
+func reads() -> void:
+	said.append([10, 20, 30][hp])
+	said.append(int([1.0, 2.0][0] / 2 * 10))
+	said.append(int([hp, 0.5][1] * 10))
+	said.append([1, 2, 3].size())
+	said.append([4, 9, hp].max())
+	said.append([3, hp].back())
+	for n in [hp, 5]:
+		said.append(n)
+	for n in (range(3, 5)):
+		said.append(n)
+	for n in ([hp, 6]):
+		said.append(n)
+
+
+func order() -> void:
+	add(hp in [hurt(), 9])
+	said.append(hp)
+	add(hurt() in [hp, 9])
+	add(hurt() in [5, 6])
+	add(hp in [hp, hurt()])
+	add(speed > 9.0 and hp in [hurt()])
+	said.append(hp)
+	add(speed > 1.0 and hp + 1 in [hurt()])
+	said.append(hp)
+	if speed > 9.0:
+		add(true)
+	elif hp in [hurt()]:
+		add(true)
+	else:
+		said.append(hp)
+	while hp + 1 in [hurt()] and hp < 11:
+		said.append(hp)
+	hp = 2
+
+
+func ranges() -> void:
+	add(hp in range(3))
+	add(hp in range(2))
+	add(hp in range(2, 4))
+	add(hp not in range(3, 5))
+	add(not hp in range(0, 3))
+	add(mood in range(3, 5))
+	add(hp in range(0, 10, 2))
+	add(hp in range(1, 10, 2))
+	add(hp in range(8, 0, -3))
+	add(hp in range(8, 2, -3))
+	add(hp in range(9, 0, -3))
+	add(-4 in range(-10, 0, 3))
+	add(-5 in range(-10, 0, 3))
+	for step in [1, 2, 3, -1, -4]:
+		add(hp in range(1, 6, step))
+		add(hp in range(6, 1, step))
+	add(hp in range(tags.size() + 1))
+	add(hp & 1 in range(5 & 3))
+	add(hp + 1 in range(3 if speed > 1.0 else 9))
+	add(hp in range(hurt()))
+	add(hurt() in range(hp, hurt()))
+	said.append(hp)
+	add(hp in range(4) and hp in range(hurt(), 9))
+	said.append(hp)

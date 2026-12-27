@@ -387,6 +387,10 @@ function of your script by name, `items.filter(is_heavy)`, or one a local keeps 
 give every machine the same. `max`, `min`, `pop_front`, `pop_at` and `pick_random` of an empty array give the type's zero
 (`0`, `""`), never `null`.
 
+An array can be written right where it's read: `if hp in [1, 2]:`, `[10, 20, 30][level]`. As in Godot, an array tells an `int`
+from a `float`, so `speed in [1, 2]` of a `float` is refused (`PGD0014`): write `speed in [1.0, 2.0]`. `level in range(1, 5)`
+is asked without making an array.
+
 A method of an `Array` or a `Dictionary` that isn't in the table is refused (`PGD0022`), with where to move it: a view
 or `_process`, where all of Godot's work.
 
@@ -423,7 +427,7 @@ an array, passed to your own functions or changed for another (`PGD0127`).
 :::web
 `T[]`, `Map<K, V>` and `Set<T>`, each with its element type written: `i32[]`, `new Map<PlayerID, i32>()`,
 `new Set<i32>()`. An untyped `[]`, `new Map()` or `new Set()`, `any[]`, a `readonly` list and a list of lists are
-refused (`PTS0001`).
+refused (`PTS0001`). A list read right where it's written needs no type: `if ([1, 2].includes(this.hp))`, `[a, b][i]`.
 
 | Collection | What works |
 |---|---|

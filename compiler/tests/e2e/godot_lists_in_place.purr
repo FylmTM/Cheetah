@@ -1,0 +1,17 @@
+// The match of godot/tests/lower/lists_in_place.gd's lowered Purr (godot_lists_in_place_test.c): one ListsInPlace, whose
+// answers a singleton copies for the test to read
+
+singleton Answers
+{
+    List<int> said;
+}
+
+event(EarlySpawned) Start(with Main)
+{
+    Spawn(ListsInPlace { });
+}
+
+system Copy(ListsInPlace e, mut Answers a)
+{
+    a.said = e.said;
+}
