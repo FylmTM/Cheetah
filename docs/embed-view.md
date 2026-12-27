@@ -53,6 +53,35 @@ purr_view_diff_free(diff);
 purr_view_schema_free(schema);
 ```
 
+## Rooms
+
+A match opened with no port, and one joined by a code, is in a Consensus room: no player hosts it, and it goes on when any of
+them leaves. For a match on the machine of the player who opens it, put `--hosting player` in `purr_embed_desc.argv`.
+`purr_embed_consensus_refusal` says why a game can't have Consensus rooms.
+
+- **In what you release**, rooms need a project's key and a registered build, below.
+- **While you develop**, leave `project_key` out and call `purr_embed_consensus_registers(e, true)` once the embed is made.
+  Its rooms are for testing, last an hour, and need nothing registered. Never do this in a release.
+
+## Building what you ship
+
+Link the game to a PurrNet project (free, on purrnet.dev) and build the release with its public key:
+
+```sh
+# The publisher token, from the project's Relay page. Keep it out of the game and the repository.
+export PURR_CONSENSUS_PUBLISHER_TOKEN=pcp_...
+purr unity game -o build --release --project pk_pub_...   # A native engine; --web, --android, --ios or --linux for another system
+purr web game -o src/game --release --project pk_pub_...  # A page of your own, without @purrnet/vite
+```
+
+This registers the build, which Consensus rooms of a project need, and sends purrnet.dev the simulation and the assets it
+reads, never the engine's own code or art. With that file a match can be played again and its result checked. Without a
+token nothing is built. If purrnet.dev can't be reached or refuses, the build is there, and purr says why and exits with 1.
+
+Give the running game the same key: `purr_embed_desc.project_key`, or `projectKey` in `Simulation.load`.
+Rebuild with `--project` after any change to the simulation, since that is another build. For a build made earlier, use
+`purr register build --project pk_pub_... --platform windows --replay game`.
+
 ## API Surface
 
 | Area | Types & entry points |

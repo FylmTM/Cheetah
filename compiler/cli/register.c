@@ -454,11 +454,78 @@ static int usage(const char *what)
     return 2;
 }
 
+static bool project_ok(const char *project)
+{
+    if (is_key(project, "pk_pub_")) return true;
+    refused("project", "Consensus needs a PurrNet project's public key, pk_pub_ and 64 letters and digits. Copy it from the "
+                       "project's page on purrnet.dev.");
+    return false;
+}
+
+bool purr_register_can(const char *project, const bool fed)
+{
+    if (!project_ok(project)) return false;
+    if (fed || taken[0]) return true;
+    refused("sign-in", "--project registers the build with your PurrNet project, which needs its publisher token. Create one on the "
+                       "project's Relay page on purrnet.dev, set " PUBLISHER " to it and build again.");
+    return false;
+}
+
+// The system a build is for, as --platform says it
+static const char *platform_of(const build_options *opts)
+{
+    if (opts->web) return "web";
+    if (opts->android) return "android";
+    if (opts->ios) return "ios";
+    if (opts->linux_target) return "linux";
+#if defined(_WIN32)
+    return "windows";
+#elif defined(__APPLE__)
+    return "macos";
+#else
+    return "linux";
+#endif
+}
+
+int purr_register_built(const build_options *opts, const char *project, const bool fed)
+{
+    // What `purr register` is given by hand, so there's one way a build is registered
+    const char **argv = malloc((size_t)(2 * opts->define_count + 16) * sizeof *argv);
+    if (!argv) abort();
+    int n = 0;
+    argv[n++] = "purr";
+    argv[n++] = "register";
+    argv[n++] = opts->output;
+    argv[n++] = "--project";
+    argv[n++] = project;
+    argv[n++] = "--platform";
+    argv[n++] = platform_of(opts);
+    argv[n++] = "--replay";
+    argv[n++] = opts->folder;
+    if (opts->unity_assets) {
+        argv[n++] = "--assets";
+        argv[n++] = opts->unity_assets;
+    }
+    if (opts->project_packages) {
+        argv[n++] = "--project-packages";
+        argv[n++] = opts->project_packages;
+    }
+    for (int i = 0; i < opts->define_count; i++) {
+        argv[n++] = "--define";
+        argv[n++] = opts->defines[i];
+    }
+    if (opts->dev) argv[n++] = "--dev";
+    if (fed) argv[n++] = "--token-stdin";
+    const int code = purr_register(n, (char **)argv);
+    free(argv);
+    return code;
+}
+
 int purr_register(const int argc, char **argv)
 {
     registration r = {0};
     const char *built = NULL;
-    bool fed = false;
+    bool fed = false, no_replay = false;
     int result = 2;
     static const char *const platforms[] = {"windows", "macos", "linux", "web", "android", "ios"};
     r.replay_args = malloc((size_t)argc * sizeof *r.replay_args);
@@ -480,6 +547,7 @@ int purr_register(const int argc, char **argv)
             goto done;
         }
         if (strcmp(a, "--token-stdin") == 0) fed = true;
+        else if (strcmp(a, "--no-replay") == 0) no_replay = true;
         else if (strcmp(a, "--dev") == 0) r.replay_args[r.replay_arg_count++] = a;
         else if (names) {
             r.project = value;
@@ -532,12 +600,22 @@ int purr_register(const int argc, char **argv)
         usage("--players goes with a build ID. A built folder says how many players it has");
         goto done;
     }
+    if (r.replay && no_replay) {
+        usage("--replay sends the file the build's matches are checked and watched with, and --no-replay doesn't. Remove one of them");
+        goto done;
+    }
     if (r.replay_arg_count && !r.replay) {
         usage("--assets, --project-packages, --define and --dev go with --replay, the game's folder");
         goto done;
     }
     if (!r.platform && (!id || r.replay)) {
         usage("register needs --platform, the system the game was built for");
+        goto done;
+    }
+    // Rooms open without the file, so its lack would show only once a match can't be checked
+    if (!id && !r.replay && !no_replay) {
+        usage("a built game is registered with the file its matches are checked and watched with. Add `--replay <game folder>`, "
+              "with the --assets, --project-packages, --define and --dev of the game's build, or --no-replay to go without");
         goto done;
     }
 
@@ -547,11 +625,7 @@ int purr_register(const int argc, char **argv)
         say_refused("build", "%s doesn't say which build is in it. Build the game again.", built);
         goto done;
     }
-    if (!is_key(r.project, "pk_pub_")) {
-        refused("project", "Consensus needs a PurrNet project's public key, pk_pub_ and 64 letters and digits. Copy it from the "
-                           "project's page on purrnet.dev.");
-        goto done;
-    }
+    if (!project_ok(r.project)) goto done;
     r.most = strlen(r.players) < 6 ? (unsigned)atoi(r.players) : 99999u;
     if (r.most < LEAST_PLAYERS || r.most > MOST_PLAYERS) {
         say_refused("players", "Consensus takes %d to %d players, and this build is for %s. Set its most players to a number from %d to "

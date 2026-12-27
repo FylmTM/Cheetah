@@ -618,8 +618,8 @@ static void refused(lay_room *r, const int32_t status)
     case 428:
         fail(r, r->named ? "This build isn't registered for Consensus. Play it once in a Unity Editor signed in as a member of the "
                            "project, or build the game there again. Either registers it."
-              : "This build isn't registered for Consensus. Signed in as a member of the project, open a room once from the "
-                "editor or the dev server, or build the game there again. Either registers it.");
+              : "This build isn't registered for Consensus. As a member of the project, open a room once from the editor or the dev "
+                "server, or build the game there again. In an engine of your own, build it with purr's --release --project <public key>.");
         return;
     case 429:
         if (unlinked) {
@@ -1180,7 +1180,7 @@ bool purr_platform_consensus_begin(const purr_consensus_room *want, purr_transpo
         if (r->named) fail(r, "Consensus needs a project outside the editor. Link a free one in Tools/PurrNet/PurrServices and build "
                               "the game again, or set PurrTransport.projectKey to its public key (pk_pub_).");
         else fail(r, "Consensus needs a PurrNet project outside the editor. Link a free one in the editor and build the game again, or "
-                "set Hosting Mode to Player Hosted.");
+                "set Hosting Mode to Player Hosted. In an engine of your own, set project_key, or --hosting player.");
 #endif
         return true;
     }

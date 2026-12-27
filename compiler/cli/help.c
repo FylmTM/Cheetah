@@ -36,18 +36,26 @@ static const command_help commands[] = {
      ".purr, .purrgraph and .tprefab files, C/C++, libraries, and the packages\n"
      "listed in purr.packages. Work files are cached in .purr.\n\n"
      "Example: purr build --distribution --web", BUILD},
-    {"unity", "unity [folder] -o <path> [options]", "Build a game for Unity's Purr package",
-     "Builds into the given path (the project's Library/Purr) the host Unity loads\n"
+    {"unity", "unity [folder] -o <path> [options]", "Build a game for another engine to run",
+     "The build for Unity, Godot, Unreal and an engine of your own (purr/embed.h).\n"
+     "Builds into the given path (Unity's is Library/Purr) the host the engine loads\n"
      "and the game's library, under a new name each time, which a running game\n"
      "swaps in. A build with nothing changed since the last writes nothing. The\n"
-     "game is all of Assets, and C is only built from packages. Godot's and\n"
-     "Unreal's packages build with it too.\n\n"
-     "Example: purr unity Assets -o Library/Purr --assets Assets", UNITY},
+     "game is all of Assets, and C is only built from packages.\n\n"
+     "In your own engine, build what you ship with --release and --project. That\n"
+     "registers it with your PurrNet project and sends the file its matches are\n"
+     "checked with, as the engines' own packages do.\n\n"
+     "Examples: purr unity Assets -o Library/Purr --assets Assets\n"
+     "          purr unity game -o build --release --project pk_pub_...", UNITY},
     {"web", "web [folder] -o <path> [options]", "Build a game for your own web page (Three.js)",
      "Builds the files @purrnet/cheetah loads into the path: game.wasm, its\n"
      "pack, purr.js, and game.js with game.d.ts, the typed module your page\n"
      "imports. Builds once; run it again after changing the game's files.\n\n"
-     "Example: purr web game -o src/game", WEB},
+     "Without @purrnet/vite, build what you publish with --release and --project,\n"
+     "which registers it with your PurrNet project and sends the file its matches\n"
+     "are checked with.\n\n"
+     "Examples: purr web game -o src/game\n"
+     "          purr web game -o src/game --release --project pk_pub_...", WEB},
     {"replay", "replay [folder] --simulation <id> -o <file>", "Make the file a Consensus match is watched with",
      "Builds the match alone, with no views, as one WebAssembly file, which\n"
      "purrnet.dev plays the game's Consensus matches again with. One file does for\n"
@@ -60,8 +68,9 @@ static const command_help commands[] = {
      "Tells purrnet.dev about a build, so Consensus rooms of its PurrNet project\n"
      "run it. Unity, Godot, Unreal and Vite run this when they build or play a\n"
      "game. The folder is the -o of purr unity --release or purr web, which says\n"
-     "which build it is; a build ID needs --players. With --replay, purrnet.dev\n"
-     "also gets the file the build's matches are watched with (purr replay).\n\n"
+     "which build it is; a build ID needs --players. A folder needs --replay,\n"
+     "which sends the file the build's matches are checked and watched with (purr\n"
+     "replay), or --no-replay. purr unity and purr web do all of it with --project.\n\n"
      "Set PURR_CONSENSUS_PUBLISHER_TOKEN to the project's publisher token, or\n"
      "give a sign-in on the input with --token-stdin. Neither is ever printed.\n\n"
      "Prints nothing and exits with 0 once it's registered. Otherwise it exits\n"
@@ -306,7 +315,11 @@ static const argument_help arguments[] = {
      "removed. An Android, iOS or web build's output already is that folder.\n\n"
      "Example: purr unity Assets -o Build --assets Assets --staged Build/staged", UNITY},
     {"--project", "--project <key>", "The PurrNet project a build is registered with",
-     "The project's public key from purrnet.dev, which starts with pk_pub_.", REGISTER},
+     "The project's public key from purrnet.dev, which starts with pk_pub_.\n"
+     "With unity and web, needs --release. Registers the build once it's made and\n"
+     "sends the file its matches are checked and watched with. Needs a token in\n"
+     "PURR_CONSENSUS_PUBLISHER_TOKEN or --token-stdin; without one nothing is built.\n"
+     "If registering fails, the build is there and purr exits with 1.", REGISTER | UNITY | WEB},
     {"--platform", "--platform <system>", "The system a registered build is for",
      "windows, macos, linux, web, android or ios. Only a build ID registered with\n"
      "a sign-in can go without, as an editor's Play does.", REGISTER},
@@ -316,11 +329,14 @@ static const argument_help arguments[] = {
      "Takes the first line of the input: the key of a signed-in account, or a\n"
      "publisher token. A token is never an argument, since every program on the\n"
      "machine can read another's arguments. Without this, purr takes a publisher\n"
-     "token from PURR_CONSENSUS_PUBLISHER_TOKEN.", REGISTER},
-    {"--replay", "--replay <folder>", "Also send the file the build's matches are watched with",
+     "token from PURR_CONSENSUS_PUBLISHER_TOKEN. With unity and web, needs --project.", REGISTER | UNITY | WEB},
+    {"--replay", "--replay <folder>", "Send the file the build's matches are checked and watched with",
      "The game's folder, as purr replay takes it. If purrnet.dev wants the file,\n"
      "purr builds and sends it. Name --assets, --project-packages, --define and\n"
-     "--dev as in the game's build.", REGISTER},
+     "--dev as in the game's build. A built folder needs this or --no-replay.", REGISTER},
+    {"--no-replay", "--no-replay", "Register a built folder without its replay file",
+     "Its rooms open, but purrnet.dev can't check or play its matches again until\n"
+     "the same build is registered with --replay.", REGISTER},
     {"--batch", "--batch", "Fail instead of updating generated C# in Assets",
      "With unity, for Unity's batch mode. If PurrListeners.g.cs (the Inspector's\n"
      "listeners of a simulated script's UnityEvent) is out of date, the build\n"
