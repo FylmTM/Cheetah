@@ -39,7 +39,7 @@ PURR_TEST(handler_queries_keep_structural_changes_deferred_and_parameter_copy_ru
     PURR_CHECK(world.Seen.culled == 2 && world.Seen.stillPresent == 2);
     PURR_CHECK(world.Seen.counts.at[0] == 0 && world.Seen.sums.at[0] == 0);
     PURR_CHECK(world.Seen.destroyed == 2 && world.Seen.destroyedQuery == 30);
-    PURR_CHECK(world.Seen.ownDuring == 5);
+    PURR_CHECK(world.Seen.ownDuring == 15);
     PURR_CHECK(world.Seen.ownAfter == 15 && world.Seen.queryAfter == 15);
     PURR_CHECK(purr_get_Actor(&world, world.Seen.actor).value == 15);
     purr_world_free(&world);

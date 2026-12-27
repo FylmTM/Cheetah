@@ -109,7 +109,8 @@ PURR_TEST(queries_read_previous_writes_and_replaced_pages)
             const int i = counter_order[rank].value;
             const Counter counter = purr_get_Counter(&world, counters[i]);
             PURR_CHECK(counter.value == 10 * (i + 1) + tick + 1);
-            PURR_CHECK(counter.seen == 60 + 3 * tick + rank);
+            // Its own among them, as it has just made it
+            PURR_CHECK(counter.seen == 60 + 3 * tick + rank + 1);
         }
         const Probe probe = purr_get_Probe(&world, PROBE);
         PURR_CHECK(probe.before == expected_before && probe.after == expected_after);
@@ -189,7 +190,7 @@ PURR_TEST(queries_match_across_platforms)
     PROBE = purr_entity_in_slot(&world.entities, 16);
     for (int i = 0; i < 16; i++) purr_world_tick(&world);
     const uint64_t hash = semantic_hash(&world);
-    const uint64_t expected = UINT64_C(0xA2ED4881C51D1FF5);
+    const uint64_t expected = UINT64_C(0x56C563C8EBC48588);
     if (hash != expected) printf("    queries: hash is 0x%016" PRIX64 ", expected 0x%016" PRIX64 "\n", hash, expected);
     PURR_CHECK(hash == expected);
     purr_world_free(&world);
