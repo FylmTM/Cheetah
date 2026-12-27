@@ -9,7 +9,7 @@ public class Unit
     public int hp;
 }
 
-// Methods handed an element of a list that name the list, or change what the element is counted by
+// Methods handed an element of a list that name the list, or a list its number is read from
 public class Camp : SimulatedIdentity
 {
     List<Unit> units = new List<Unit>();
@@ -35,7 +35,7 @@ public class Camp : SimulatedIdentity
     [Simulate]
     void Tick()
     {
-        Next(units[at]); // expect: PCS0536
+        Next(units[at]); // (The number is read before the call, as in C#)
         Next(units[2]);
         Turn(units[order[0]]); // expect: PCS0536
         Turn(units[1]);

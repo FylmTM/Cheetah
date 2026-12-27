@@ -3658,7 +3658,7 @@ foreach(name IN ITEMS identity_messages identity_clock identity_coroutines ident
         identity_other_coroutines identity_inherit_messages identity_other_stops identity_active identity_active_messages
         identity_active_enabled identity_active_helpers identity_active_fields identity_object_uses identity_events identity_events_turned identity_events_unity identity_events_lambdas identity_events_inspector identity_code_fields identity_code_lists identity_late identity_reach_others identity_reach_inline identity_given
         identity_collection_properties identity_reach_properties identity_handed_entity identity_loop_edits identity_effects
-        identity_effects_invoked identity_time_scale data_states)
+        identity_effects_invoked identity_time_scale data_states data_states_list)
     string(REPLACE "_" "-" folder "${name}")
     configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/${folder}/${folder}.purr.expected"
         "${CMAKE_CURRENT_BINARY_DIR}/csharp_run/${name}.purr" COPYONLY)

@@ -504,7 +504,13 @@ namespace PurrNet.Cheetah.CSharp
                     var syntax = next.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax();
                     if (syntax == null)
                         continue; // .NET's and the engine's own
-                    if (next.IsAbstract || (next.IsVirtual || next.IsOverride) && !next.IsSealed && !next.ContainingType.IsSealed)
+                    // A virtual method of a value's: whichever class of the game's the value is, it runs one of these
+                    if (!IsIdentity(next.ContainingType) && KeptFamily(next.ContainingType) is Family family && family.SlotOf.TryGetValue(next, out var slot))
+                    {
+                        foreach (var over in family.SlotOf.Where(o => Same(o.Value, slot)).Select(o => o.Key))
+                            left.Enqueue(over);
+                    }
+                    else if (next.IsAbstract || (next.IsVirtual || next.IsOverride) && !next.IsSealed && !next.ContainingType.IsSealed)
                         return unknown;
                     model = ModelOf(syntax.SyntaxTree);
                     foreach (var n in syntax.DescendantNodes())
@@ -936,6 +942,7 @@ namespace PurrNet.Cheetah.CSharp
 
         sealed class DataTake
         {
+            public bool NumberKept; // What the statement runs changes a number the element is found by, which is kept from before it
             public readonly List<DataStep> Steps = new List<DataStep>();    // From what is written to where it is kept
             public readonly List<DataStep> Taken = new List<DataStep>();    // The elements taken out, the innermost first
             public ExpressionSyntax Target;
@@ -1204,8 +1211,12 @@ namespace PurrNet.Cheetah.CSharp
             // (A list the method was handed can be any its own class names too)
             var lent = holders.OfType<IParameterSymbol>().Any(p => IsShared(p.Type)) ? ((outer.Each ? outer.Alias.Type : model.GetTypeInfo(outer.Element).Type) as INamedTypeSymbol)?.OriginalDefinition : null;
             // The list named, the number of the element written; and any way to such a list, for one that was handed over
+            bool renumbered(SyntaxNode n) => n is SimpleNameSyntax && !Counted(n) && model.GetSymbolInfo(n).Symbol is ISymbol named && counting.Contains(named)
+                && Writes(n.Ancestors().First(a => a is StatementSyntax || a is ArrowExpressionClauseSyntax || a is MemberDeclarationSyntax)).Any(w => w.Span.Contains(n.Span));
+            // `states[state].Tick(this)`, whose method goes to another state: the number is read once, before the call, as in C#
+            bool plain = !plan.Taken.Where(step => !step.Each).SelectMany(step => step.Element.DescendantNodesAndSelf()).Any(n => n.IsKind(SyntaxKind.IndexExpression));
             bool touched(SyntaxNode n) => n is SimpleNameSyntax && !Counted(n) && model.GetSymbolInfo(n).Symbol is ISymbol named
-                && (held.Contains(named) || counting.Contains(named) && (IsShared(model.GetTypeInfo(n).Type) || Writes(n.Ancestors().First(a => a is StatementSyntax || a is ArrowExpressionClauseSyntax || a is MemberDeclarationSyntax)).Any(w => w.Span.Contains(n.Span)))
+                && (held.Contains(named) || counting.Contains(named) && (IsShared(model.GetTypeInfo(n).Type) || !plain && renumbered(n))
                     || lent != null && OtherWay(n, lent) && !(RootOf((ExpressionSyntax)n) is IParameterSymbol));
             foreach (var call in e.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>())
             {
@@ -1215,10 +1226,13 @@ namespace PurrNet.Cheetah.CSharp
                     // (`Step(units[at])`, whose method has the list or the index to itself as well)
                     plan.Refused = uses != call && call.ArgumentList.Span.Contains(target.Span)
                         ? $"`{method.Name}` changes the element it's given and also uses `{uses}`. Pass the index instead, and change `{list}[index]` in `{method.Name}`."
+                        : uses != call && call.Expression.Span.Contains(target.Span)
+                        ? $"`{Brief(call)}` changes an element of `{list}` and also uses `{list}`, at `{Brief(uses.Ancestors().FirstOrDefault(s => s is ExpressionSyntax && (s.Parent is ExpressionStatementSyntax || s.Parent is ArrowExpressionClauseSyntax) || s is StatementSyntax && !(s is BlockSyntax)) ?? uses)}`. Do that after the call instead."
                         : $"`{Brief(call)}` can read `{list}` while this statement changes it. Call `{method.Name}` in its own statement first, then use the result.";
                     plan.At = call;
                     return;
                 }
+                plan.NumberKept |= model.GetSymbolInfo(call).Symbol is IMethodSymbol moves && ReachesEntities(moves) && RunsThrough(moves, renumbered, call) != null;
             }
         }
 
@@ -1259,9 +1273,20 @@ namespace PurrNet.Cheetah.CSharp
                 // element that stays in its list
                 if (step.Alias != null && !step.Each || !plan.Taken.Contains(step))
                     continue;
+                var numbers = new List<ExpressionSyntax>();
+                if (plan.NumberKept && !step.Each)
+                    foreach (var number in Chain(step.Element).OfType<ElementAccessExpressionSyntax>().SelectMany(e => e.ArgumentList.Arguments).Select(a => a.Expression).Where(n => !(n is LiteralExpressionSyntax)))
+                    {
+                        string index = Unused(at, "index", names);
+                        Line(depth, "var " + index + " = " + Expression(number) + ";");
+                        dataTaken[number] = index;
+                        numbers.Add(number);
+                    }
                 string place = step.Each ? Listed(dataLoops[step.Alias].Source) + "[" + dataLoops[step.Alias].Number + "]" : Expression(step.Element);
                 var named = step.Each ? step.Alias : i > 0 && plan.Steps[i - 1].Alias != null && !plan.Steps[i - 1].Each && dataAliases[plan.Steps[i - 1].Alias] == step.Element ? plan.Steps[i - 1].Alias : null;
                 string name = braced && named != null && names.Add(named.Name) ? named.Name : Unused(at, "taken", names);
+                foreach (var number in numbers)
+                    dataTaken.Remove(number);
                 Line(depth, "mut var " + name + " = " + place + ";");
                 back.Insert(0, (step.Each ? null : KeyHeld(at, step.Element, named)) + place + " = " + name + ";");
                 if (step.Each)

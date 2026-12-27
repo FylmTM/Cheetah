@@ -1,0 +1,108 @@
+settings
+{
+    title = "States in a list";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Wolf);
+}
+
+component Wolf
+{
+    List<WolfState> states = [WolfState { kind = 1 }, WolfState { kind = 2 }];
+    Map<int, WolfState> byId = [0: WolfState { kind = 1 }, 1: WolfState { kind = 2 }];
+    int state;
+    int entered;
+    int speed;
+}
+
+[Tick]
+system Wolf_Think(mut Wolf wolf)
+{
+    {
+        var index = wolf.state;
+        mut var taken = wolf.states[index];
+        taken.Tick(wolf);
+        wolf.states[index] = taken;
+    }
+    if (wolf.state != wolf.entered)
+    {
+        wolf.entered = wolf.state;
+        {
+            mut var taken = wolf.states[wolf.state];
+            taken.Enter(wolf);
+            wolf.states[wolf.state] = taken;
+        }
+    }
+}
+
+[Tick]
+system Wolf_Named(mut Wolf wolf)
+{
+    {
+        var index = wolf.state;
+        mut var now = wolf.states[index];
+        now.Tick(wolf);
+        wolf.states[index] = now;
+    }
+    {
+        var index = wolf.state;
+        mut var taken = wolf.byId[index];
+        taken.Tick(wolf);
+        wolf.byId[index] = taken;
+    }
+}
+
+struct WolfState
+{
+    int kind;
+    int ticks;
+    int hunts;
+
+    mut void WolfState_Enter(mut Wolf wolf)
+    {
+        ticks = 0;
+    }
+
+    mut void Prowl_Tick(mut Wolf wolf)
+    {
+        ticks++;
+        if (ticks >= 3) wolf.state = 1;
+    }
+
+    mut void Hunt_Enter(mut Wolf wolf)
+    {
+        WolfState_Enter(wolf);
+        hunts++;
+        wolf.speed = 6 + hunts;
+    }
+
+    mut void Hunt_Tick(mut Wolf wolf)
+    {
+        ticks++;
+        if (ticks >= 2) Wolf_Rest() with wolf;
+    }
+
+    mut void Enter(mut Wolf wolf)
+    {
+        if (kind == 1) WolfState_Enter(wolf);
+        else if (kind == 2) Hunt_Enter(wolf);
+    }
+
+    mut void Tick(mut Wolf wolf)
+    {
+        if (kind == 1) Prowl_Tick(wolf);
+        else if (kind == 2) Hunt_Tick(wolf);
+    }
+}
+
+void Wolf_Rest() given (mut Wolf wolf)
+{
+    wolf.state = 0;
+    wolf.speed = 0;
+}
