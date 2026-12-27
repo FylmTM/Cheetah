@@ -128,14 +128,19 @@ public class Lobby : MonoBehaviour
     public void Leave() => Session.Leave();                // leave it
     public void Alone() => Session.Start();                // a match of this machine's own again, as Play starts one
 
-    void Update()
+    void OnEnable()
     {
-        if (PurrRunner.current != null) room.text = PurrRunner.current.room;   // what others join with
+        Session.RoomChanged += Show;
+        Show(PurrRunner.current != null ? PurrRunner.current.room : "");   // it may be in a room already
     }
+
+    void OnDisable() => Session.RoomChanged -= Show;
+
+    void Show(string code) => room.text = code;            // what others join with
 }
 ```
 
-The room is empty until the match is open: show it every frame, not on the line after the call. Or await the call, below.
+The room is empty until the match is open: show it as it changes, not on the line after the call. Or await the call, below.
 
 `PurrRunner.current.room` is the room in plain C#. A `[View]` method or an `[On<T>, Local]` handler reads it as
 `Session.room`. The package's **Host and Join** sample (Package Manager > PurrNet Cheetah > Samples) is a menu of

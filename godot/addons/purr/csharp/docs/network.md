@@ -42,11 +42,14 @@ public partial class Lobby : Control
     public void Leave() => Session.Leave();                     // leave it
     public void Alone() => Session.Start();                     // a match of this machine's own again, as Play starts one
 
-    public override void _Process(double delta) => GetNode<Label>("Room").Text = Session.Room;   // what others join with
+    public override void _Ready() => Session.RoomChanged += Show;
+    public override void _ExitTree() => Session.RoomChanged -= Show;
+
+    void Show(string room) => GetNode<Label>("Room").Text = room;   // what others join with
 }
 ```
 
-The room is empty until the match is open: show it every frame, not on the line after the call. Or await the call, below.
+The room is empty until the match is open: show it as it changes, not on the line after the call. Or await the call, below.
 
 ### Know how a join went
 

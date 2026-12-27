@@ -174,15 +174,25 @@ public class Lobby : MonoBehaviour
     public void Leave() => Session.Leave();                // leave it
     public void Alone() => Session.Start();                // a match of this machine's own again, as Play starts one
 
-    void Update()
+    void OnEnable()
     {
-        if (PurrRunner.current != null) room.text = PurrRunner.current.room;   // what others join with
+        Session.RoomChanged += Show;
+        Show(PurrRunner.current != null ? PurrRunner.current.room : "");   // it may be in a room already
     }
+
+    void OnDisable() => Session.RoomChanged -= Show;
+
+    void Show(string code) => room.text = code;            // what others join with
 }
 ```
 
 ```gdscript godot file=lobby.gd project=menu
 extends Control
+
+
+func _ready() -> void:
+	Session.room_changed.connect(func(room: String) -> void:
+		($Room as Label).text = room)               # what others join with
 
 
 func _on_host_pressed() -> void:
@@ -203,10 +213,6 @@ func _on_leave_pressed() -> void:
 
 func _on_alone_pressed() -> void:
 	Session.start()                                 # a match of this machine's own again, as Play starts one
-
-
-func _process(_delta: float) -> void:
-	($Room as Label).text = Session.room            # what others join with
 ```
 
 ```csharp godot-csharp file=Lobby.cs project=menu
@@ -223,7 +229,10 @@ public partial class Lobby : Control
     public void Leave() => Session.Leave();                     // leave it
     public void Alone() => Session.Start();                     // a match of this machine's own again, as Play starts one
 
-    public override void _Process(double delta) => GetNode<Label>("Room").Text = Session.Room;   // what others join with
+    public override void _Ready() => Session.RoomChanged += Show;
+    public override void _ExitTree() => Session.RoomChanged -= Show;
+
+    void Show(string room) => GetNode<Label>("Room").Text = room;   // what others join with
 }
 ```
 
@@ -238,11 +247,7 @@ document.querySelector("#join")!.addEventListener("click", () => Session.join(co
 document.querySelector("#leave")!.addEventListener("click", () => Session.leave());        // leave it
 document.querySelector("#alone")!.addEventListener("click", () => Session.start());        // a match of this page's own again
 
-function show() {
-    room.textContent = Session.room;               // what others join with
-    requestAnimationFrame(show);
-}
-requestAnimationFrame(show);
+Session.onRoomChanged(code => { room.textContent = code; });   // what others join with
 ```
 
 ```cpp unreal file=LobbyWidget.h project=menu
@@ -263,22 +268,25 @@ class ULobbyWidget : public UUserWidget
 
 	UPurrMatch* Match() const { return GetGameInstance()->GetSubsystem<UPurrMatch>(); }
 
+	virtual void NativeConstruct() override
+	{
+		Super::NativeConstruct();
+		Match()->OnRoomChanged.AddUniqueDynamic(this, &ULobbyWidget::Show);
+		Show(Match()->GetRoom());    // it may be in a room already
+	}
+
+	UFUNCTION() void Show(const FString& Code) { Room->SetText(FText::FromString(Code)); }    // what others join with
+
 public:
 	UFUNCTION(BlueprintCallable) void Host() { Match()->Open(); }                                // others can join, by the room code shown below
 	UFUNCTION(BlueprintCallable) void JoinRoom(const FString& Code) { Match()->Join(Code); }     // join the match with that code
 	UFUNCTION(BlueprintCallable) void Direct(const FString& Address) { Match()->ConnectTo(Address); }    // join a machine at that address, like "192.168.1.20"
 	UFUNCTION(BlueprintCallable) void Leave() { Match()->Leave(); }                              // leave it
 	UFUNCTION(BlueprintCallable) void Alone() { Match()->Start(FString()); }                     // a match of this machine's own again, as Play starts one
-
-	virtual void NativeTick(const FGeometry& Geometry, float DeltaTime) override
-	{
-		Super::NativeTick(Geometry, DeltaTime);
-		Room->SetText(FText::FromString(Match()->GetRoom()));    // what others join with
-	}
 };
 ```
 
-The room is empty until the match is open: show it every frame, not on the line after the call. Or await the call, below.
+The room is empty until the match is open: show it as it changes, not on the line after the call. Or await the call, below.
 
 :::unreal
 A C++ widget needs Unreal's UI module: add `PublicDependencyModuleNames.Add("UMG");` to your game module's `Build.cs`.

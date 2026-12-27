@@ -32,6 +32,11 @@ joins theirs and leaves. These are plain calls, made from a menu's buttons:
 extends Control
 
 
+func _ready() -> void:
+	Session.room_changed.connect(func(room: String) -> void:
+		($Room as Label).text = room)               # what others join with
+
+
 func _on_host_pressed() -> void:
 	Session.open(7777)                              # others can join, by its code or on UDP port 7777
 
@@ -50,13 +55,9 @@ func _on_leave_pressed() -> void:
 
 func _on_alone_pressed() -> void:
 	Session.start()                                 # a match of this machine's own again, as Play starts one
-
-
-func _process(_delta: float) -> void:
-	($Room as Label).text = Session.room            # what others join with
 ```
 
-The room is empty until the match is open: show it every frame, not on the line after the call. Or await the call, below.
+The room is empty until the match is open: show it as it changes, not on the line after the call. Or await the call, below.
 
 ### Know how a join went
 

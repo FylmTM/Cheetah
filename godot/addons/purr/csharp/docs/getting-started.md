@@ -186,10 +186,20 @@ public partial class Menu : CanvasLayer
         box.AddChild(code);
         AddButton(box, "Host", () => Session.Open());
         AddButton(box, "Join", () => Session.Join(code.Text.StripEdges()));
+        Session.RoomChanged += Opened;
         Session.Disconnected += Gone;
     }
 
-    public override void _ExitTree() => Session.Disconnected -= Gone;
+    public override void _ExitTree()
+    {
+        Session.RoomChanged -= Opened;
+        Session.Disconnected -= Gone;
+    }
+
+    void Opened(string room)
+    {
+        if (room != "") line.Text = "Room: " + room;
+    }
 
     void Gone(DisconnectReason reason, string message) => line.Text = message;
 
@@ -198,11 +208,6 @@ public partial class Menu : CanvasLayer
         var button = new Button { Text = text, FocusMode = Control.FocusModeEnum.None };   // The arrow keys stay the cube's
         button.Pressed += pressed;
         box.AddChild(button);
-    }
-
-    public override void _Process(double delta)
-    {
-        if (Session.Room != "") line.Text = "Room: " + Session.Room;
     }
 }
 ```

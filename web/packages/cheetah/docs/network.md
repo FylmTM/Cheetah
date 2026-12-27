@@ -23,14 +23,10 @@ document.querySelector("#join")!.addEventListener("click", () => Session.join(co
 document.querySelector("#leave")!.addEventListener("click", () => Session.leave());        // leave it
 document.querySelector("#alone")!.addEventListener("click", () => Session.start());        // a match of this page's own again
 
-function show() {
-    room.textContent = Session.room;               // what others join with
-    requestAnimationFrame(show);
-}
-requestAnimationFrame(show);
+Session.onRoomChanged(code => { room.textContent = code; });   // what others join with
 ```
 
-The room is empty until the match is open: show it every frame, not on the line after the call. Or await the call, below.
+The room is empty until the match is open: show it as it changes, not on the line after the call. Or await the call, below.
 
 ### Know how a join went
 

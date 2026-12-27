@@ -145,6 +145,9 @@ func _run() -> void:
 		Session.join("127.0.0.1:%d" % PORT)
 	if not await _wait("the other player's cube didn't come", func() -> bool: return _cubes().size() == 2):
 		return
+	var line: Label = current_scene.get_node("Menu").find_children("*", "Label", true, false)[0]
+	if not await _wait("the menu didn't show the room", func() -> bool: return Session.room != "" and line.text == "Room: " + Session.room):
+		return
 	print("ok: two")
 	# Each stays until the other has seen both too
 	var leave := Time.get_ticks_msec() + 3000

@@ -143,7 +143,7 @@ document.body.append(menu);
 Session.onDisconnected(({ reason, message }) => {
     line.textContent = message || (reason === "server-left" ? "The host left." : "Disconnected: " + reason);
 });
-setInterval(() => { if (Session.room !== "") line.textContent = "Room: " + Session.room; }, 250);
+Session.onRoomChanged(room => { if (room !== "") line.textContent = "Room: " + room; });
 
 function button(text: string, pressed: () => void): HTMLButtonElement {
     const b = document.createElement("button");

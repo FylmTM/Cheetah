@@ -137,6 +137,9 @@ func _ready() -> void:
 	_button(box, "Join", func() -> void: Session.join(_code.text.strip_edges()))
 	if OS.has_feature("web"):
 		_button(box, "Copy Invite", _copy_invite)
+	Session.room_changed.connect(func(room: String) -> void:
+		if room != "":
+			_line.text = "Room: " + room)
 	Session.disconnected.connect(func(_reason: Session.Reason, message: String) -> void: _line.text = message)
 
 
@@ -152,11 +155,6 @@ func _copy_invite() -> void:
 	if Session.room != "":
 		var page: String = JavaScriptBridge.eval("location.origin + location.pathname")
 		DisplayServer.clipboard_set(page + "?join=" + Session.room)
-
-
-func _process(_delta: float) -> void:
-	if Session.room != "":
-		_line.text = "Room: " + Session.room
 ```
 
 It isn't simulated code, so it isn't part of the match: it runs on this machine alone. To know how a join went, you can also
