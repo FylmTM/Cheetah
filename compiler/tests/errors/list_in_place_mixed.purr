@@ -1,0 +1,4 @@
+// expect: this list holds int, not string
+scene Main { }
+component T { int n; }
+system S(mut T t) { if ([1, "one"].Contains(t.n)) t.n = 1; }

@@ -1,0 +1,224 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+enum ListsInPlace_Mood { WANDER = 0, CHASE = 3, REST = 4 }
+
+component ListsInPlace
+{
+    List<int> said;
+    int hp = 2;
+    float speed = 2.5;
+    string team = "red";
+    float3 place = float3(0, 1, 0);
+    int2 cell = int2(3, 4);
+    ListsInPlace_Mood mood = ListsInPlace_Mood.CHASE;
+    List<int> tags = [5, 6];
+}
+
+[Tick]
+system ListsInPlace__step(ListsInPlace listsInPlace)
+{
+    if (!(listsInPlace.said.count == 0))
+    {
+        return;
+    }
+    ListsInPlace_finds();
+    ListsInPlace_moods();
+    ListsInPlace_reads();
+    ListsInPlace_order();
+    ListsInPlace_ranges();
+}
+
+void ListsInPlace_add(bool yes) given (mut ListsInPlace listsInPlace)
+{
+    listsInPlace.said.Add((yes ? 1 : 0));
+}
+
+int ListsInPlace_hurt() given (mut ListsInPlace listsInPlace)
+{
+    listsInPlace.hp += 1;
+    return listsInPlace.hp;
+}
+
+void ListsInPlace_finds() given (mut ListsInPlace listsInPlace)
+{
+    ListsInPlace_add([1, 2].Contains(listsInPlace.hp));
+    ListsInPlace_add([3, 4].Contains(listsInPlace.hp));
+    ListsInPlace_add(!([3, 4].Contains(listsInPlace.hp)));
+    ListsInPlace_add(!([1, 2]).Contains(listsInPlace.hp));
+    ListsInPlace_add([1.0, 2.5].Contains(listsInPlace.speed));
+    ListsInPlace_add(["red", "blue"].Contains(listsInPlace.team));
+    ListsInPlace_add([float3(0, 0, 0), float3(0, 1, 0)].Contains(listsInPlace.place));
+    ListsInPlace_add([int2(3, 4)].Contains(listsInPlace.cell));
+    ListsInPlace_add([listsInPlace.hp > 5, listsInPlace.speed > 1.0].Contains(true));
+    ListsInPlace_add([1, 2].Contains(listsInPlace.hp));
+    listsInPlace.said.Add([4, listsInPlace.hp, 2].IndexOf(2));
+    listsInPlace.said.Add(Godot.CountOf_int([2, listsInPlace.hp, 3], 2));
+    if ([7].Contains(listsInPlace.hp) || [2].Contains(listsInPlace.hp) && ["red"].Contains(listsInPlace.team))
+    {
+        ListsInPlace_add(true);
+    }
+    else if ([2].Contains(listsInPlace.hp))
+    {
+        ListsInPlace_add(false);
+    }
+    listsInPlace.said.Add(([1, 2].Contains(listsInPlace.hp) ? 10 : 20));
+    while ([2, 3, 4].Contains(listsInPlace.hp))
+    {
+        listsInPlace.hp += 1;
+    }
+    listsInPlace.said.Add(listsInPlace.hp);
+    listsInPlace.hp = 2;
+}
+
+void ListsInPlace_moods() given (mut ListsInPlace listsInPlace)
+{
+    ListsInPlace_add([ListsInPlace_Mood.CHASE, ListsInPlace_Mood.REST].Contains(listsInPlace.mood));
+    ListsInPlace_add([3, 4].Contains(int(listsInPlace.mood)));
+    ListsInPlace_add([0, int(ListsInPlace_Mood.REST)].Contains(int(listsInPlace.mood)));
+    ListsInPlace_add([ListsInPlace_Mood.CHASE, ListsInPlace_Mood.REST].Contains(ListsInPlace_Mood(listsInPlace.hp + 1)));
+    ListsInPlace_add([int(ListsInPlace_Mood.WANDER), 4].Contains(4));
+    listsInPlace.said.Add([int(ListsInPlace_Mood.WANDER), 7][1] + [int(ListsInPlace_Mood.REST), 7][0]);
+}
+
+void ListsInPlace_reads() given (mut ListsInPlace listsInPlace)
+{
+    listsInPlace.said.Add([10, 20, 30][listsInPlace.hp]);
+    listsInPlace.said.Add(int([1.0, 2.0][0] / 2 * 10));
+    listsInPlace.said.Add(int([listsInPlace.hp, 0.5][1] * 10));
+    listsInPlace.said.Add([1, 2, 3].count);
+    listsInPlace.said.Add(Godot.Most_int([4, 9, listsInPlace.hp]));
+    listsInPlace.said.Add([3, listsInPlace.hp][[3, listsInPlace.hp].count - 1]);
+    List<int> n__in_82 = [listsInPlace.hp, 5];
+    foreach (var n in n__in_82)
+    {
+        listsInPlace.said.Add(n);
+    }
+    for (mut int n = 3; n < 5; n++)
+    {
+        listsInPlace.said.Add(n);
+    }
+    List<int> n__in_86 = [listsInPlace.hp, 6];
+    foreach (var n in n__in_86)
+    {
+        listsInPlace.said.Add(n);
+    }
+}
+
+void ListsInPlace_order() given (mut ListsInPlace listsInPlace)
+{
+    ListsInPlace_add([ListsInPlace_hurt(), 9].Contains(listsInPlace.hp));
+    listsInPlace.said.Add(listsInPlace.hp);
+    int left__93_13 = ListsInPlace_hurt();
+    ListsInPlace_add([listsInPlace.hp, 9].Contains(left__93_13));
+    ListsInPlace_add([5, 6].Contains(ListsInPlace_hurt()));
+    ListsInPlace_add([listsInPlace.hp, ListsInPlace_hurt()].Contains(listsInPlace.hp));
+    ListsInPlace_add(listsInPlace.speed > 9.0 && [ListsInPlace_hurt()].Contains(listsInPlace.hp));
+    listsInPlace.said.Add(listsInPlace.hp);
+    mut bool both__98_18 = listsInPlace.speed > 1.0;
+    if (both__98_18)
+    {
+        int left__98_29 = listsInPlace.hp + 1;
+        both__98_18 = [ListsInPlace_hurt()].Contains(left__98_29);
+    }
+    ListsInPlace_add(both__98_18);
+    listsInPlace.said.Add(listsInPlace.hp);
+    if (listsInPlace.speed > 9.0)
+    {
+        ListsInPlace_add(true);
+    }
+    else if ([ListsInPlace_hurt()].Contains(listsInPlace.hp))
+    {
+        ListsInPlace_add(true);
+    }
+    else
+    {
+        listsInPlace.said.Add(listsInPlace.hp);
+    }
+    while (true)
+    {
+        int left__106_15 = listsInPlace.hp + 1;
+        if (!([ListsInPlace_hurt()].Contains(left__106_15) && listsInPlace.hp < 11)) break;
+        listsInPlace.said.Add(listsInPlace.hp);
+    }
+    listsInPlace.hp = 2;
+}
+
+void ListsInPlace_ranges() given (mut ListsInPlace listsInPlace)
+{
+    ListsInPlace_add((listsInPlace.hp >= 0 && listsInPlace.hp < 3));
+    ListsInPlace_add((listsInPlace.hp >= 0 && listsInPlace.hp < 2));
+    ListsInPlace_add((listsInPlace.hp >= 2 && listsInPlace.hp < 4));
+    ListsInPlace_add(!((listsInPlace.hp >= 3 && listsInPlace.hp < 5)));
+    ListsInPlace_add(!(listsInPlace.hp >= 0 && listsInPlace.hp < 3));
+    mut int ranged__117_6 = int(listsInPlace.mood);
+    ListsInPlace_add((ranged__117_6 >= 3 && ranged__117_6 < 5));
+    ListsInPlace_add((listsInPlace.hp >= 0 && listsInPlace.hp < 10 && listsInPlace.hp % 2 == 0));
+    ListsInPlace_add((listsInPlace.hp >= 1 && listsInPlace.hp < 10 && (listsInPlace.hp - 1) % 2 == 0));
+    ListsInPlace_add((listsInPlace.hp <= 8 && listsInPlace.hp > 0 && (listsInPlace.hp - 8) % -3 == 0));
+    ListsInPlace_add((listsInPlace.hp <= 8 && listsInPlace.hp > 2 && (listsInPlace.hp - 8) % -3 == 0));
+    ListsInPlace_add((listsInPlace.hp <= 9 && listsInPlace.hp > 0 && (listsInPlace.hp - 9) % -3 == 0));
+    ListsInPlace_add((-4 >= -10 && -4 < 0 && (-4 - -10) % 3 == 0));
+    ListsInPlace_add((-5 >= -10 && -5 < 0 && (-5 - -10) % 3 == 0));
+    List<int> step__in_125 = [1, 2, 3, -1, -4];
+    foreach (var step in step__in_125)
+    {
+        ListsInPlace_add(((step > 0 ? listsInPlace.hp >= 1 && listsInPlace.hp < 6 : step < 0 && listsInPlace.hp <= 1 && listsInPlace.hp > 6) && (listsInPlace.hp - 1) % step == 0));
+        ListsInPlace_add(((step > 0 ? listsInPlace.hp >= 6 && listsInPlace.hp < 1 : step < 0 && listsInPlace.hp <= 6 && listsInPlace.hp > 1) && (listsInPlace.hp - 6) % step == 0));
+    }
+    ListsInPlace_add((listsInPlace.hp >= 0 && listsInPlace.hp < (listsInPlace.tags.count + 1)));
+    mut int ranged__129_9 = (listsInPlace.hp & 1);
+    mut int ranged__129_24 = (5 & 3);
+    ListsInPlace_add((ranged__129_9 >= 0 && ranged__129_9 < ranged__129_24));
+    mut int ranged__130_24 = (listsInPlace.speed > 1.0 ? 3 : 9);
+    ListsInPlace_add(((listsInPlace.hp + 1) >= 0 && (listsInPlace.hp + 1) < ranged__130_24));
+    mut int ranged__131_18 = ListsInPlace_hurt();
+    ListsInPlace_add((listsInPlace.hp >= 0 && listsInPlace.hp < ranged__131_18));
+    mut int ranged__132_6 = ListsInPlace_hurt();
+    mut int ranged__132_26 = ListsInPlace_hurt();
+    ListsInPlace_add((ranged__132_6 >= listsInPlace.hp && ranged__132_6 < ranged__132_26));
+    listsInPlace.said.Add(listsInPlace.hp);
+    mut bool both__134_21 = (listsInPlace.hp >= 0 && listsInPlace.hp < 4);
+    if (both__134_21)
+    {
+        mut int ranged__134_37 = ListsInPlace_hurt();
+        both__134_21 = (listsInPlace.hp >= ranged__134_37 && listsInPlace.hp < 9);
+    }
+    ListsInPlace_add(both__134_21);
+    listsInPlace.said.Add(listsInPlace.hp);
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// What the scripts call of Godot's nodes, on another entity
+namespace Godot
+{
+    int CountOf_int(List<int> list, int what)
+    {
+        mut int n = 0;
+        foreach (var one in list) if (one == what) n += 1;
+        return n;
+    }
+    int Most_int(List<int> list)
+    {
+        if (list.count == 0) return default;
+        mut int b = list[0];
+        foreach (var a in list) if (a > b) b = a;
+        return b;
+    }
+}

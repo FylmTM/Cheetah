@@ -3188,6 +3188,7 @@ static bool equatable(const type t)
 }
 
 static type check_list_literal(checker *c, expr *e, type want, bool checked);
+static type check_read(checker *c, expr *e, bool set);
 static type check_list_method(checker *c, expr *e, type list);
 static type check_map_method(checker *c, expr *e, type map);
 static bool always_returns(const stmt *s);
@@ -10205,7 +10206,7 @@ static type check_method(checker *c, expr *e)
         return T_ERR;
     }
 
-    const type obj = check_expr(c, e->object);
+    const type obj = check_read(c, e->object, str_eq_c(e->name, "Has"));
     // A value of the game's type: its method's call says it (refuse_type_args), or picks the generic one
     if (stray_type_arg && !named_receiver && !(obj.kind == TY_ENTITY && str_eq_c(e->name, "PatchVisibility"))
         && !(obj.kind == TY_LIST && e->block && (str_eq_c(e->name, "Select") || str_eq_c(e->name, "Fold")))
@@ -11577,7 +11578,7 @@ static type check_member(checker *c, expr *e)
     c->device_whole_ok = e->object; // devices.gamepad reads what it names, not all of devices
     c->in_place_ok = e->object;     // state.tail reads its field where the state is
     c->member_object = e->object;
-    const type obj = check_expr(c, e->object);
+    const type obj = check_read(c, e->object, false);
     if (obj.kind == TY_ERROR) return T_ERR;
     if (is_data_value(obj)) return check_data_read(c, e, obj);
 
@@ -12309,7 +12310,7 @@ static type check_index(checker *c, expr *e)
 {
     c->device_whole_ok = e->object; // devices.touchscreen.touches[0] reads the one it names
     c->in_place_ok = e->object;     // tail[i] reads its element where the array is
-    const type obj = check_expr(c, e->object);
+    const type obj = check_read(c, e->object, false);
     bool skin_handled;
     const type skin_result = check_skinned_index(c, e, obj, &skin_handled);
     if (skin_handled) return skin_result;
@@ -12443,6 +12444,40 @@ static type check_list_literal(checker *c, expr *e, const type want, const bool 
     c->prog->uses_text = true; // Made in the scratch area
     e->type = want;
     return want;
+}
+
+// The type every value of a list written in place has, already checked: the widest of theirs, 'float' for '[1, 2.5]'.
+// `step` is 2 for a map's keys, and its values from 1. TY_VOID where none says it: '[]', '[default]'
+static type items_type(const expr *list, const int from, const int step)
+{
+    type held = T_VOID_;
+    for (int i = from; i < list->args.count; i += step) {
+        const expr *item = list->args.items[i];
+        if (untyped_arg(item)) continue;
+        if (item->type.kind == TY_VOID) diag_error(item->at, "this doesn't produce a value to put in the list");
+        if (item->type.kind == TY_ERROR || item->type.kind == TY_VOID) return T_ERR; // Reported
+        if (held.kind == TY_VOID || (!type_assignable(held, item->type) && type_assignable(item->type, held))) held = item->type;
+    }
+    return held;
+}
+
+// What is read where it's named: the list of '[1, 2].Contains(x)', '[a, b][i]' and 'foreach (var x in [a, b])'. One
+// written there has no place that says its type, so its values do. `set`: a set is read, by its Has
+static type check_read(checker *c, expr *e, const bool set)
+{
+    if (e->kind != E_LIST || e->sized || !e->args.count) return check_expr(c, e);
+    check_untyped_items(c, e);
+    const type first = items_type(e, 0, e->entries ? 2 : 1), value = e->entries ? items_type(e, 1, 2) : first;
+    if (first.kind == TY_ERROR || value.kind == TY_ERROR) return e->type = T_ERR;
+    if (first.kind == TY_VOID || value.kind == TY_VOID) {
+        diag_error(e->at, "a list's type comes from where it goes, or from its values, and these have none of their own");
+        diag_note("keep it in a local first: 'List<int> scores = [default];'");
+        return e->type = T_ERR;
+    }
+    if ((set || e->entries) && !map_key_ok(first, e->at, !e->entries)) return e->type = T_ERR;
+    if ((!set || e->entries) && !element_ok(value, e->at, e->entries ? &first : NULL, false)) return e->type = T_ERR;
+    return check_list_literal(c, e, e->entries ? map_of(c->prog, first, value, false) : set ? map_of(c->prog, first, T_ERR, true)
+                                               : list_of(c->prog, first), true);
 }
 
 // scores.Has(k), scores.Get(k), scores.Remove(k), scores.Clear(), and a
@@ -17133,7 +17168,7 @@ static void check_stmt(checker *c, stmt *s)
     case S_FOREACH: {
         c->device_whole_ok = s->value; // Touches count as read by what the loop reads of them
         c->query_value = s->value->kind == E_NAME ? s->value : NULL;
-        const type list = check_expr(c, s->value);
+        const type list = check_read(c, s->value, false);
         c->query_value = NULL;
         type element = T_ERR;
         if (list.kind == TY_QUERY) {

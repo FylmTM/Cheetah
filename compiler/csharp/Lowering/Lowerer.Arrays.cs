@@ -73,7 +73,7 @@ namespace PurrNet.Cheetah.CSharp
                 return ManyValue(e, many); // (Lowerer.Arrays.Many.cs)
             // Its elements written: a list's literal, an array among them a literal in the literal
             if (ArrayElements(e) is InitializerExpressionSyntax elements)
-                return "[" + string.Join(", ", elements.Expressions.Select(Expression)) + "]";
+                return "[" + string.Join(", ", Items(e, (info.Type ?? info.ConvertedType) is IArrayTypeSymbol list ? list.ElementType : null, elements.Expressions)) + "]";
             if (ArrayLength(e) is ExpressionSyntax size)
             {
                 var known = model.GetConstantValue(size);
@@ -82,6 +82,38 @@ namespace PurrNet.Cheetah.CSharp
                 return "[default; " + Expression(size) + "]";
             }
             return "[]";
+        }
+
+        // What a list, a set or a map is made of, each as it's written. One read where it's made, `new float[] { 1, 2 }[i]`,
+        // has in Purr what its values are, the widest of them: where none is the list's own type by itself, the last is
+        // made one, `[1, float(2)]`.
+        List<string> Items(ExpressionSyntax made, ITypeSymbol type, IReadOnlyList<ExpressionSyntax> values)
+        {
+            var items = values.Select(Expression).ToList();
+            if (items.Count == 0 || type == null || !IsNumber(type) || !ReadWhereMade(made))
+                return items;
+            string purr = TypeName(type, made);
+            if (purr is "int" or "long" or "float" or "double" && !values.Any(v => model.GetTypeInfo(v).Type is ITypeSymbol own && IsNumber(own) && TypeName(own, v) == purr))
+                items[items.Count - 1] = purr + "(" + items[items.Count - 1] + ")";
+            return items;
+        }
+
+        // Whether a list is read where it's made, and has no place that says its type: a member, an element or a method
+        // of it is, a `foreach` goes over it, or .NET's own method is handed it (`Array.IndexOf(new[] { 1, 2 }, x)`)
+        bool ReadWhereMade(ExpressionSyntax made)
+        {
+            SyntaxNode at = made;
+            while (at.Parent is ParenthesizedExpressionSyntax)
+                at = at.Parent;
+            return at.Parent switch
+            {
+                MemberAccessExpressionSyntax member => member.Expression == at,
+                ElementAccessExpressionSyntax element => element.Expression == at,
+                CommonForEachStatementSyntax each => each.Expression == at,
+                ArgumentSyntax { Parent: { Parent: InvocationExpressionSyntax call } } =>
+                    model.GetSymbolInfo(call).Symbol?.ContainingNamespace?.ToString() is "System" or "System.Linq",
+                _ => false,
+            };
         }
 
         // `costs = new int[n];`, a statement: the list emptied and made n long, each element the type's zero, as

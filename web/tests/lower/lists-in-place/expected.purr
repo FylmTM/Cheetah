@@ -1,0 +1,159 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+using Box3D;
+settings
+{
+    title = "lists-in-place";
+}
+
+scene Main { }
+
+component Lister
+{
+    int hp = 2;
+    float speed;
+    Mood mood = Mood.Wander;
+    string team = "red";
+    Entity<Lister> rival;
+    Entity<Lister> ally;
+    int found;
+}
+
+component Ball { }
+
+event(EarlySpawned) Lister_start(with Main)
+{
+    Spawn(Lister, Transform);
+    Spawn(Ball, Lister, Body { type = BodyType.Dynamic });
+}
+
+int Lister_heal() given (mut Lister purrSelf)
+{
+    purrSelf.hp += 1;
+    return purrSelf.hp;
+}
+
+[Tick]
+system Lister_finds(mut Lister purrSelf, Body purrBody)
+{
+    purrSelf.found = 0;
+    if ([1, 2].Contains(purrSelf.hp))
+    {
+        purrSelf.found += 1;
+    }
+    if (![1.0, 2.0].Contains(purrSelf.speed))
+    {
+        purrSelf.found += 1;
+    }
+    if ([1.0, 2.5].Contains(purrSelf.speed))
+    {
+        purrSelf.found += 1;
+    }
+    if ([1.0, 2.5].Contains(purrSelf.hp))
+    {
+        purrSelf.found += 1;
+    }
+    if ([Mood.Chase, Mood.Rest].Contains(purrSelf.mood))
+    {
+        purrSelf.found += 1;
+    }
+    if (["red", "blue"].Contains(purrSelf.team))
+    {
+        purrSelf.found += 1;
+    }
+    if ([purrSelf.rival, purrSelf.ally].Contains(this))
+    {
+        purrSelf.found += 1;
+    }
+    if ([default, purrSelf.ally].Contains(purrSelf.rival))
+    {
+        purrSelf.found += 1;
+    }
+    if ([float3(0, 0, 0), float3(0, 1, 0)].Contains(purrBody.position))
+    {
+        purrSelf.found += 1;
+    }
+    if ([purrSelf.hp, 2].Contains(Lister_heal()))
+    {
+        purrSelf.found += 1;
+    }
+    if ([3, 2, 1].IndexOf(purrSelf.hp) > 0)
+    {
+        purrSelf.found += 1;
+    }
+    if ([1.0, 2.0].Any(n) { return n > purrSelf.speed; })
+    {
+        purrSelf.found += 1;
+    }
+    if ([1, 2].Has(purrSelf.hp))
+    {
+        purrSelf.found += 1;
+    }
+    while ([1, 2].Contains(purrSelf.hp))
+    {
+        purrSelf.hp += 1;
+    }
+    purrSelf.speed = [1, 2].Contains(purrSelf.hp) ? 1.0 : 0.0;
+}
+
+[Tick]
+system Lister_meets(mut Lister purrSelf, Body body)
+{
+    if ([BodyType.Dynamic, BodyType.Kinematic].Contains(body.type))
+    {
+        purrSelf.found += 1;
+    }
+}
+
+[Tick]
+system Lister_reads(mut Lister purrSelf, mut World purrWorld)
+{
+    purrSelf.speed = [10.0, 20.0, 30.0][purrSelf.hp];
+    purrSelf.hp = int([10.0, 20.0, 30.0][purrSelf.hp]);
+    purrSelf.speed = [10.0, 20.0].count;
+    foreach (var n in [4.0, 5.0])
+    {
+        purrSelf.speed += n;
+    }
+    foreach (var n in [4.0, 5.0])
+    {
+        purrSelf.hp += int(n);
+    }
+    foreach (var n in [purrSelf.hp, 5])
+    {
+        purrSelf.hp += n;
+    }
+    foreach (var word in ["a", "b"])
+    {
+        purrSelf.team += word;
+    }
+    foreach (var other in [purrSelf.rival, purrSelf.ally])
+    {
+        if (purrWorld.Exists(other))
+        {
+            purrWorld.Edit<Lister>(other, purrEdit1)
+            {
+                purrEdit1.hp = 0;
+            }
+        }
+    }
+    purrSelf.speed = ([1.0, 2.0])[0] / 2.0;
+    purrSelf.speed = ([float(purrSelf.hp)])[0] / 2.0;
+    purrSelf.speed = float([purrSelf.hp, 2][0]) / 2;
+    purrSelf.speed = [purrSelf.hp, 0.5][0] / 2.0;
+    if ([1, 2].Contains(purrSelf.hp))
+    {
+        purrSelf.found += 1;
+    }
+    if ([1.0, 2.0].Select<float>(n) { return n * 2.0; }.Contains(4.0))
+    {
+        purrSelf.found += 1;
+    }
+}
+
+enum Mood
+{
+    Wander = 0,
+    Chase = 3,
+    Rest = 4
+}

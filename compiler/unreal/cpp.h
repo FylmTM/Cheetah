@@ -69,6 +69,7 @@ typedef struct expr {
     const type *type; // A cast's, a made value's, and the <T> of a call
     struct method *code; // A lambda's parameters, what it says it returns and its body. NULL for TLess<>() and TGreater<>(), its name
     bool braces;         // A made value's: T{a}, {a} and not T(a)
+    bool placed;         // ...whose type is its place's, with none written: TArray<float> At = {1, 2}
     bool copies;         // ...and that it keeps a copy of something around it: [=], [Count]
 } expr;
 

@@ -860,6 +860,9 @@ if(NOT PURR_TOOLS_ONLY)
         PACKAGES Godot ${godot_package})
     purr_e2e_test(godot_everyday_lists SOURCES "${PROJECT_SOURCE_DIR}/godot/tests/lower/everyday_lists.purr"
         e2e/godot_everyday_lists.purr)
+    # Lists read where they're written, each answer Godot's own (godot/tests/lower/lists_in_place.gd and .answers)
+    purr_e2e_test(godot_lists_in_place SOURCES "${PROJECT_SOURCE_DIR}/godot/tests/lower/lists_in_place.purr"
+        e2e/godot_lists_in_place.purr)
     # A Godot C# game's MoveAndSlide in 3D: carried by a platform with a speed and by one that code places and turns
     configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests-godot/character3d/game.purr.expected"
         "${CMAKE_CURRENT_BINARY_DIR}/godot_character3d/game.purr" COPYONLY)
@@ -2594,6 +2597,7 @@ purr_e2e_test(lists)
 purr_e2e_test(lists_held) # Lists in structs, and what stands in for lists inside lists
 purr_e2e_test(lists_big SOURCES e2e/lists_big.purr e2e/lists_big_c.c) # Lists in chunks, and C reading them
 purr_e2e_test(lists_resize) # Resize: a list sized in one call, a few elements or chunks of them
+purr_e2e_test(lists_in_place) # A list read where it is written, whose type is its values'
 purr_e2e_test(lists_own) # A function's own lists added to and removed from where they are
 purr_e2e_test(lists_out SOURCES e2e/lists_out.purr e2e/lists_out_c.c) # `out List<T>`: lists C makes
 purr_e2e_test(resident SOURCES e2e/resident.purr e2e/resident_c.c) # A match singleton's Resident field: a C library's state as the world's pages

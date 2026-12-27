@@ -1123,19 +1123,25 @@ namespace PurrNet.Cheetah.CSharp
             if (IsCollection(type, "Dictionary"))
             {
                 // `{ { key, value }, ... }` and `{ [key] = value, ... }`
-                var entries = new List<string>();
+                List<ExpressionSyntax> keys = new List<ExpressionSyntax>(), values = new List<ExpressionSyntax>();
                 foreach (var init in inits)
                 {
                     if (init is InitializerExpressionSyntax { Expressions: { Count: 2 } pair })
-                        entries.Add(Expression(pair[0]) + ": " + Expression(pair[1]));
+                    {
+                        keys.Add(pair[0]);
+                        values.Add(pair[1]);
+                    }
                     else if (init is AssignmentExpressionSyntax { Left: ImplicitElementAccessSyntax { ArgumentList: { Arguments: { Count: 1 } key } } } set)
-                        entries.Add(Expression(key[0].Expression) + ": " + Expression(set.Right));
+                    {
+                        keys.Add(key[0].Expression);
+                        values.Add(set.Right);
+                    }
                     else
                         Report(init, "PCS0144", "Write a Dictionary's items as `{ key, value }` or `[key] = value`.");
                 }
-                return "[" + string.Join(", ", entries) + "]";
+                return "[" + string.Join(", ", Items(creation, type.TypeArguments[0], keys).Zip(Items(creation, type.TypeArguments[1], values), (key, value) => key + ": " + value)) + "]";
             }
-            return "[" + string.Join(", ", inits.Select(Expression)) + "]";
+            return "[" + string.Join(", ", Items(creation, type.TypeArguments.FirstOrDefault(), inits)) + "]";
         }
 
         // ---- Rewritten forms ----
