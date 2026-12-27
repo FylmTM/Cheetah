@@ -25,6 +25,8 @@ const MAX_PLAYERS := "cheetah/max_players"
 const TIMEOUT := "cheetah/timeout"
 ## Project Settings > Cheetah > Max Rewind: historical collider query window in seconds (0 disables history)
 const MAX_REWIND := "cheetah/max_rewind"
+## Project Settings > Cheetah > Prediction: how clients keep up with the match, one of PurrLower.PREDICTIONS
+const PREDICTION := "cheetah/prediction"
 ## The autoload that runs the game (PurrRunner), and its script
 const AUTOLOAD := "Purr"
 const RUNNER := "res://addons/purr/runtime/purr_runner.gd"
@@ -504,6 +506,7 @@ func lower_project() -> PurrLower:
 	lower.max_players = maxi(int(ProjectSettings.get_setting(PurrBuild.MAX_PLAYERS, PurrLower.DEFAULT_MAX_PLAYERS)), 1)
 	lower.timeout = int(ProjectSettings.get_setting(PurrBuild.TIMEOUT, PurrLower.DEFAULT_TIMEOUT))
 	lower.max_rewind = float(ProjectSettings.get_setting(PurrBuild.MAX_REWIND, 0.0))
+	lower.prediction = int(ProjectSettings.get_setting(PurrBuild.PREDICTION, 0))
 	lower.events_scripts = _events_scripts(all)
 	if not _debug_inputs.is_empty():
 		for script in scripts + lower.events_scripts:

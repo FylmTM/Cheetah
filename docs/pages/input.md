@@ -1190,6 +1190,51 @@ For a sound that should play only on confirmation, use a [verified event handler
 (`[On<Launched>, Local, Verified]`). A predicted sound can still be heard after rollback undoes the shot.
 :::
 
+:::unity godot-csharp
+## Guess less of another player's input
+
+A guest guesses that another player still holds what they last held, so one who lets go is shown going a little too far.
+`Extrapolate` changes the guess. It runs on other players' input before each guessed tick, and never on real input. This
+one fades their movement out:
+
+```csharp unity project=fade
+public struct WalkInput : IInput
+{
+    public Vector2 move;
+
+    void Sample(in Devices devices)
+    {
+        move = devices.gamepad.leftStick;
+    }
+
+    void Extrapolate()
+    {
+        move *= 0.7f;                                       // lower: they overshoot less, and are shown further behind
+    }
+}
+```
+
+```csharp godot-csharp file=WalkInput.cs project=fade
+public struct WalkInput : IInput
+{
+    public Vector2 Move;
+
+    public void Sample()
+    {
+        Move = Input.GetVector("ui_left", "ui_right", "ui_up", "ui_down");
+    }
+
+    public void Extrapolate()
+    {
+        Move *= 0.7f;                                       // lower: they overshoot less, and are shown further behind
+    }
+}
+```
+
+`Extrapolate` works from the input's own fields alone. To not guess others at all, see
+[Other players overshoot when they stop](settings.md#other-players-overshoot-when-they-stop).
+:::
+
 ## Input from your own script
 
 When a value is worked out by your own code (mouse look with your own smoothing, an on-screen joystick, an aim

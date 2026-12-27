@@ -86,3 +86,13 @@ The attribute has seven more fields, for games built by `purr` with no engine: `
 `startScene`, `stats`, `debugViews` and `ticksAlongsideViews`. In Unity they change nothing. A Unity build's title,
 app ID and version are its Player Settings, the match starts in the first simulated scene of the Scene List
 ([Scenes](scenes.md)), and the match's ticks run on Unity's frames.
+
+## Other players overshoot when they stop
+
+A client guesses that another player still holds what they last held, for up to 0.15 seconds. So when they let go, you
+see them go a little too far and ease back. Your own player never does this. To have less of it:
+
+- **Show others from confirmed ticks**: `prediction = Prediction.Owned`. They no longer overshoot, and are shown slightly
+  in the past. So is everything else you don't own: a ball you push moves once the host has confirmed it.
+- **Guess less**: give your own input an `Extrapolate` method ([Input](input.md#guess-less-of-another-players-input)).
+- **Ease back more softly**: set **Correction Smoothing** to `2`. They still go as far.

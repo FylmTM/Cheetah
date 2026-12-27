@@ -270,6 +270,32 @@ public partial class Kicker : SimulatedIdentity
 (`Input.GetVector("left", "right", "up", "down")`); one that reads only Godot's `Input` takes no parameter,
 `public void Sample()`.
 
+## Guess less of another player's input
+
+A guest guesses that another player still holds what they last held, so one who lets go is shown going a little too far.
+`Extrapolate` changes the guess. It runs on other players' input before each guessed tick, and never on real input. This
+one fades their movement out:
+
+```csharp
+public struct WalkInput : IInput
+{
+    public Vector2 Move;
+
+    public void Sample()
+    {
+        Move = Input.GetVector("ui_left", "ui_right", "ui_up", "ui_down");
+    }
+
+    public void Extrapolate()
+    {
+        Move *= 0.7f;                                       // lower: they overshoot less, and are shown further behind
+    }
+}
+```
+
+`Extrapolate` works from the input's own fields alone. To not guess others at all, see
+[Other players overshoot when they stop](settings.md#other-players-overshoot-when-they-stop).
+
 ## Input from your own script
 
 When a value is worked out by your own code (mouse look with your own smoothing, an on-screen joystick, an aim
