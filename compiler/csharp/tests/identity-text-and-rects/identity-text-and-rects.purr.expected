@@ -1,0 +1,40 @@
+settings
+{
+    title = "TextAndRects";
+    tickRate = 60;
+    maxPlayers = 1;
+}
+
+scene Main { }
+
+event(EarlySpawned) Support_Setup(with Main)
+{
+    Spawn(Zone);
+}
+
+component Zone
+{
+    string text = "abc";
+    char last;
+    Rect area;
+}
+
+[Tick]
+system Zone_Read(mut Zone zone)
+{
+    if (zone.text.length > 0) zone.last = zone.text[zone.text.length - 1];
+}
+
+[Tick]
+system Zone_Parts(mut Zone zone)
+{
+    RectSetPosition(zone.area, float2(1.0, 2.0));
+    RectSetSize(zone.area, zone.area.size + float2(1.0, 0.0));
+    RectSetCenter(zone.area, float2(1, 1));
+}
+
+void RectSetCenter(mut Rect rect, float2 to) { rect.x = to.x - rect.width * 0.5; rect.y = to.y - rect.height * 0.5; }
+
+void RectSetPosition(mut Rect rect, float2 to) { rect.x = to.x; rect.y = to.y; }
+
+void RectSetSize(mut Rect rect, float2 to) { rect.width = to.x; rect.height = to.y; }

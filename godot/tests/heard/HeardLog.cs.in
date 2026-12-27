@@ -9,6 +9,8 @@ public partial class HeardLog : Node
 
     [Export] public Node Caller;
 
+    public override void _Ready() => ((Caller)Caller).BeatRose += beat => { if (beat % 20 == 0) Lines.Add("rose to " + beat); };
+
     // How many the match has while an event is being heard
     public static int Callers() => Match.FindAll<Caller>().Count;
 

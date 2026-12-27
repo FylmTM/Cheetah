@@ -1413,6 +1413,9 @@ namespace PurrNet.Cheetah.CSharp
             // Godot `[Export] PackedScene` fields lower to scene-index constants, not component fields
             if (IsGodotHost && (symbol is IFieldSymbol psf && IsGodotPackedScene(psf.Type) || symbol is IPropertySymbol psp && IsGodotPackedScene(psp.Type)))
                 return;
+            // A body's `Rewind` is its Body's (GodotLearnMember), no field of the class's component
+            if (IsGodotHost && symbol.Name == "Rewind" && IsGodotNodeBase(owner))
+                return;
             // A field of a component the code holds: its own (named alone, or through `this`), or another's
             Bound bound = null;
             // A property whose `get` is a function: a read of it is a call of it
@@ -1527,6 +1530,9 @@ namespace PurrNet.Cheetah.CSharp
             var e = Strip(target);
             // `transform.parent = ...` gives the entity a parent: nothing of a Transform is written
             if (IsAbove(f.Model.GetSymbolInfo(e).Symbol))
+                return;
+            // A Godot body's `Rewind` is its Body's, and nothing of the class's (GodotLearnMember)
+            if (IsGodotHost && f.Model.GetSymbolInfo(e).Symbol is IFieldSymbol { Name: "Rewind" } rewind && IsGodotNodeBase(rewind.ContainingType))
                 return;
             // A script's `enabled` turns it, and writes nothing of its data (Identity.Enabled)
             if (SwitchedScript(e, f.Model) != null)

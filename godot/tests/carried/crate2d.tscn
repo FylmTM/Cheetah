@@ -1,0 +1,23 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/carried/crib2d.gd" id="crib"]
+
+[sub_resource type="RectangleShape2D" id="box"]
+size = Vector2(50, 50)
+
+[node name="Crate" type="RigidBody2D"]
+gravity_scale = 0.0
+script = ExtResource("crib")
+
+[node name="Shape" type="CollisionShape2D" parent="."]
+shape = SubResource("box")
+
+[node name="Lid" type="StaticBody2D" parent="."]
+position = Vector2(0, 100)
+
+[node name="Shape" type="CollisionShape2D" parent="Lid"]
+shape = SubResource("box")
+
+[node name="Tag" type="Node2D" parent="."]
+position = Vector2(0, 100)
+script = ExtResource("crib")

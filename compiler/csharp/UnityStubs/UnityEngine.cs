@@ -50,9 +50,9 @@ namespace UnityEngine
         public float width { get; set; }
         public float height { get; set; }
 
-        public Vector2 position => new Vector2(x, y);
-        public Vector2 size => new Vector2(width, height);
-        public Vector2 center => new Vector2(x + width / 2, y + height / 2);
+        public Vector2 position { get => new Vector2(x, y); set { x = value.x; y = value.y; } }
+        public Vector2 size { get => new Vector2(width, height); set { width = value.x; height = value.y; } }
+        public Vector2 center { get => new Vector2(x + width / 2, y + height / 2); set { x = value.x - width / 2; y = value.y - height / 2; } }
         public float xMin => x;
         public float yMin => y;
         public float xMax => x + width;

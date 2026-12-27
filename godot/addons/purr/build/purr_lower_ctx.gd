@@ -1984,20 +1984,24 @@ func _spawn_call(s: Dictionary, pad: String, out: Array) -> bool:
 		var sp: Dictionary = _spawns[x]
 		sp.done = true
 		var parent := _added_under(e, name, sp.cls)
-		if parent != "":
-			sp.needs_ent = true
 		# Owned where a give_ownership before it ran, which a branch may not have (`x__owned`)
 		var owned_flag: String = x + "__owned" if sp.owner != "" else "false"
 		var spawn_call := "Godot.Scenes.Spawn%s(%s, %s, %s, %s, %s, %s)" % [sp.cls, sp.scene,
 			sp.position, sp.rotation, x, owned_flag, sp.owner if sp.owner != "" else "default"]
-		if sp.needs_ent:
+		if parent != "":   # under the node it was added to, its place local to that node's, as Godot's
+			lower.spawned_under[sp.cls] = true
+			needs.world = maxi(needs.world, 1)
+			spawn_call = spawn_call.replace("Spawn%s(" % sp.cls, "Spawn%sUnder(world, %s, " % [sp.cls, parent])
+		# Another node, named: where there's none, this line's SetParent says so
+		var named := parent != "" and parent != me() and parent != "world.Parent(%s)" % me()
+		if sp.needs_ent or named:
 			out.append({"text": "%svar %s = %s;" % [pad, sp.ent, spawn_call], "line": s.line})
+			if named:
+				out.append({"text": "%s%s.SetParent(%s, false);" % [pad, sp.ent, parent], "line": s.line})
 			if sp.get("group_var", "") != "":
 				out.append({"text": "%sif (%sed) %s.PatchVisibility(Visibility { group = %s });" % [pad, sp.group_var, sp.ent, sp.group_var], "line": s.line})
 			if sp.viewer != "":
 				out.append({"text": "%s%s.Add(%s);" % [pad, sp.ent, sp.viewer], "line": s.line})
-			if parent != "":   # under the node it was added to, its place local to that node's, as Godot's
-				out.append({"text": "%s%s.SetParent(%s, false);" % [pad, sp.ent, parent], "line": s.line})
 		else:
 			out.append({"text": "%s%s;" % [pad, spawn_call], "line": s.line})
 		return true

@@ -150,22 +150,10 @@ namespace PurrNet.Cheetah.CSharp
                 if (GodotParameter(method, args, arg)?.Name is not ("from" or "motion"))
                     return RefuseAt(arg, "PGC0003", "`TestMove` takes where the body starts and the motion in simulated code: `TestMove(GlobalTransform, motion)`. For what it would meet, use `MoveAndCollide(motion, testOnly: true)`.");
             var from = args.First(a => GodotParameter(method, args, a)?.Name == "from").Expression;
-            if (!GodotPlaces(from))
+            if (!GodotTransform(from, flat, out string at, out string turn))
                 return RefuseAt(from, "PGC0003", "Write where `TestMove` starts as `GlobalTransform`, `GlobalTransform.Translated(offset)` or `new "
                     + (flat ? "Transform2D(angle, position)`." : "Transform3D(Basis.Identity, position)`."));
-            var (at, turn) = GodotTransformParts(from, flat);
             return "Godot.TestMove" + of + at + ", " + turn + ", " + GodotArgument(call, method, "motion") + ")";
-        }
-
-        // Whether GodotTransformParts reads the transform's place and turn out of an expression
-        bool GodotPlaces(ExpressionSyntax expr)
-        {
-            var s = Strip(expr);
-            var symbol = model.GetSymbolInfo(s).Symbol;
-            if (symbol != null && godotTransformVars.ContainsKey(symbol)) return true;
-            if (GodotTranslated(s) is InvocationExpressionSyntax moved) return GodotPlaces(ReceiverOf(moved));
-            return symbol is IPropertySymbol { Name: "GlobalTransform" } own && IsGodot(own.ContainingType) && SelfEntity((s as MemberAccessExpressionSyntax)?.Expression, code)
-                || s is ObjectCreationExpressionSyntax { ArgumentList: { Arguments: { Count: 2 } } };
         }
 
         // `transform.Translated(by)`, null for any other

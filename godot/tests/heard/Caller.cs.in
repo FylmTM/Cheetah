@@ -71,11 +71,15 @@ public partial class Caller : SimulatedIdentity
     public Dictionary<int, Reach> Spans = new Dictionary<int, Reach>();
     [Local] public bool Asked;
 
+    // Heard by plain C# alone (HeardLog), and raised with a field, in no condition
+    public event System.Action<int> BeatRose;
+
     [Simulate]
     void Step()
     {
         if (Friend == null) return;
         Beat += 1;
+        BeatRose?.Invoke(Beat);
         Strays += Stray.Beat;
         if (Beat % 5 == 1)
         {

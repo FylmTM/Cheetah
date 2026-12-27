@@ -1,0 +1,11 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/carried/crib2d.gd" id="crib"]
+
+[node name="Tall" type="Node2D"]
+scale = Vector2(2, 2)
+script = ExtResource("crib")
+
+[node name="Flag" type="Node2D" parent="."]
+position = Vector2(10, 100)
+script = ExtResource("crib")

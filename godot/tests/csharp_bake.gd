@@ -1179,8 +1179,8 @@ func _plain_roots() -> void:
 				and code.contains("this.Remove(Transform);") != nested and code.contains("Transform tr, without Box%s.Body" % ("2D" if flat else "3D")), code)
 			if nested:
 				var under := "\n".join(bake._spawn_parts(2, scene))
-				_check("...which is put by the Transform the code made it with, followed by its body", scene.carried
-					and under.contains("GodotScene gs, Transform transform, World world)") and not under.contains("this.Add(Transform") and under.contains("part_0.SetParent(this);"), under)
+				_check("...which is put under the Transform the code made it with, which follows its body", scene.carried
+					and under.contains("GodotScene gs, with Transform, World world)") and not under.contains("this.Add(Transform") and under.contains("part_0.SetParent(this, false);"), under)
 			root.free()
 
 

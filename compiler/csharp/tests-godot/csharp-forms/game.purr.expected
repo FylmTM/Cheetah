@@ -1,0 +1,116 @@
+settings
+{
+    title = "CSharpForms";
+    tickRate = 60;
+}
+
+component Forms
+{
+    List<string> Names = [];
+    string First = "";
+    string Text = "abc";
+    char Last;
+    Rect Area;
+    bool Done;
+}
+
+[Tick]
+system Forms_Read(mut Forms forms)
+{
+    mut bool firstTaken = false;
+    mut string firstKey = default;
+    mut string first = default;
+    foreach (var n in forms.Names)
+    {
+        var key = n;
+        if (!firstTaken || key.CompareTo(firstKey) < 0)
+        {
+            firstTaken = true;
+            firstKey = key;
+            first = n;
+        }
+    }
+    forms.First = first;
+    if (forms.Text.length > 0) forms.Last = forms.Text[forms.Text.length - 1];
+}
+
+[Tick]
+system Forms_Parts(mut Forms forms)
+{
+    RectSetPosition(forms.Area, float2(1.0, 2.0));
+    RectSetSize(forms.Area, forms.Area.size + float2(1.0, 0.0));
+    RectSetEnd(forms.Area, float2(1, 1));
+}
+
+async event(Spawned) Forms_Waits(mut Forms forms)
+{
+    await Wait.Seconds(0.5);
+    forms.Done = true;
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup_Begin(with Main)
+{
+    Spawn(Forms);
+    Spawn(Turner, Transform);
+    Spawn(Spike, Box3D.Body);
+    Spawn(Wall, Box3D.Body);
+}
+
+component Spike { }
+
+event(Box3D.Touched t) Spike_Hurt(mut World world, with Spike)
+{
+    if (IDamageable_has(t.other, world)) IDamageable_Damage_any(1) at t.other;
+}
+
+component Turner
+{
+    float3 Way;
+    float3 Target;
+    float3 Axis = float3(0, 1, 0);
+    float Angle;
+}
+
+[Tick]
+system Turner_Bases(mut Turner turner)
+{
+    turner.Way = Math.Rotate(quaternion.AxisAngle(float3(0, 1, 0), 1.0), float3(0, 0, -1));
+    var turn = float3x3(quaternion.AxisAngle(float3(0, 1, 0), turner.Way.x));
+    turner.Way += Math.Mul(turn, float3(1, 0, 0));
+}
+
+[Tick]
+system Turner_Turns(mut Transform transform, Turner turner)
+{
+    transform.localRotation = Godot.LookingAt(turner.Target - transform.localPosition, float3(0, 1, 0));
+    transform.localRotation = Math.Mul(quaternion.AxisAngle(turner.Axis, turner.Angle), transform.localRotation);
+    transform.localRotation *= quaternion.AxisAngle(turner.Axis, turner.Angle);
+    transform.localPosition += Math.Rotate(transform.localRotation, turner.Way);
+}
+
+component Wall
+{
+    int Hp;
+}
+
+void Wall_Damage(int n) given (mut Wall wall)
+{
+    wall.Hp -= n;
+}
+
+// `IDamageable.Damage` called for an entity: the body that runs for its class
+void IDamageable_Damage_any(int n) given (Entity self) = Wall: Wall_Damage;
+
+// Whether the entity is an `IDamageable`: whether it has the class that implements it
+bool IDamageable_has(Entity self, World world)
+{
+    return world.Has<Wall>(self);
+}
+
+void RectSetEnd(mut Rect rect, float2 to) { rect.width = to.x - rect.x; rect.height = to.y - rect.y; }
+
+void RectSetPosition(mut Rect rect, float2 to) { rect.x = to.x; rect.y = to.y; }
+
+void RectSetSize(mut Rect rect, float2 to) { rect.width = to.x; rect.height = to.y; }

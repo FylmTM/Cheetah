@@ -156,4 +156,4 @@ func _made() -> void:
 	maker.set("cart", load(path))
 	s.text += TICKS + "\tvar one := cart.instantiate() as CaseCart\n\tone.position = Vector3.UP\n\tget_parent().add_child(one)\n"
 	_case("a wall in a scene code makes goes with its root", _lower(_root([maker]), [cart, s]),
-		["GodotCarried, GodotPart { root = root, node = ", "part_0.SetParent(root);"])
+		["GodotCarried, GodotPart { root = root, node = ", "part_0.SetParent(root, false);"])

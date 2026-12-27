@@ -449,9 +449,9 @@ if(MODE MATCHES "^(shapes|carried)(2d)?(_csharp)?$")
             endforeach()
         endforeach()
         file(READ "${project}/tests/${rigs}/${rig}.tscn" scene)
-        foreach(field IN ITEMS Deck Crate Hull Wall Slab Cart Step)   # as C# spells them
+        foreach(field IN ITEMS Deck Crate Hull Wall Slab Cart Crib Tall Step)   # as C# spells them
             string(TOLOWER "${field}" name)
-            if(NOT field MATCHES "Crate|Cart")   # (a scene, not a node's path)
+            if(NOT field MATCHES "Crate|Cart|Crib|Tall")   # (a scene, not a node's path)
                 string(REGEX REPLACE "(node_paths=[^\n]*)\"${name}\"" "\\1\"${field}\"" scene "${scene}")
             endif()
             string(REPLACE "\n${name} = " "\n${field} = " scene "${scene}")
@@ -948,7 +948,7 @@ elseif(MODE MATCHES "^heard(_csharp)?$")
         set(own_heard "Friend rang [0-9]+ by Caller" "rang confirmed" "subscribed to the match"
             "moods Loud Calm, last .Loud, [0-9]+., Loose Far, grips Firm Loose, reaches Near Far, rects .[0-9]+, 0.5, -1, 1. .[0-9]+, 0.5, -1, 2."
             "worth .Firm, 70000. .Loose, -[0-9]+., spans .7, Far. .-1, Near."
-            "numbers [0-9]+ [^\n]* Loud Firm Far" "hold Loose to Firm" "arm Near to Far")
+            "numbers [0-9]+ [^\n]* Loud Firm Far" "hold Loose to Firm" "arm Near to Far" "rose to [0-9]+")
     else()
         set(own_heard "several .[0-9]+, [0-9]+")
     endif()

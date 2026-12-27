@@ -326,10 +326,11 @@ namespace PurrNet.Cheetah.CSharp
             return IsIdentity(tested) ? "Entity<" + ComponentName(tested) + ">(" + entity + ")" : entity;
         }
 
-        // A test from an interface to a class or another interface, or from a class to an interface.
+        // A test from an interface to a class or another interface, or from a class to an interface. Godot's own node
+        // (`touched.Other`, a `Node3D`) is an entity of any class, as a value of an interface is
         bool Between(ITypeSymbol from, INamedTypeSymbol tested, out bool fromInterface)
         {
-            fromInterface = IsSimulatedInterface(from);
+            fromInterface = IsSimulatedInterface(from) || IsGodotEntityNode(from) && IsSimulatedInterface(tested);
             return fromInterface && (IsIdentity(tested) || IsSimulatedInterface(tested)) || IsSimulatedInterface(tested) && IsIdentity(from);
         }
 

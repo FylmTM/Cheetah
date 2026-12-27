@@ -9,7 +9,7 @@ component ArenaOwner
 }
 
 [Each]
-event(PlayerJoined purrEvent) ArenaOwner__on_joined(with ArenaOwner)
+event(PlayerJoined purrEvent) ArenaOwner__on_joined(with ArenaOwner, World world)
 {
     Pawn e = Godot.Scenes.Pawn(0, out var e__position, out var e__rotation);
     mut PlayerID e__owner = default;
@@ -19,8 +19,7 @@ event(PlayerJoined purrEvent) ArenaOwner__on_joined(with ArenaOwner)
         e__owner = purrEvent.player;
         e__owned = true;
     }
-    var e__ent = Godot.Scenes.SpawnPawn(0, e__position, e__rotation, e, e__owned, e__owner);
-    e__ent.SetParent(this, false);
+    Godot.Scenes.SpawnPawnUnder(world, this, 0, e__position, e__rotation, e, e__owned, e__owner);
     Pawn plain = Godot.Scenes.Pawn(0, out var plain__position, out var plain__rotation);
     mut PlayerID plain__owner = default;
     mut bool plain__owned = false;
@@ -31,8 +30,7 @@ event(PlayerJoined purrEvent) ArenaOwner__on_joined(with ArenaOwner)
         plain__owner = default;
         plain__owned = false;
     }
-    var plain__ent = Godot.Scenes.SpawnPawn(0, plain__position, plain__rotation, plain, plain__owned, plain__owner);
-    plain__ent.SetParent(this, false);
+    Godot.Scenes.SpawnPawnUnder(world, this, 0, plain__position, plain__rotation, plain, plain__owned, plain__owner);
 }
 
 component Pawn
@@ -68,6 +66,17 @@ namespace Godot.Scenes
         }
         Debug.Log($"Purr: no scene with a Pawn at its root is number {scene}: set the PackedScene in the Inspector");
         return default;
+    }
+    // Under another node, where that has it
+    Entity SpawnPawnUnder(World world, Entity above, int scene, float3 position, quaternion rotation, Pawn value, bool owned, PlayerID owner)
+    {
+        if (scene == 0)
+        {
+            var node = SpawnPawn(scene, position, rotation, value, owned, owner);
+            if (world.Has<Transform>(above)) node.SetParent(above, false);
+            return node;
+        }
+        return SpawnPawn(scene, position, rotation, value, owned, owner);
     }
 }
 

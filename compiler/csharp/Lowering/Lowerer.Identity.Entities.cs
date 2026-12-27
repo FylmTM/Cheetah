@@ -1514,7 +1514,7 @@ namespace PurrNet.Cheetah.CSharp
             }
             if (held.Variable != null)
                 return false;
-            if (Strip(held.Entity) is IdentifierNameSyntax id && model.GetSymbolInfo(id).Symbol is ILocalSymbol local && made.Contains(local))
+            if (Strip(held.Entity) is IdentifierNameSyntax id && model.GetSymbolInfo(id).Symbol is ILocalSymbol local && made.Contains(local) && !(IsGodotHost && GodotWaited(local, at)))
             {
                 if (MadeCallRefused(at, local))
                     return true;

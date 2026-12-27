@@ -1170,6 +1170,9 @@ namespace PurrNet.Cheetah
                 info.StaticViews.Add(view);
                 info.HasPerEntityStatic |= view.PerEntity;
             }
+            // Its lines that follow its fields run before its views, as a view reads what they set
+            if (typeof(IShownKept).IsAssignableFrom(type))
+                info.Views.Add(ShowKept);
             const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
             foreach (var m in type.GetMethods(flags))
             {
@@ -1254,6 +1257,22 @@ namespace PurrNet.Cheetah
                 else if (typeof(GodotObject).IsAssignableFrom(pi.PropertyType))
                     pi.SetValue(node, target != null && pi.PropertyType.IsInstanceOfType(target) ? target : null);
             }
+        }
+
+        // The entity each node's lines that follow its fields last ran for: they all run once it shows another
+        sealed class KeptFor { public Entity Entity; }
+        static readonly ConditionalWeakTable<Node, KeptFor> NodeKept = new ConditionalWeakTable<Node, KeptFor>();
+
+        static object ShowKept(Node node)
+        {
+            if (!(node is ISimulatedNode shown) || !shown.Alive) return null;
+            bool first = !NodeKept.TryGetValue(node, out var kept);
+            if (first) NodeKept.Add(node, kept = new KeptFor());
+            first |= kept.Entity != shown.Entity;
+            kept.Entity = shown.Entity;
+            try { ((IShownKept)node).PurrShow(first); }
+            catch (Exception ex) { GD.PushError($"Purr: a line of {node.GetType().Name} that follows its fields failed: {ex}"); }
+            return null;
         }
 
         internal static void DispatchNodeViews(Node node, bool first)

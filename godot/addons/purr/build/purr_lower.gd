@@ -149,6 +149,8 @@ var _carries := false    # a body has a simulated node nested under it
 var carried := false     # a body goes with the node it's under (PurrLowerCarried)
 var moves := {"names": {}, "others": false, "ends": false, "under": false, "scales": false}   # what the game's own code moves (PurrLowerCarried.moves)
 var _placing := ""       # the scene code instantiates whose nodes are being placed, "" for the match's own scenes
+var spawned_under := {}  # the classes code makes under another node (PurrLowerCtx._spawn_call)
+var _put_under := false  # one of theirs has a body, whose place is the world's (PurrLowerScene.put_under)
 var _parted := false     # a spawned scene creates a GodotPart, including bodies and joints the runner doesn't show
 var _ids := {}           # the main scene's nodes' numbers (_node_id) given so far
 var _link_handlers := {}  # component and linked fields -> one targeted event and handler
@@ -1117,8 +1119,22 @@ func _type_error(line: int, col: int, code: String, what: String, gd_type: Strin
 				_error(line, col, code, "%s can't use `%s` as a Dictionary key. Use int, String, Vector2i, Vector3i, an enum or a simulated node." % [what, g[1]])
 				return
 		_error(line, col, code, "%s can't have type `%s` in the match. Write `%s`." % [what, gd_type, example])
+	elif _is_resource(gd_type.trim_prefix("Array[").trim_suffix("]")):
+		_error(line, col, code, "%s can't have type `%s`: the match can't read a Resource. Export each value it needs instead, such as `@export var hp := 100`, or read the Resource from `_process` or a view." % [what, gd_type])
 	else:
 		_error(line, col, code, "%s needs a supported simulation type. Try `%s`." % [what, example])
+
+
+# Whether a class is a Resource: Godot's own, or a script's with a `class_name`
+static func _is_resource(name: String) -> bool:
+	for depth in 32:
+		if ClassDB.class_exists(name):
+			return ClassDB.is_parent_class(name, &"Resource")
+		var found := ProjectSettings.get_global_class_list().filter(func(c): return c.class == name)
+		if found.is_empty():
+			return false
+		name = str(found[0].base)
+	return false
 
 
 static func _signature(params: Array) -> String:
@@ -4807,6 +4823,12 @@ func _field_values(cls: String, values: Dictionary) -> Array:
 			var res = values[name]
 			if res is PackedScene and res.resource_path != "":
 				v = str(scene_of(res.resource_path))
+		elif t == "Array[PackedScene]":
+			if values[name] is Array:
+				var sitems := PackedStringArray()
+				for res in values[name]:
+					sitems.append(str(scene_of(res.resource_path)) if res is PackedScene and res.resource_path != "" else "-1")
+				v = "[%s]" % ", ".join(sitems)
 		elif resolve_enum(t, cls) != "":
 			var ek := resolve_enum(t, cls)
 			if typeof(values[name]) == TYPE_INT:
@@ -4888,6 +4910,7 @@ func _scenes_code() -> void:
 	for cls in _spawned:
 		var values := PackedStringArray()
 		var spawns := PackedStringArray()
+		var unders := PackedStringArray()   # the same under another node
 		var nests := PackedStringArray()
 		var flat := put_flat(_classes[cls].base)
 		var place := "float2 position, float rotation" if flat else "float3 position, quaternion rotation"
@@ -4941,6 +4964,13 @@ func _scenes_code() -> void:
 					owned.insert(1, parts[1])
 					_carries = true
 			var extra := _parts(info)
+			var again := "Spawn%s(scene, %s, value, owned, owner)" % [cls, "position, rotation" if info.get("body", {}).is_empty() else "at, turn"]
+			# (a body is under nothing, and what is put beside a node at the top of the scene is at the top too)
+			var set_under := "" if not info.get("body", {}).is_empty() else "if (world.Has<Transform>(above)) %s.SetParent(above, false);"
+			if set_under == "":
+				unders.append("        if (scene == %d) return %s;" % [i, again])
+			elif not nest.any(func(line: String) -> bool: return line.contains("position + ")):
+				unders.append("        if (scene == %d)\n        {\n            var node = %s;\n            %s\n            return node;\n        }" % [i, again, set_under % "node"])
 			if extra.is_empty() and nest.is_empty():
 				spawns.append("        if (scene == %d)\n        {\n            if (owned) return Spawn(%s);\n            return Spawn(%s);\n        }" % [i, ", ".join(owned), ", ".join(parts)])
 				continue
@@ -4955,6 +4985,10 @@ func _scenes_code() -> void:
 				theirs.append("            Nest%d(body, value, position, rotation, owned, owner);" % i)
 			spawns.append("        if (scene == %d)\n        {\n            if (owned)\n            {\n                var ownedBody = Spawn(%s);\n%s\n                return ownedBody;\n            }\n            var body = Spawn(%s);\n%s\n            return body;\n        }" % [
 				i, ", ".join(owned), "\n".join(mine), ", ".join(parts), "\n".join(theirs)])
+			if unders.is_empty() or not unders[-1].begins_with("        if (scene == %d)" % i):   # what's under it has bodies, in the world
+				unders.append(spawns[-1].replace("value, position, rotation, owned", "value, at, turn, owned") \
+					.replace("                return ownedBody;", "                %s\n                return ownedBody;" % (set_under % "ownedBody")) \
+					.replace("            return body;", "            %s\n            return body;" % (set_under % "body")))
 		_placing = ""
 		if spawns.is_empty():
 			var site: Dictionary = _spawned[cls]
@@ -4968,7 +5002,16 @@ func _scenes_code() -> void:
 			_emit(nest, "", 0)
 		_emit("    Entity Spawn%s(int scene, %s, %s value, bool owned, PlayerID owner)\n    {\n%s\n        Debug.Log($\"Purr: no scene with a %s at its root is number {scene}: set the PackedScene in the Inspector\");\n        return default;\n    }" % [
 			cls, place, cls, "\n".join(spawns), cls], "", 0)
+		if spawned_under.has(cls):
+			var put := "\n".join(unders)
+			if put.contains("at, turn"):
+				_put_under = true
+				put = "        Godot_PutUnder(world, above, position, rotation, out var at, out var turn);\n" + put
+			_emit("    // Under another node, where that has it\n    Entity Spawn%sUnder(World world, Entity above, int scene, %s, %s value, bool owned, PlayerID owner)\n    {\n%s\n        return Spawn%s(scene, position, rotation, value, owned, owner);\n    }" % [
+				cls, place, cls, put, cls], "", 0)
 	_emit("}", "", 0)
+	if _put_under:
+		_emit("\n" + PurrLowerScene.put_under(flat), "", 0)
 
 
 # The nodes under the root of a scene code instantiates (scene `i`), as the lines of Godot.Scenes.Nest<i>: each put
@@ -4981,8 +5024,6 @@ func _nest(i: int, info: Dictionary, scene_comps: Array = []) -> Array:
 	var path: String = scenes[i].path
 	var flat: bool = info.get("flat", false)
 	var out := []
-	if flat and not nested.is_empty():
-		out.append_array(PurrLowerScene.AXES)
 	var shown := []   # the runner's, by GodotPart.node: {path, class, parent (its index here, -1 for the root)}
 	var at := {}      # a shown node's path: its place there
 	_parted = _parted or not nested.is_empty() or PurrLowerShape.any(info)
@@ -5005,8 +5046,10 @@ func _nest(i: int, info: Dictionary, scene_comps: Array = []) -> Array:
 		"links": func(n: Dictionary, names: Dictionary) -> Array: return _links(n, names, path),
 		"joint": func(j: Dictionary, bodies: Dictionary) -> Array: return _joint(j, bodies, path),
 		"owned": func(n: Dictionary) -> bool: return n.get("class", "") != "",
-	}, {"name": "root", "node": info.merged({"path": "."}, true), "owner": "owner"}))
+	}, {"name": "root", "node": info.merged({"path": "."}, true), "owner": "owner", "size": info.get("scale", Vector2.ONE if flat else Vector3.ONE)}))
 	scenes[i]["parts"] = shown
+	if flat and out.any(func(line: String) -> bool: return line.contains("across")):
+		out = Array(PurrLowerScene.AXES) + out
 	return out.map(func(line: String) -> String: return "        " + line)
 
 

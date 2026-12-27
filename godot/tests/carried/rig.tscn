@@ -10,6 +10,11 @@
 [ext_resource type="Script" path="res://tests/carried/doomed.gd" id="doomed"]
 [ext_resource type="Script" path="res://tests/carried/rail.gd" id="rail"]
 [ext_resource type="Script" path="res://tests/carried/lift.gd" id="lift"]
+[ext_resource type="Script" path="res://tests/carried/depot.gd" id="depot"]
+[ext_resource type="Script" path="res://tests/carried/maker.gd" id="maker"]
+[ext_resource type="PackedScene" path="res://tests/carried/crib.tscn" id="crib"]
+[ext_resource type="PackedScene" path="res://tests/carried/crate.tscn" id="crate"]
+[ext_resource type="PackedScene" path="res://tests/carried/tall.tscn" id="tall"]
 [ext_resource type="PackedScene" path="res://tests/carried/cart.tscn" id="cart"]
 
 [sub_resource type="BoxShape3D" id="box"]
@@ -240,3 +245,16 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, -40)
 
 [node name="Shape" type="CollisionShape3D" parent="OnRiser"]
 shape = SubResource("box")
+
+[node name="Depot" type="Node3D" parent="."]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 50, 10, -60)
+script = ExtResource("depot")
+crib = ExtResource("crib")
+crate = ExtResource("crate")
+tall = ExtResource("tall")
+goods = Array[PackedScene]([ExtResource("crate"), ExtResource("crib"), ExtResource("tall")])
+
+[node name="Maker" type="Node3D" parent="Depot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 10)
+script = ExtResource("maker")
+crib = ExtResource("crib")

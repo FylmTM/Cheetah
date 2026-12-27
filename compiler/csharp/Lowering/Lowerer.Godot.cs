@@ -52,7 +52,7 @@ namespace PurrNet.Cheetah.CSharp
         // Godot physics state detected across the compilation
         bool godotHas3D;
         bool godotHas2D;
-        bool godotHasLayers, godotQueriesPick;
+        bool godotHasLayers, godotQueriesPick, godotAddsUnder;
         readonly List<string> godotScenes = new List<string>();
         readonly Dictionary<string, int> godotSceneIds = new Dictionary<string, int>(StringComparer.Ordinal);
         readonly SortedSet<string> godotActions = new SortedSet<string>(StringComparer.Ordinal);
@@ -350,6 +350,10 @@ namespace PurrNet.Cheetah.CSharp
                     "// Which PackedScene an instantiated simulated node stands for (synced by PurrRunner)\n" +
                     "component GodotScene { int scene; }\n";
             }
+            if (godotAddsUnder) // The bake reads it as the scene is made, before the root's SetParent is done (purr_build_csharp.gd, _put_under)
+                helpers["godot component GodotUnder"] =
+                    "// What the root of a scene code made was added under, for the bodies made with it, whose place is the world's\n" +
+                    "component GodotUnder { Entity node; }\n";
             if (godotQueriesPick) // The bake reads the line (purr_build_csharp.gd, _layers_in_code)
                 helpers["godot layers"] = "// A query's mask may leave layer 1 out, so every body has its layer\n// @layers masks\n";
             foreach (var action in godotActions)

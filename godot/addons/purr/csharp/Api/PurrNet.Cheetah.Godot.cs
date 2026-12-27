@@ -594,6 +594,13 @@ namespace PurrNet.Cheetah
         bool PurrPlay(int line, ref ShownValues values);
     }
 
+    // A class with lines that follow its fields: the ones whose fields changed run, or all of them where `first`
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public interface IShownKept
+    {
+        void PurrShow(bool first);
+    }
+
     [EditorBrowsable(EditorBrowsableState.Never)]
     public struct ShownValues
     {

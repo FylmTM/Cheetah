@@ -1,0 +1,8 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// crib2d.gd in C#: a depot and its maker each add one, with a shelf, a peg and something loose under it
+public partial class RigCrib2D : SimulatedIdentity2D
+{
+    public int Number;
+}

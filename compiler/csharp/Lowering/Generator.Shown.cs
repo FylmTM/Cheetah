@@ -12,6 +12,7 @@
 //    its entity: it runs the kept lines whose fields changed since it last looked, and keeps what it saw;
 //  - IShownKept.PurrChanged, which the runner calls once a frame for the class: it finds the next instance one of
 //    whose fields changed, by the same comparisons, so a frame that changed nothing calls nothing for any instance.
+//    Unity's alone: Godot's runner calls PurrShow on each node.
 //
 // The parts are C# 9, as Unity compiles it, and name everything of their own in full (`global::`): the lines they
 // hold are read under the usings of the file they came from, which the part repeats.
@@ -420,7 +421,12 @@ namespace PurrNet.Cheetah.CSharp
                         text.Append("    if (").Append(string.Join(" | ", each)).Append(")\n        this.").Append(line.Name).Append("();\n");
                 }
                 text.Append("}\n\n");
-                text.Append("void global::PurrNet.Cheetah.IShownKept.PurrShow(bool first) => this.Purr__Show(first);\n\n");
+                text.Append("void global::PurrNet.Cheetah.IShownKept.PurrShow(bool first) => this.Purr__Show(first);\n");
+            }
+            // Godot's runner asks each node in turn (PurrGodotBridge.ShowKept), so its interface has PurrShow alone
+            if (part.Kept.Count > 0 && !part.Godot)
+            {
+                text.Append('\n');
                 // Whether a field a line follows changed, this class's and the ones' above it: what a class under this
                 // one asks, whose pass over its objects must stop at a change of a field this class's lines follow
                 string differs = string.Join(" | ", part.Watched.Select(w => Differs(w.Type, "this.Purr__kept_" + w.Field.Name, "this." + Escape(w.Field.Name))));

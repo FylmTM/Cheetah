@@ -287,7 +287,9 @@ namespace PurrNet.Cheetah.CSharp
             bool changed = false;
             if (through.Kind == Hold.Own)
                 return false;
-            if (callee.Self != null && callee.Self.Use != Access.None)
+            // (a body of a class under the row's reads that class's component, asked of the World: the row's own isn't read)
+            if (callee.Self != null && callee.Self.Use != Access.None
+                && !(callee.Self.Use != Access.Write && through.Kind == Hold.Found && through.Type != null && IsAbove(through.Type, callee.Self.Type)))
                 changed |= Reached(f, Rebase(through, callee.Self.Type, f) ?? through, callee.Self.Use);
             if (callee.Self != null && Inherits)
                 foreach (var above in callee.Components.Where(b => b.Parameter == null && b.Use != Access.None && IsAbove(b.Type, callee.Self.Type)))

@@ -1,0 +1,23 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// maker.gd in C#: adds a crib beside itself, so under the depot it is under
+public partial class RigMaker : SimulatedIdentity
+{
+    [Export] public PackedScene Crib;
+    public int Ticks;
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+        if (Ticks == 25)
+        {
+            var made = Crib.Instantiate<RigCrib>();
+            made.Position = new Vector3(2, 0, 0);
+            made.Rotation = new Vector3(0, Mathf.Pi / 2, 0);
+            made.Number = 2;
+            AddSibling(made);
+        }
+    }
+}

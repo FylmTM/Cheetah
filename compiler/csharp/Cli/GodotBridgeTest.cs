@@ -70,6 +70,17 @@ static class GodotBridgeTest
         }
     }
 
+    // A class with lines that follow its fields: they run before its views, and all of them for another entity
+    sealed class TestKept : GApi.SimulatedIdentity, GApi.IShownKept
+    {
+        public readonly List<string> Said = new List<string>();
+
+        void GApi.IShownKept.PurrShow(bool first) => Said.Add(first ? "all" : "changed");
+
+        [GApi.View]
+        void Render() => Said.Add("view");
+    }
+
     sealed class TestBody : GApi.SimulatedRigidBody3D
     {
         public TestBody Link { get; set; }
@@ -147,6 +158,16 @@ static class GodotBridgeTest
         var clues = GApi.Match.FindAll<Clue>();
         Check(clues.CopyTo(Array.Empty<int>(), c => c.Digit) == 0, "No runner should mean no rows");
         clues.Read(rows => Check(rows.IsEmpty, "Expected empty rows before the match"));
+
+        // Lines that follow fields
+        var follows = new TestKept();
+        follows._PurrDispatchViews();
+        follows._PurrSetEntity(301L, 7L, true, 0L, true);
+        follows._PurrDispatchViews();
+        follows._PurrDispatchViews();
+        follows._PurrSetEntity(302L, 7L, true, 0L, true);
+        follows._PurrDispatchViews();
+        Check(string.Join(" ", follows.Said) == "view all view changed view all view", $"Lines that follow fields ran as: {string.Join(" ", follows.Said)}");
 
         Views.Frames = Views.Calls = 0;
         var actor = new TestActor();

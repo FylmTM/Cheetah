@@ -24,14 +24,16 @@ namespace Game
     }
 
     [Tick]
-    system Spawner_Fire(mut Spawner spawner)
+    system Spawner_Fire(mut Spawner spawner, World world)
     {
         if (spawner.Done) return;
         spawner.Done = true;
-        Spawn(GodotScene0_Game_Projectile(), Transform { localPosition = GodotScene0__position(), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 });
+        Entity<Projectile> shot = Spawn(GodotScene0_Game_Projectile(), Transform { localPosition = GodotScene0__position(), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 }, GodotUnder { node = world.Parent(this) });
+        shot.SetParent(world.Parent(this), false);
         mut Projectile fastProjectile = GodotScene0_Game_Projectile();
         fastProjectile.Speed = 40.0;
-        Spawn(fastProjectile, Transform { localPosition = GodotScene0__position(), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 });
+        Entity<Projectile> fast = Spawn(fastProjectile, Transform { localPosition = GodotScene0__position(), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 }, GodotUnder { node = world.Parent(this) });
+        fast.SetParent(world.Parent(this), false);
     }
 }
 
@@ -43,3 +45,6 @@ quaternion GodotScene0__rotation() { return quaternion.identity; } // @scene 0 @
 
 // Which PackedScene an instantiated simulated node stands for (synced by PurrRunner)
 component GodotScene { int scene; }
+
+// What the root of a scene code made was added under, for the bodies made with it, whose place is the world's
+component GodotUnder { Entity node; }

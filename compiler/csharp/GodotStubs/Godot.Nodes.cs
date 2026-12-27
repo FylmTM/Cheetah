@@ -489,6 +489,11 @@ namespace Godot
         public void Show() => Visible = true;
         public void Hide() => Visible = false;
         public void LookAt(Vector3 target, Vector3? up = null, bool useModelFront = false) { }
+        public void Rotate(Vector3 axis, float angle) { }
+        public void GlobalRotate(Vector3 axis, float angle) { }
+        public void RotateObjectLocal(Vector3 axis, float angle) { }
+        public void Translate(Vector3 offset) { }
+        public void GlobalTranslate(Vector3 offset) { }
         public void RotateX(float angle) { }
         public void RotateY(float angle) { }
         public void RotateZ(float angle) { }
@@ -531,6 +536,10 @@ namespace Godot
         public Transform2D Transform { get; set; } = Transform2D.Identity;
         public Transform2D GlobalTransform { get; set; } = Transform2D.Identity;
         public World2D GetWorld2D() => new World2D();
+        public void LookAt(Vector2 point) { }
+        public void Rotate(float radians) { }
+        public void Translate(Vector2 offset) { }
+        public void GlobalTranslate(Vector2 offset) { }
     }
 
     // ---- Physics 3D ----

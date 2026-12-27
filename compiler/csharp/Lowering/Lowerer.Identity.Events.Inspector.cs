@@ -263,7 +263,7 @@ namespace PurrNet.Cheetah.CSharp
                 }
                 if (!shownOf.TryGetValue(type, out var part))
                 {
-                    shownOf[type] = part = new ShownPart { Class = type };
+                    shownOf[type] = part = new ShownPart { Class = type, Godot = IsGodotHost };
                     shownParts.Add(part);
                 }
                 if (!part.Quiet.Any(q => SymbolEqualityComparer.Default.Equals(q.Field, w.Field) && SymbolEqualityComparer.Default.Equals(q.Target, w.TargetType) && q.Method == w.Method))
