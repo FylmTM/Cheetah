@@ -1,6 +1,6 @@
 <!-- Written by the framework's docs tool from its shared page ranked-matches.md: edit that page and write it again, not this file. -->
 
-# Ranked matches your server checks
+# Ranked matches, checked by purrnet.dev
 
 In a ranked match, your own server says who plays and finds out who won. It makes the match for the accounts your
 matchmaker put together, and each player joins with a **pass** of their own. When the match is over, purrnet.dev runs it
@@ -56,7 +56,7 @@ Session.Join(pass);
 - **A match is played once.** When its room has closed, its passes open nothing.
 - **Everyone needs the same build**, and nobody can change the code while the match runs.
 
-## 3. Find out who won
+## 3. Have purrnet.dev check who won
 
 A few seconds after a match is over, purrnet.dev can tell your server about it. Your server asks for a **check**, and hears
 again when that's done. Set the address once and keep the secret it answers with:
@@ -151,7 +151,7 @@ curl https://purrnet.dev/api/consensus/matches/$ID -H "Authorization: Bearer $PU
 [Standard Webhooks](https://www.standardwebhooks.com) says, which has libraries for most languages. Their `type` is
 `match.ended`, `match.checked`, or `match.lost` for one that was played and of which nothing came. `data` is the match.
 
-## Check on your own machines
+## Optional: run the check yourself
 
 You can also run matches again yourself, and need nobody's word for a result. Your server then needs the simulation of each
 build you released. That is a **replay file** (`.prw`). Of the rest of your game it has only the names of the match's

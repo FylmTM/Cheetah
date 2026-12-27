@@ -1,5 +1,5 @@
 ---
-title: Ranked matches your server checks
+title: Ranked matches, checked by purrnet.dev
 features: [networking-purrlay, match-result]
 ---
 
@@ -90,7 +90,7 @@ Match()->Join(Pass);
   several maps, choose one in simulated code, or store the map in the result and have your server compare it.
 :::
 
-## 3. Find out who won
+## 3. Have purrnet.dev check who won
 
 A few seconds after a match is over, purrnet.dev can tell your server about it. Your server asks for a **check**, and hears
 again when that's done. Set the address once and keep the secret it answers with:
@@ -185,7 +185,7 @@ curl https://purrnet.dev/api/consensus/matches/$ID -H "Authorization: Bearer $PU
 [Standard Webhooks](https://www.standardwebhooks.com) says, which has libraries for most languages. Their `type` is
 `match.ended`, `match.checked`, or `match.lost` for one that was played and of which nothing came. `data` is the match.
 
-## Check on your own machines
+## Optional: run the check yourself
 
 You can also run matches again yourself, and need nobody's word for a result. Your server then needs the simulation of each
 build you released. That is a **replay file** (`.prw`). Of the rest of your game it has only the names of the match's
