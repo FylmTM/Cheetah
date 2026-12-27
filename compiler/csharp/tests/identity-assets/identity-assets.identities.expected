@@ -16,11 +16,13 @@
         { "name": "high", "key": "high", "kind": "state", "serialized": true, "shape": 4 },
         { "name": "priced", "key": "priced", "kind": "state", "serialized": true, "shape": 4 },
         { "name": "named", "key": "named", "kind": "state", "serialized": true, "shape": 4 },
-        { "name": "shots", "key": "shots", "kind": "state", "serialized": true, "shape": 4 }
+        { "name": "shots", "key": "shots", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "given", "key": "given", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "capped", "key": "capped", "kind": "state", "serialized": true, "shape": 4 }
       ],
       "requires": [],
-      "methods": [{ "purr": "Builder_Build", "method": "Build", "kind": "simulate", "line": 19 }, { "purr": "Builder_Count", "method": "Count", "kind": "simulate", "line": 57 }],
-      "commands": [{ "purr": "Builder_Pick", "method": "Pick", "payload": [0], "line": 67 }] },
+      "methods": [{ "purr": "Builder_Build", "method": "Build", "kind": "simulate", "line": 19 }, { "purr": "Builder_Count", "method": "Count", "kind": "simulate", "line": 60 }],
+      "commands": [{ "purr": "Builder_Pick", "method": "Pick", "payload": [0], "line": 70 }] },
     { "name": "Turret", "class": "Turret", "file": "Turret.cs", "line": 3, "transform": false,
       "fields": [
         { "name": "blueprint", "key": "blueprint", "kind": "state", "serialized": true, "shape": 0 },
@@ -47,7 +49,8 @@
     { "form": "struct", "type": "Stage", "fields": [{ "name": "shots", "key": "shots", "shape": 4 }, { "name": "delay", "key": "delay", "shape": 5 }] },
     { "form": "list", "type": "List<Stage>", "element": 10 },
     { "form": "string", "type": "string" },
-    { "form": "list", "type": "List<string>", "element": 12 }
+    { "form": "list", "type": "List<string>", "element": 12 },
+    { "form": "literal", "type": "int?" }
   ],
   "enums": [
     { "name": "Tier", "members": ["Low", "High"], "values": [0, 1] }
@@ -56,19 +59,21 @@
     { "name": "TurretBlueprint", "class": "TurretBlueprint", "file": "Blueprints.cs", "line": 41,
       "fields": [
         { "name": "cost", "key": "cost", "shape": 4 },
-        { "name": "prefab", "key": "prefab", "spawned": { "file": "Builder.cs", "line": 52 }, "shape": 6 },
+        { "name": "prefab", "key": "prefab", "spawned": { "file": "Builder.cs", "line": 55 }, "shape": 6 },
         { "name": "tier", "key": "tier", "shape": 7 },
         { "name": "coverage", "key": "coverage", "shape": 8 },
         { "name": "upgradeCosts", "key": "upgradeCosts", "shape": 9 },
         { "name": "stages", "key": "stages", "shape": 11 },
         { "name": "tags", "key": "tags", "shape": 13 },
         { "name": "upgrade", "key": "upgrade", "shape": 0 },
-        { "name": "refund", "key": "refund", "shape": 4 }
+        { "name": "refund", "key": "refund", "shape": 4 },
+        { "name": "bonus", "key": "bonus", "shape": 14 },
+        { "name": "most", "key": "most", "shape": 14 }
       ] }
   ],
   "changes": [
-    { "class": "Builder", "method": "Make", "file": "Builder.cs", "line": 50 }
+    { "class": "Builder", "method": "Make", "file": "Builder.cs", "line": 53 }
   ],
   "classes": [
-    { "name": "Prices", "class": "Prices", "file": "Blueprints.cs", "line": 80, "methods": [], "commands": [] }
+    { "name": "Prices", "class": "Prices", "file": "Blueprints.cs", "line": 82, "methods": [], "commands": [] }
   ] }

@@ -24,6 +24,8 @@ component Builder
     int priced;
     int named;
     int shots;
+    int given;
+    int capped;
 }
 
 [Tick]
@@ -46,6 +48,8 @@ system Builder_Build(mut Builder builder)
     builder.range += int(builder.turretToBuild.coverage.range);
     builder.priced += Prices_Price(builder.turretToBuild, 1) + TurretBlueprint_Total(builder.turretToBuild);
     builder.named += builder.turretToBuild.name.length;
+    builder.given += builder.turretToBuild.bonus ?? 1;
+    if (builder.turretToBuild.bonus == null && builder.turretToBuild.most is int most) builder.capped += most;
     if (builder.owned.Has(builder.turretToBuild)) builder.owned[builder.turretToBuild] += 1;
     else builder.owned[builder.turretToBuild] = 1;
     var next = builder.turretToBuild.upgrade;
@@ -94,6 +98,8 @@ data TurretBlueprint
     List<string> tags;
     TurretBlueprint upgrade;
     int refund = 25;
+    int? bonus;
+    int? most = 40;
 }
 
 struct Deal

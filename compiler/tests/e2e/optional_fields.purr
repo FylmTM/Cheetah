@@ -112,6 +112,14 @@ data Item Sword
 }
 data Item Wood { }
 
+// null in a struct a row, a constant, a default or a prefab gives: nothing, over the struct's own default
+struct Tuned { int? level = 3; int kept = 2; }
+data Tuning { Tuned one; Tuned? maybe; List<Tuned> many; }
+data Tuning Low { one = Tuned { level = null }, maybe = Tuned { level = null, kept = 4 }, many = [Tuned { }, Tuned { level = null }] }
+const Tuned UNTUNED = Tuned { level = null };
+component Dial { int? turned = 6; Tuned tuned = Tuned { level = null, kept = 5 }; }
+prefab Stuck { Dial { turned = null }; }
+
 component Results
 {
     int checks;
@@ -236,6 +244,7 @@ event(EarlySpawned) Setup(with Main)
     Spawn(Cleared);
     Spawn(Body { x = 0 });
     Spawn(Owner { player = PlayerID(0) }, Holder);
+    Spawn(Stuck);
 }
 
 void Expect(mut Results r, bool ok)
@@ -472,6 +481,14 @@ void Rows(mut Results r)
     Expect(r, sword.pair[0].item == null && sword.pair[0].rank! == Rank.Gold && sword.pair[1].item! == 2);
 }
 
+void Nulls(mut Results r)
+{
+    Tuning low = Tuning.Low;
+    Expect(r, low.one.level == null && low.one.kept == 2 && low.maybe!.level == null && low.maybe!.kept == 4);
+    Expect(r, low.many[0].level! == 3 && low.many[1].level == null && low.many[1].kept == 2);
+    Expect(r, UNTUNED.level == null && UNTUNED.kept == 2);
+}
+
 void Wired(mut Results r, mut Holder holder)
 {
     // A key that's there, one that's null and one that's left out
@@ -515,6 +532,7 @@ system Check(mut Results r, mut Holder holder, mut Game game)
     EveryKind(r, holder, this);
     Containers(r, holder);
     Rows(r);
+    Nulls(r);
     Wired(r, holder);
     // Singletons and the scene
     Expect(r, game.winner == null && game.best! == 2.5 && game.motto == null);

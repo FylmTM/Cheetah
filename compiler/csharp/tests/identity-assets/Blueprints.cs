@@ -51,6 +51,8 @@ public class TurretBlueprint : ScriptableObject
     public TurretBlueprint upgrade;     // Another asset, or none
     public Sprite icon;                 // Unity's own: no row holds it, and a shown line reads it
     [SerializeField, HideInInspector] int refund = 25; // Saved, though private and hidden
+    public int? bonus;                  // Unity saves no int?: every asset has what the initializer says, here nothing
+    public int? most = 40;
     [System.NonSerialized] public int bought; // Not saved: no row has it, and plain C# alone uses it
 
     public int Refund => refund;
