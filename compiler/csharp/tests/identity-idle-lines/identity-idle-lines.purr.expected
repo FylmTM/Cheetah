@@ -1,0 +1,153 @@
+settings
+{
+    title = "Idle lines";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Spawner);
+}
+
+component Mover
+{
+    int steps;
+}
+
+[Tick]
+system Mover_Step(mut Mover mover)
+{
+    mover.steps++;
+}
+
+component Spawner
+{
+    Prefab<Mover> mover;
+    int joined;
+    float3 at;
+    List<Entity> alone;
+    List<Entity> counted;
+    List<Entity> beside;
+    List<Entity> placed;
+    List<Entity> read;
+    List<Entity> made;
+    List<Entity> owned;
+    List<Entity> drawn;
+    List<Entity> counts;
+    List<Entity> walked;
+    List<Entity> looped;
+    List<Entity> asked;
+    List<Entity> within;
+    List<Entity> row;
+    List<Entity> rowPlaced;
+    List<Entity> lined;
+    Entity one;
+    Entity onePlaced;
+    Entity panel;
+    Entity panelPlaced;
+    Entity tested;
+    List<Entity> panels;
+    List<Entity> panelsPlaced;
+}
+
+[Each]
+event(PlayerJoined) Spawner_Alone(Spawner spawner)
+{
+    _ = spawner.alone[spawner.joined % spawner.alone.count];
+}
+
+[Each]
+event(PlayerJoined) Spawner_Counted(mut Spawner spawner)
+{
+    _ = spawner.counted[spawner.joined % spawner.counted.count];
+    spawner.joined++;
+}
+
+[Each]
+event(PlayerJoined) Spawner_Beside(Spawner spawner)
+{
+    _ = spawner.beside[spawner.joined % spawner.beside.count];
+    Spawn(spawner.mover);
+}
+
+[Each]
+event(PlayerJoined) Spawner_Placed(Spawner spawner, World world)
+{
+    _ = world.LocalToWorld(spawner.placed[spawner.joined % spawner.placed.count]).c3.xyz;
+}
+
+[Each]
+event(PlayerJoined) Spawner_Read(mut Spawner spawner, World world)
+{
+    var point = spawner.read[spawner.joined % spawner.read.count];
+    spawner.at = world.LocalToWorld(point).c3.xyz;
+}
+
+[Each]
+event(PlayerJoined) Spawner_Made(Spawner spawner, World world)
+{
+    var point = spawner.made[spawner.joined % spawner.made.count];
+    Spawn(spawner.mover, Transform { localPosition = world.LocalToWorld(point).c3.xyz, localRotation = Math.Mul(UnityRotationOf(world.ParentToWorld(point)), world.Get<Transform>(point).localRotation) });
+}
+
+[Each]
+event(PlayerJoined e) Spawner_Owned(mut Spawner spawner, World world)
+{
+    var point = spawner.owned[spawner.joined % spawner.owned.count];
+    spawner.joined++;
+    Spawn(spawner.mover, Transform { localPosition = world.LocalToWorld(point).c3.xyz, localRotation = Math.Mul(UnityRotationOf(world.ParentToWorld(point)), world.Get<Transform>(point).localRotation) }, Owner { player = e.player });
+}
+
+[Each]
+event(PlayerJoined) Spawner_Kinds(Spawner spawner, World world)
+{
+    _ = spawner.row[spawner.joined];
+    _ = world.LocalToWorld(spawner.rowPlaced[spawner.joined]).c3.xyz;
+    _ = spawner.one;
+    _ = Math.Mul(UnityRotationOf(world.ParentToWorld(spawner.onePlaced)), world.Get<Transform>(spawner.onePlaced).localRotation);
+    _ = spawner.panel;
+    _ = world.LocalToWorld(spawner.panelPlaced).c3.xyz;
+    _ = spawner.panels[0];
+    _ = world.LocalToWorld(spawner.panelsPlaced[0]).c3.xyz;
+}
+
+[Each]
+event(PlayerJoined) Spawner_Started(Spawner spawner, World world)
+{
+    _ = spawner.counts.count;
+    foreach (var point in spawner.walked)
+    {
+    }
+    for (int i = 0; i < spawner.looped.count; i++)
+    {
+    }
+    if (spawner.asked.count > 0)
+    {
+    }
+    if (world.Exists(spawner.tested))
+    {
+    }
+    if (spawner.joined > 0)
+    {
+        _ = spawner.within[0];
+    }
+    var first = spawner.lined[0];
+    _ = first;
+}
+
+[Each]
+event(PlayerJoined) Spawner_Drawn(Spawner spawner)
+{
+    _ = spawner.drawn[0];
+}
+
+// The rotation of what a matrix places: where its z axis points, with its y axis up. Unity's transform.rotation
+// of an entity is this of what is above it (world.ParentToWorld), before its own localRotation. Under a parent
+// that is turned and scaled unevenly Unity's differs: it keeps each parent's rotation whatever the scales do.
+quaternion UnityRotationOf(float4x4 matrix)
+{
+    return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);
+}

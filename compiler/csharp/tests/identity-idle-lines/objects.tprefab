@@ -1,0 +1,6 @@
+// The prefab the Spawner makes, as the bake writes one with a Mover at its root
+prefab MoverPrefab
+{
+    Transform;
+    Mover;
+}

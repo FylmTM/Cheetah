@@ -94,7 +94,11 @@ namespace PurrNet.Cheetah.CSharp
             var reached = ReachedOnce();
             // Each method's lines sorted with no field yet the simulation's: all asked before any is added
             var sorted = new Dictionary<MethodDeclarationSyntax, Facts>();
-            var simulations = named.Where(field => !prefabs.Contains(field.Key) && !IsCameraPlaceField(field.Key) && (UsedBySimulation(field.Value, reached) || field.Value.Any(name => OnSimulationLine(name, reached, sorted)))).Select(field => field.Key).ToList();
+            var idle = new List<(ISymbol Field, Facts In, ShownLine Line)>();
+            var mayBe = named.Where(field => !prefabs.Contains(field.Key) && !IsCameraPlaceField(field.Key)).ToList();
+            var simulations = mayBe.Where(field => UsedBySimulation(field.Value, reached) || field.Value.Any(name => OnSimulationLine(name, reached, sorted, idle))).Select(field => field.Key).ToList();
+            var read = OfIdleLines(idle, mayBe.Select(field => field.Key)).Where(field => !named[field].Any(name => Turns(Whole(name), ModelOf(name.SyntaxTree))));
+            simulations = simulations.Union(read, SymbolEqualityComparer.Default).ToList();
             bodyFields.UnionWith(simulations.Where(field => field is IFieldSymbol body && (IsKeptBody(body.Type) || HoldsKeptBodies(body.Type))));
             objectFields.UnionWith(simulations.Where(field => !bodyFields.Contains(field)));
             // What was a plain method, or a local of Unity's, with every such field Unity's is asked again with the entities known
@@ -237,7 +241,8 @@ namespace PurrNet.Cheetah.CSharp
 
         // Whether a naming is on a line of the simulation's: in a method it can reach, and on no View's. What is
         // in no method (a property's code, a constructor) is counted, as nothing sorts it.
-        bool OnSimulationLine(SimpleNameSyntax name, HashSet<ISymbol> reached, Dictionary<MethodDeclarationSyntax, Facts> sorted)
+        // One on a line that may do nothing yet is added to `idle` (OfIdleLines).
+        bool OnSimulationLine(SimpleNameSyntax name, HashSet<ISymbol> reached, Dictionary<MethodDeclarationSyntax, Facts> sorted, List<(ISymbol Field, Facts In, ShownLine Line)> idle)
         {
             var syntax = name.Ancestors().OfType<MethodDeclarationSyntax>().FirstOrDefault();
             if (syntax == null)
@@ -263,8 +268,40 @@ namespace PurrNet.Cheetah.CSharp
             // for what it does to the simulation, or is handed of it (an entity set in a field), is the simulation's
             foreach (var at in name.AncestorsAndSelf())
                 if (f.Out.TryGetValue(at, out var line))
+                {
+                    if (!line.Refused && line.Node is StatementSyntax && !line.Node.DescendantNodesAndSelf().Any(part => part is ExpressionStatementSyntax))
+                        idle.Add((m.GetSymbolInfo(name).Symbol, f, line));
                     return line.Refused;
+                }
             return true;
+        }
+
+        // The fields on a line that only reads them and does nothing with it yet (no statement in it sets or calls), as one
+        // is while its method is being written: `var point = spawnPoints[next];`, `foreach (var point in spawnPoints) { }`.
+        // Nothing on it is Unity's once each such field is an entity, so no View has anything to show of it, and it is the
+        // simulation's. One whose local a line that reaches Unity reads (`var fx = burst;`,
+        // `fx.GetComponent<ParticleSystem>().Play();`) goes with that line. (Objects leaves out a field a View or plain C#
+        // turns on or off, which stays Unity's.)
+        IEnumerable<ISymbol> OfIdleLines(List<(ISymbol Field, Facts In, ShownLine Line)> idle, IEnumerable<ISymbol> fields)
+        {
+            if (idle.Count == 0)
+                return Enumerable.Empty<ISymbol>();
+            // (A local's side and a plain method's are asked again with the entities taken to be known)
+            plainMethods.Clear();
+            askedOfUnity.Clear();
+            var taken = fields.Where(field => HoldsEntityObject(field is IFieldSymbol held ? held.Type : ((IPropertySymbol)field).Type) && objectFields.Add(field)).ToList();
+            var idleLines = new HashSet<ShownLine>();
+            foreach (var f in idle.Select(at => at.In).Distinct())
+            {
+                var m = f.Model;
+                var lines = f.Shown.Where(line => !line.Refused && !AsksUnity(line.Node, m)).ToList();
+                bool ReadElsewhere(ShownLine line) => line.Declares.Count > 0 && f.Syntax.Under<IdentifierNameSyntax>().Any(id =>
+                    m.GetSymbolInfo(id).Symbol is ILocalSymbol local && line.Declares.Contains(local) && !id.Ancestors().Any(at => lines.Any(other => other.Node == at)));
+                while (lines.RemoveAll(ReadElsewhere) > 0) { }
+                idleLines.UnionWith(lines);
+            }
+            objectFields.ExceptWith(taken);
+            return idle.Where(at => idleLines.Contains(at.Line)).Select(at => at.Field);
         }
 
         // A value that is an entity to the simulation: a Transform, one of the fields above or what it holds, the
