@@ -122,7 +122,7 @@
 // the world's pages, says which of them its world lacks, and gets those.
 
 #define MAGIC 0x5449u // "TI"
-#define PROTOCOL 36u
+#define PROTOCOL 37u
 #define HEADER_CONNECTED_BIT 0x80u
 
 enum { MSG_HELLO = 1, MSG_WELCOME, MSG_REFUSE, MSG_CHUNK, MSG_CLIENT, MSG_SERVER, MSG_BYE, MSG_HANDOVER, MSG_COMMAND,
@@ -153,6 +153,15 @@ _Static_assert(MSG_HELLO == 1 && MSG_REFUSE == 3 && REFUSE_OTHER_GAME == 1, "a H
 // before the player's join and again whenever it changes, to a game that keeps it (purr_game.player_numbered)
 // A replacing join is one by somebody else than whoever had the number (purr_game.player_replaced, then the join)
 enum { EVENT_JOIN = 1, EVENT_LEAVE = 2, EVENT_NUMBER = 3, EVENT_JOIN_REPLACING = 4 };
+
+// A join or leave and the tick that has it: NO_TICK for a join that none has yet
+#define NO_TICK UINT32_MAX
+typedef struct change {
+    uint32_t tick;
+    uint32_t player;
+    uint8_t kind;
+} change;
+
 // KICKED and BANNED: then the message's length and bytes. HANDOVER: the
 // server left, and the match goes on with another machine as its server.
 enum { BYE_LEFT = 0, BYE_ENDED = 1, BYE_KICKED = 2, BYE_HANDOVER = 3, BYE_BANNED = 4 };
@@ -312,6 +321,7 @@ enum { WELCOME_REWIND = 4, WELCOME_CUT = 8 };
 #define INPUTS_SPARE 3u       // Ticks' inputs a CLIENT carries beyond those the server's word says can still be in time, under loss
 #define INPUTS_SPARE_QUIET 1u // ...and at steady 0% loss: still masks any single dropped upload packet
 #define EVENTS_PER_PLAYER 4u    // Joins and leaves kept before a tick, for each player the game takes
+#define CHANGES_PER_PLAYER 4u   // ...and once their ticks ran, for whoever takes the match over from an earlier one (write_changes)
 #define EVENT_NUMBER_MOST 5ull  // What a number takes in a frame past a join's bytes; one waits for a player at most
 #define PLAYER_SET_BYTES ((PURR_PLAYER_SET_BITS + 6u) / 7u) // Seven bits per wire byte
 #define SENT_TIMES 256u         // Times a client sent that it remembers, to measure its ping when one comes back
@@ -1304,14 +1314,22 @@ static purr_player_set read_players(purr_reader *r)
     return set;
 }
 
+enum { CHANGE_BYTES = 1 + 5 + 4 }; // Which, whose and its tick
+static uint32_t changes_most(const uint32_t players)
+{
+    return (CHANGES_PER_PLAYER + EVENTS_PER_PLAYER + 1u) * players; // Those that ran, that wait and that are to come
+}
+
 // The most a handover record takes (see send_handover): its server's player,
 // whether it's open, the room's code and key, who's in the match and a digest
-// each, who's banned, with a digest and a message each, and who left it, with a digest each.
+// each, who's banned, with a digest and a message each, who left it, with a digest each, and the joins and leaves an
+// earlier world may not have.
 static uint32_t handover_capacity(const uint32_t players)
 {
     return 16u + PURR_ROOM_CODE_LENGTH + PURR_ROOM_KEY_LENGTH + 2u * ((players + 7u) / 7u) + 8u * players
          + (8u + PURR_MESSAGE_BYTES) * players
          + (players + 7u) / 7u + 8u * players
+         + 5u + CHANGE_BYTES * changes_most(players)
          + 32u + (players + 7u) / 7u + 32u * players; // Match salt, bound slots and account tags
 }
 
@@ -1996,6 +2014,8 @@ struct purr_server {
     uint32_t players;        // How many the game takes (purr_game_players): what the arrays by player have
     connection *connections; // Player n is connections[n]
     uint32_t (*events)[2];    // Joins and leaves before the next tick: EVENTS_PER_PLAYER for each player
+    change *changes;          // The last ones that ran, oldest first: CHANGES_PER_PLAYER for each player
+    uint32_t change_count;
     uint32_t *numbers;        // What each player's network calls it, as last said to the match (EVENT_NUMBER)
     uint32_t event_count;
     uint32_t command_player; // Next sender considered, so a busy player cannot starve the others
@@ -2041,6 +2061,7 @@ struct purr_server {
     uint8_t *start;
     purr_player_set present; // Players in the world it went on from, who haven't joined it yet (purr_server_desc.players)
     double present_until; // ...who leave then
+    purr_player_set joining; // Players let in by the server before it, whose join that world hasn't (purr_server_desc.joining)
     kicked *kicks; // Players sent away, told so every update for a while
     // Players kept out for the rest of the match (purr_server_ban), by slot,
     // and what they're told when they try to come back
@@ -2132,6 +2153,19 @@ static void add_event(purr_server *s, const uint8_t kind, const uint32_t player)
     s->event_count++;
 }
 
+// A join or leave the tick that runs now has: kept for as long as a player may still have only a world from before it,
+// which it would take the match over from (write_changes)
+static void keep_change(purr_server *s, const uint8_t kind, const uint32_t player)
+{
+    const uint32_t most = CHANGES_PER_PLAYER * s->players;
+    uint32_t old = 0;
+    while (old < s->change_count && s->tick - s->changes[old].tick > s->w.history * HISTORY_MOST) old++;
+    if (s->change_count - old == most) old++;
+    s->change_count -= old;
+    memmove(s->changes, s->changes + old, s->change_count * sizeof *s->changes);
+    s->changes[s->change_count++] = (change){.tick = s->tick, .player = player, .kind = kind};
+}
+
 // A frame's next event: which, whose and, for a number, the number
 static uint8_t read_event(purr_reader *r, uint32_t *player, uint32_t *number)
 {
@@ -2158,6 +2192,19 @@ static bool apply_event(const purr_game *g, void *world, const uint8_t kind, con
     else if (kind != EVENT_NUMBER) return false;
     else if (g->player_numbered) g->player_numbered(world, who, number);
     return true;
+}
+
+// Which event a join of `player` is: one of somebody else than whoever the match knew by that number says so
+static uint8_t join_kind(const purr_server *s, const uint8_t kind, const uint32_t player)
+{
+    return kind == EVENT_JOIN && purr_players_has(&s->replaced, player) ? EVENT_JOIN_REPLACING : kind;
+}
+
+static void write_change(purr_writer *w, const uint8_t kind, const uint32_t player, const uint32_t tick)
+{
+    purr_write_u8(w, kind);
+    purr_write_varint(w, player);
+    purr_write_u32(w, tick);
 }
 
 // What its network calls `player`, said to the match where the game keeps it and it isn't what the match was last
@@ -3486,7 +3533,8 @@ static void on_hello(purr_server *s, const uint32_t transport, const purr_addres
     }
     // A closed match takes only the players in it: those of the world it went on from too
     const bool in_world = player >= 0
-                       && (purr_players_has(&s->present, (uint32_t)player) || purr_players_has(&s->admitted, (uint32_t)player));
+                       && (purr_players_has(&s->present, (uint32_t)player) || purr_players_has(&s->joining, (uint32_t)player)
+                           || purr_players_has(&s->admitted, (uint32_t)player));
     if (s->closed && !(s->desc.local_first && transport == 0) && !in_world) {
         refuse(s, transport, from, nonce, REFUSE_CLOSED, r->size, false);
         return;
@@ -3502,7 +3550,8 @@ static void on_hello(purr_server *s, const uint32_t transport, const purr_addres
     }
     if (player < 0) {
         for (uint32_t i = 0; i < s->players; i++) {
-            if (s->connections[i].used || purr_players_has(&s->present, i) || purr_players_has(&s->admitted, i)) continue; // In the world
+            if (s->connections[i].used || purr_players_has(&s->present, i) || purr_players_has(&s->joining, i)
+                || purr_players_has(&s->admitted, i)) continue; // In the world, or on their way to it
             if (purr_players_has(&s->banned, i)) continue; // Kept for whoever's banned
             if (player < 0 || s->away_since[i] < s->away_since[player]) player = (int32_t)i;
         }
@@ -3576,6 +3625,7 @@ static void greet(purr_server *s, connection *c)
     if (!purr_players_has(&s->present, player)) add_event(s, EVENT_JOIN, player);
     else purr_players_remove(&s->replaced, player); // It's in the world already, as itself
     purr_players_remove(&s->present, player);
+    purr_players_remove(&s->joining, player);
     if (!s->started) { // The first player: the match starts with them
         s->started = true;
         s->clock_start = s->now;
@@ -5049,10 +5099,10 @@ static void tick_begin(purr_server *s, ticking *t)
     if (s->event_count) purr_write_varint(&w, s->event_count);
     for (uint32_t i = 0; i < s->event_count; i++) {
         const uint32_t player = s->events[i][1];
-        const bool replacing = s->events[i][0] == EVENT_JOIN && purr_players_has(&s->replaced, player);
-        const uint8_t kind = replacing ? EVENT_JOIN_REPLACING : (uint8_t)s->events[i][0];
-        if (replacing) purr_players_remove(&s->replaced, player);
+        const uint8_t kind = join_kind(s, (uint8_t)s->events[i][0], player);
+        if (kind == EVENT_JOIN_REPLACING) purr_players_remove(&s->replaced, player);
         apply_event(g, s->world, kind, player, s->numbers[player]);
+        if (kind != EVENT_NUMBER) keep_change(s, kind, player);
         // A join and a leave change the player's input, on a client before it reads the tick's: so what a projection's
         // inputs differ from is the changed one
         if (before && kind != EVENT_NUMBER && g->set_input && g->world_input) {
@@ -6185,6 +6235,7 @@ purr_server *purr_server_create(const purr_server_desc *desc, const double now)
     s->players = purr_game_players(g);
     s->connections = calloc(s->players, sizeof *s->connections);
     s->events = calloc((size_t)EVENTS_PER_PLAYER * s->players, sizeof *s->events);
+    s->changes = calloc((size_t)CHANGES_PER_PLAYER * s->players, sizeof *s->changes);
     s->numbers = calloc(s->players, sizeof *s->numbers);
     s->cookies = calloc(s->players, sizeof *s->cookies);
     s->identities = calloc(s->players, sizeof *s->identities);
@@ -6203,7 +6254,7 @@ purr_server *purr_server_create(const purr_server_desc *desc, const double now)
     s->packed = malloc((size_t)g->max_input_bytes + 1u);
     s->server_last = malloc((size_t)g->max_input_bytes + 1u);
     s->scratch = calloc(1, scratch_size(g));
-    if (!s->connections || !s->events || !s->numbers || !s->cookies || !s->identities || !s->digests || !s->away_since || !s->kicks || !s->handover
+    if (!s->connections || !s->events || !s->changes || !s->numbers || !s->cookies || !s->identities || !s->digests || !s->away_since || !s->kicks || !s->handover
         || !s->ban_messages || !s->frames || !s->published || !s->world || !s->frame || !s->packet || !s->input || !s->packed
         || !s->server_last || !s->scratch) {
         purr_server_destroy(s);
@@ -6252,6 +6303,7 @@ purr_server *purr_server_create(const purr_server_desc *desc, const double now)
         else s->start_kind = START_UNKNOWN;
     }
     if (desc->world) s->present = desc->players;
+    if (desc->world) s->joining = desc->joining;
     s->present_until = now + PRESENT_SECONDS;
     for (uint32_t i = 0; desc->world && i < s->players; i++) {
         if (purr_players_has(&desc->leaving, i)) { // Gone with the last server
@@ -6356,6 +6408,7 @@ void purr_server_destroy(purr_server *s)
     free(s->identities);
     free(s->digests);
     free(s->away_since);
+    free(s->changes);
     free(s->kicks);
     free(s->ban_messages);
     free(s->handover);
@@ -6365,18 +6418,47 @@ void purr_server_destroy(purr_server *s)
     free(s);
 }
 
+// The joins and leaves a world of this match may not have yet, in order, each with the tick that has it: whoever takes
+// the match over goes on from the last tick it verified, which may be from before a player the record says is in it
+// joined, or before one it doesn't left. The last ones that ran, then those the next tick will, then, of no tick yet,
+// the joins of players who are let in and haven't written back (greet).
+static void write_changes(const purr_server *s, purr_writer *w)
+{
+    purr_player_set coming = s->joining;
+    uint32_t count = 0, first = 0;
+    while (first < s->change_count && s->tick - s->changes[first].tick > s->w.history * HISTORY_MOST) first++;
+    count = s->change_count - first;
+    for (uint32_t i = 0; i < s->event_count; i++) count += s->events[i][0] != EVENT_NUMBER;
+    for (uint32_t i = 0; i < s->players; i++) {
+        if (s->connections[i].used && !s->connections[i].greeted && !purr_players_has(&s->present, i)) purr_players_add(&coming, i);
+        count += purr_players_has(&coming, i);
+    }
+    purr_write_varint(w, count);
+    for (uint32_t i = first; i < s->change_count; i++) write_change(w, s->changes[i].kind, s->changes[i].player, s->changes[i].tick);
+    for (uint32_t i = 0; i < s->event_count; i++) {
+        const uint32_t player = s->events[i][1];
+        if (s->events[i][0] == EVENT_NUMBER) continue;
+        write_change(w, join_kind(s, (uint8_t)s->events[i][0], player), player, s->tick);
+    }
+    for (uint32_t i = 0; i < s->players; i++) {
+        if (purr_players_has(&coming, i)) write_change(w, join_kind(s, EVENT_JOIN, i), i, NO_TICK);
+    }
+}
+
 // Host migration: what a player needs to take the match over when the server
 // goes, or to join the one who did, every update while it's new, and every
 // HANDOVER_EVERY after. The record is the server's own player (plus one; 0 for
 // none), whether the match is open, the room's code and key, who's in the
 // match and each one's digest, who's banned, with each one's digest and
 // message (its length and bytes), and who was in it and left, with theirs, so
-// they're themselves when they come back. It goes in parts of a datagram each, as a match
+// they're themselves when they come back, and the joins and leaves the world it's taken over from may not have
+// (write_changes). It goes in parts of a datagram each, as a match
 // of many players has more digests than one holds: each part says the
 // record's version and size, and which part it is.
 static void write_handover(const purr_server *s, purr_writer *w)
 {
     purr_player_set in_match = s->present;
+    for (uint32_t i = 0; i < s->players; i++) if (purr_players_has(&s->joining, i)) purr_players_add(&in_match, i);
     purr_player_set bound = {0};
     const uint8_t anonymous[32] = {0};
     uint32_t own = 0; // This machine's player, who leaves with it
@@ -6413,6 +6495,7 @@ static void write_handover(const purr_server *s, purr_writer *w)
         if (s->digests[i] && !purr_players_has(&in_match, i) && !purr_players_has(&s->banned, i) && !purr_players_has(&s->replaced, i)) purr_players_add(&away, i);
     write_players(w, &away);
     for (uint32_t i = 0; i < s->players; i++) if (purr_players_has(&away, i)) purr_write_u64(w, s->digests[i]);
+    write_changes(s, w);
     // Keep verified reservations even while away. The active set alone would rejoin absent players.
     if (purr_players_any(&bound)) {
         purr_write_bytes(w, s->account_salt, 32);
@@ -6515,6 +6598,12 @@ void purr_server_update(purr_server *s, const double now)
             s->away_since[i] = now > 0.0 ? now : 1e-9;
         }
         s->present = (purr_player_set){0};
+    }
+    if (now >= s->present_until && purr_players_any(&s->joining)) { // ...and one whose join it never had was never in it
+        for (uint32_t i = 0; i < s->players; i++) {
+            if (purr_players_has(&s->joining, i) && !s->connections[i].used) s->away_since[i] = now > 0.0 ? now : 1e-9;
+        }
+        s->joining = (purr_player_set){0};
     }
     if (s->ended) discard_preparation(s);
     if (!s->ended && !s->preparation_journals && s->game->tick_client_events && s->game->prepare_pending
@@ -6780,6 +6869,8 @@ typedef struct handover {
     uint8_t (*identities)[32];
     purr_player_set banned; // ...whose messages these are (owned), NULL when nobody is
     char (*ban_messages)[PURR_MESSAGE_BYTES];
+    change *changes; // The joins and leaves an earlier world may not have (write_changes)
+    uint32_t change_count;
 } handover;
 
 static void free_handover(handover *h)
@@ -6788,8 +6879,35 @@ static void free_handover(handover *h)
     h->identities = NULL;
     free(h->digests);
     free(h->ban_messages);
+    free(h->changes);
     h->digests = NULL;
     h->ban_messages = NULL;
+    h->changes = NULL;
+    h->change_count = 0;
+}
+
+// Who's in a match that goes on from its world of `tick` (the ticks before it ran), of those the record says are:
+// `players` are in that world, `joining` joined after it, and join again as they come back, and `leaving` left after it
+// (one who came back since is both). Numbers that went to somebody else after it are `replaced`.
+typedef struct resumed {
+    purr_player_set players, joining, leaving, replaced;
+} resumed;
+
+static resumed resumed_at(const handover *h, const uint32_t tick)
+{
+    resumed at = {.players = h->in_match};
+    purr_player_set changed = {0};
+    for (uint32_t i = 0; i < h->change_count; i++) {
+        const change *c = &h->changes[i];
+        if (c->tick < tick) continue; // That world has it
+        if (c->kind == EVENT_JOIN_REPLACING) purr_players_add(&at.replaced, c->player);
+        if (purr_players_has(&changed, c->player)) continue; // The first says whether they were in it
+        purr_players_add(&changed, c->player);
+        purr_players_remove(&at.players, c->player);
+        if (c->kind == EVENT_LEAVE) purr_players_add(&at.leaving, c->player);
+        if (purr_players_has(&h->in_match, c->player)) purr_players_add(&at.joining, c->player);
+    }
+    return at;
 }
 
 // A room's most. A relay says how long an input its room takes; one that says nothing takes CONSENSUS_PLAIN_INLINE.
@@ -8263,6 +8381,16 @@ static bool read_handover(const uint8_t *bytes, const uint32_t size, const uint3
         if (i >= players || h->digests[i]) return false;
         h->digests[i] = purr_read_u64(&record);
         if (!h->digests[i]) return false;
+    }
+    const uint32_t changes = purr_read_varint(&record);
+    if (record.failed || changes > changes_most(players)) return false;
+    h->changes = purr_alloc_zeroed(changes + 1u, sizeof *h->changes);
+    for (uint32_t i = 0; i < changes; i++) {
+        change c = {.kind = purr_read_u8(&record)};
+        c.player = purr_read_varint(&record);
+        c.tick = purr_read_u32(&record);
+        if (record.failed || c.player >= players || (c.kind != EVENT_JOIN && c.kind != EVENT_JOIN_REPLACING && c.kind != EVENT_LEAVE)) return false;
+        h->changes[h->change_count++] = c;
     }
     if (!record.failed && record.at < record.size) {
         const uint8_t *salt = purr_read_bytes(&record, 32);
@@ -11521,6 +11649,7 @@ struct purr_session {
         bool server, client;
         uint64_t cookie;
         handover match;
+        uint32_t tick; // ...as of which
     } carried;
     uint8_t *shared; // The message purr_session_share_next gave last
     purr_loopback *loopback;
@@ -11975,12 +12104,15 @@ uint32_t purr_session_carry(const purr_session *s, uint8_t *out, const uint32_t 
     const purr_server *server = s->server;
     const uint64_t cookie = server ? s->client->cookie : s->cookie;
     if (!cookie) return 0;
-    const uint32_t size = 9u + (server ? handover_capacity(server->players) : 0u);
+    const uint32_t size = 9u + (server ? 4u + handover_capacity(server->players) : 0u);
     if (!out || capacity < size) return size;
     purr_writer w = {out, capacity, 0, false, false};
     purr_write_u8(&w, server ? CARRIED_SERVER : CARRIED_CLIENT);
     purr_write_u64(&w, cookie);
-    if (server) write_handover(server, &w);
+    if (server) {
+        purr_write_u32(&w, server->tick);
+        write_handover(server, &w);
+    }
     return w.size;
 }
 
@@ -11990,6 +12122,7 @@ bool purr_session_carried(purr_session *s, const uint8_t *bytes, const uint32_t 
     purr_reader r = {bytes, size, 0, false};
     const uint8_t kind = purr_read_u8(&r);
     const uint64_t cookie = purr_read_u64(&r);
+    s->carried.tick = kind == CARRIED_SERVER ? purr_read_u32(&r) : 0u;
     if (r.failed || !cookie || (kind != CARRIED_SERVER && kind != CARRIED_CLIENT)) return false;
     if (kind == CARRIED_SERVER && !read_handover(r.data + r.at, r.size - r.at, purr_game_players(s->desc.game), &s->carried.match)) {
         let_carried_go(s);
@@ -12079,6 +12212,7 @@ static void start_server(purr_session *s, const void *start, const void *world, 
     }
     purr_loopback_set_time(s->loopback, now);
     const handover *carried = world && s->carried.server ? &s->carried.match : NULL;
+    const resumed at = carried ? resumed_at(carried, s->carried.tick) : (resumed){.players = players};
     const purr_server_desc server = {
         .game = s->desc.game,
         .tick_rate = s->desc.tick_rate,
@@ -12089,7 +12223,10 @@ static void start_server(purr_session *s, const void *start, const void *world, 
         .local_number = s->own_number,
         .wait_for_first = true,
         .world = world,
-        .players = carried ? carried->in_match : players,
+        .players = at.players,
+        .joining = at.joining,
+        .leaving = at.leaving,
+        .replaced = at.replaced,
         .saved = world && !carried,
         .digests = carried ? carried->digests : NULL,
         .identities = carried ? (const uint8_t (*)[32])carried->identities : NULL,
@@ -12998,11 +13135,13 @@ void purr_session_take_over(purr_session *s, const purr_transport network, const
     // The players in the match come back to it, but the last server's own
     const purr_client *old = s->stale;
     const handover *h = &old->handover;
-    purr_player_set players = h->in_match;
-    purr_player_set leaving = {0};
-    if (h->own && purr_players_has(&players, h->own - 1u)) {
-        purr_players_remove(&players, h->own - 1u);
-        purr_players_add(&leaving, h->own - 1u);
+    resumed at = resumed_at(h, old->verified);
+    if (h->own) {
+        purr_players_remove(&at.joining, h->own - 1u);
+        if (purr_players_has(&at.players, h->own - 1u)) {
+            purr_players_remove(&at.players, h->own - 1u);
+            purr_players_add(&at.leaving, h->own - 1u);
+        }
     }
     s->migrating = false; // Views see the last world until the server's arrives
     start_clock(s, now);
@@ -13022,8 +13161,10 @@ void purr_session_take_over(purr_session *s, const purr_transport network, const
         .local_number = s->own_number,
         .wait_for_first = true,
         .world = world_at(old, old->verified),
-        .players = players,
-        .leaving = leaving,
+        .players = at.players,
+        .joining = at.joining,
+        .leaving = at.leaving,
+        .replaced = at.replaced,
         .digests = h->digests,
         .identities = (const uint8_t (*)[32])h->identities,
         .banned = h->banned,

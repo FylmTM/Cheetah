@@ -1,3 +1,5 @@
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "game.h"
@@ -263,14 +265,15 @@ PURR_TEST(handover_not_when_the_host_ends_the_match)
     teardown();
 }
 
-// A player whose network lets it send but hears nothing while `deaf`.
+// A player whose network lets it send but hears nothing while `deaf`, or hears and sends nothing while `mute`.
 static purr_transport hearing;
 static bool deaf;
+static bool mute;
 
 static void deaf_send(void *self, const purr_address to, const void *data, const uint32_t size)
 {
     (void)self;
-    hearing.send(hearing.self, to, data, size);
+    if (!mute) hearing.send(hearing.self, to, data, size);
 }
 
 static uint32_t deaf_receive(void *self, purr_address *from, void *data, const uint32_t capacity)
@@ -294,7 +297,7 @@ static void deaf_close(void *self)
 PURR_TEST(handover_not_for_a_kicked_player_who_didnt_hear_it)
 {
     setup();
-    deaf = false;
+    deaf = mute = false;
     hearing = purr_loopback_endpoint(net, 2);
     purr_session_start(machines[0], NULL, now);
     purr_session_open(machines[0], purr_loopback_endpoint(net, 1));
@@ -453,4 +456,205 @@ PURR_TEST(handover_not_without_a_room)
     run(0.5);
     PURR_CHECK(disconnected[1] == 1 && gone[1] == PURR_DISCONNECT_SERVER_LEFT);
     teardown();
+}
+
+// One frame of every machine
+static void step(void)
+{
+    run(0.5 / 60.0);
+}
+
+// Machine `i`'s client, which joined just now, till it's in the match
+static bool gets_in(const int i)
+{
+    for (int k = 0; k < 300 && status(i).client.state != PURR_SESSION_CONNECTED; k++) step();
+    return status(i).client.state == PURR_SESSION_CONNECTED;
+}
+
+static bool migrates(const int i)
+{
+    char code[PURR_ROOM_CODE_LENGTH + 1];
+    char key[PURR_ROOM_KEY_LENGTH + 1];
+    return purr_session_migrating(machines[i], code, key);
+}
+
+// The host leaves as a player has only just connected, on a slow line. The world they take the match over from may be
+// from before they joined, or the host may never have heard they were there: their join runs then, once, whenever it was.
+PURR_TEST(handover_a_player_who_just_connected_joins_once)
+{
+    int took = 0;
+    for (int after = 0; after < 40; after++) {
+        setup();
+        purr_loopback_set_conditions(net, (purr_net_conditions){.latency = 0.1});
+        purr_session_start(machines[0], NULL, now);
+        purr_session_open(machines[0], purr_loopback_endpoint(net, 1));
+        purr_session_set_room(machines[0], "ABCDEF", "key1");
+        run(0.5);
+        purr_session_join(machines[1], purr_loopback_endpoint(net, 2), purr_loopback_address(1), now);
+        PURR_REQUIRE(gets_in(1));
+        for (int k = 0; k < after; k++) step();
+        const uint32_t player1 = status(1).client.player.id;
+        purr_session_leave(machines[0]);
+        run(0.3);
+        if (migrates(1)) { // (Not before the host's word of where to meet is there)
+            took++;
+            purr_session_take_over(machines[1], purr_loopback_endpoint(net, 4), now);
+            run(1.0);
+            PURR_REQUIRE(status(1).server && status(1).client.state == PURR_SESSION_CONNECTED);
+            PURR_CHECK(status(1).client.player.id == player1);
+            const purr_world *w = server_world(1);
+            if (w->Match.joined != 2 || w->Match.left != 1) printf("    %d frames after: %d joined, %d left\n", after, w->Match.joined, w->Match.left);
+            PURR_CHECK(w->Match.joined == 2 && w->Match.left == 1);
+            PURR_CHECK(heard_each_once(1, 2));
+            PURR_CHECK(connected[1] == 1 && disconnected[1] == 0);
+        }
+        teardown();
+    }
+    PURR_CHECK(took >= 38);
+}
+
+// Machines 0 and 1 play in room ABCDEF, and machine 2 is let in, but nothing it says after its hello gets to the host: it
+// has its place, and hasn't joined. Its cookie, 0 where that isn't so.
+static uint64_t lets_in(void)
+{
+    purr_session_start(machines[0], NULL, now);
+    purr_session_open(machines[0], purr_loopback_endpoint(net, 1));
+    purr_session_set_room(machines[0], "ABCDEF", "key1");
+    purr_session_join(machines[1], purr_loopback_endpoint(net, 2), purr_loopback_address(1), now);
+    run(1.0);
+    deaf = mute = false;
+    hearing = purr_loopback_endpoint(net, 3);
+    purr_session_join(machines[2], (purr_transport){.send = deaf_send, .receive = deaf_receive, .close = deaf_close},
+                      purr_loopback_address(1), now);
+    step();
+    mute = true;
+    run(0.3);
+    mute = false;
+    const bool so = status(1).client.state == PURR_SESSION_CONNECTED && status(2).client.state == PURR_SESSION_CONNECTING
+                 && server_world(0)->Match.joined == 2 && purr_server_player_count(purr_session_server(machines[0])) == 3;
+    return so ? status(2).client.cookie : 0u;
+}
+
+// ...and so does that of another the host let in and never heard again, as they come back, though the match is closed.
+PURR_TEST(handover_another_who_was_let_in_joins_once_in_a_closed_match)
+{
+    setup();
+    const uint64_t cookie = lets_in();
+    PURR_REQUIRE(cookie);
+    purr_session_close(machines[0]);
+    mute = true;
+    run(0.1);
+    purr_session_leave(machines[0]);
+    run(0.2);
+    PURR_REQUIRE(migrates(1));
+    purr_session_take_over(machines[1], purr_loopback_endpoint(net, 4), now);
+    run(0.5);
+    PURR_CHECK(server_world(1)->Match.joined == 2);
+    const purr_client_status back = rejoin(cookie, 5, 4);
+    PURR_CHECK(back.state == PURR_SESSION_CONNECTED && back.player.id == 3);
+    PURR_CHECK(server_world(1)->Match.joined == 3 && server_world(1)->Match.left == 1);
+    PURR_CHECK(rejoin(0, 6, 4).reason == PURR_DISCONNECT_CLOSED);
+    teardown();
+}
+
+// ...through two hosts that went, too.
+PURR_TEST(handover_another_who_was_let_in_joins_once_after_two_hosts)
+{
+    setup();
+    const uint64_t cookie = lets_in();
+    PURR_REQUIRE(cookie);
+    mute = true;
+    purr_session_leave(machines[0]);
+    run(0.2);
+    PURR_REQUIRE(migrates(1));
+    purr_session_join(machines[3], purr_loopback_endpoint(net, 6), purr_loopback_address(4), now);
+    purr_session_take_over(machines[1], purr_loopback_endpoint(net, 4), now);
+    run(1.0);
+    PURR_REQUIRE(status(3).client.state == PURR_SESSION_CONNECTED);
+    PURR_CHECK(status(3).client.player.id == 4); // Their place is kept
+    PURR_CHECK(server_world(1)->Match.joined == 3 && server_world(1)->Match.left == 1);
+    purr_session_leave(machines[1]);
+    run(0.2);
+    PURR_REQUIRE(migrates(3));
+    purr_session_take_over(machines[3], purr_loopback_endpoint(net, 7), now);
+    run(0.5);
+    const purr_client_status back = rejoin(cookie, 5, 7);
+    PURR_CHECK(back.state == PURR_SESSION_CONNECTED && back.player.id == 3);
+    PURR_CHECK(server_world(3)->Match.joined == 4 && server_world(3)->Match.left == 2);
+    teardown();
+}
+
+// One who was let in and never comes back was never in the match: no one hears they left.
+PURR_TEST(handover_a_player_who_was_let_in_and_went_was_never_in_it)
+{
+    setup();
+    PURR_REQUIRE(lets_in());
+    mute = true;
+    purr_session_leave(machines[0]);
+    run(0.2);
+    PURR_REQUIRE(migrates(1));
+    purr_session_take_over(machines[1], purr_loopback_endpoint(net, 4), now);
+    run(22.0);
+    PURR_CHECK(server_world(1)->Match.joined == 2 && server_world(1)->Match.left == 1);
+    teardown();
+}
+
+// A player leaves, and the host right after: whoever takes over from a world that still has them says they left.
+PURR_TEST(handover_a_player_who_just_left_leaves_once)
+{
+    for (int after = 0; after < 30; after++) {
+        setup();
+        play_three();
+        purr_session_leave(machines[2]);
+        for (int k = 0; k < after; k++) step();
+        purr_session_leave(machines[0]);
+        run(0.2);
+        PURR_REQUIRE(migrates(1));
+        purr_session_take_over(machines[1], purr_loopback_endpoint(net, 4), now);
+        run(1.0);
+        const purr_world *w = server_world(1);
+        PURR_REQUIRE(w);
+        // (The host may have gone without hearing it: they have their time to come back then)
+        if (w->Match.left == 1) run(20.0);
+        if (w->Match.joined != 3 || server_world(1)->Match.left != 2) printf("    %d frames after: %d joined, %d left\n", after, w->Match.joined, server_world(1)->Match.left);
+        PURR_CHECK(server_world(1)->Match.joined == 3 && server_world(1)->Match.left == 2);
+        teardown();
+    }
+}
+
+// A hot reload's next program goes on from the match as it is: a player who is let in and hasn't joined yet, or whose
+// join waits for the next tick, joins there, once.
+PURR_TEST(handover_a_player_joins_once_over_a_reload)
+{
+    int waited = 0;
+    for (int after = 0; after < 24; after++) {
+        setup();
+        purr_session_start(machines[0], NULL, now);
+        purr_session_open(machines[0], purr_loopback_endpoint(net, 1));
+        run(0.5);
+        purr_session_join(machines[1], purr_loopback_endpoint(net, 2), purr_loopback_address(1), now);
+        for (int k = 0; k < after; k++) step();
+        const uint64_t cookie = status(1).client.cookie;
+        if (cookie) {
+            waited += server_world(0)->Match.joined == 1;
+            const uint32_t size = purr_session_carry(machines[0], NULL, 0);
+            uint8_t *carried = malloc(size);
+            PURR_REQUIRE(size && carried);
+            const uint32_t wrote = purr_session_carry(machines[0], carried, size);
+            PURR_REQUIRE(wrote && wrote <= size && purr_session_carried(machines[3], carried, wrote));
+            free(carried);
+            frozen[0] = frozen[1] = true;
+            purr_session_start_from(machines[3], server_world(0), (purr_player_set){0}, now);
+            purr_session_open(machines[3], purr_loopback_endpoint(net, 4));
+            run(0.2);
+            const purr_client_status back = rejoin(cookie, 5, 4);
+            PURR_CHECK(back.state == PURR_SESSION_CONNECTED);
+            const purr_world *w = server_world(3);
+            PURR_REQUIRE(w);
+            if (w->Match.joined != 2) printf("    %d frames after: %d joined, %d left\n", after, w->Match.joined, w->Match.left);
+            PURR_CHECK(w->Match.joined == 2);
+        }
+        teardown();
+    }
+    PURR_CHECK(waited > 0);
 }

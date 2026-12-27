@@ -626,6 +626,9 @@ typedef struct purr_server_desc {
     const void *world;
     purr_player_set players;
     purr_player_set leaving;
+    // Players the server before it had let in, whose join `world` hasn't: PlayerJoined runs as they come back, which they
+    // may though it's closed. One who doesn't in 20 seconds was never in it.
+    purr_player_set joining;
     // `world` is a saved match's, whose players nobody knows but by their numbers: whoever is given one it had is taken
     // to be who had it (PlayerJoined.rejoined), and this machine's player is the first of `players`. False: a player
     // it was played by comes back with a digest below, and whoever is given another's number is somebody new.
