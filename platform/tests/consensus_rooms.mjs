@@ -83,7 +83,7 @@ const test = (name, options, run) => (!only || name.includes(only)) && cases.pus
     }
 });
 
-const mode = ['--hosting', 'consensus'];
+const mode = ['--hosting', 'consensus'], hosts = ['--hosting', 'player'];
 // Ports of this run's own: another checkout may run the same test at the same time
 const ports = 20000 + process.pid % 10000 * 2;
 const paths = lay => lay.asked.map(a => a.path);
@@ -110,6 +110,15 @@ test('two players meet, a third comes late, and each hears the others', { region
     const grants = lay.asked.filter(x => x.path.startsWith('/consensus/'));
     check(grants.length === 3 && grants[0].headers.region === 'local', 'not the region that answered');
     check(lay.asked.filter(x => !x.path.startsWith('/consensus/')).every(x => !('project_key' in x.headers)), 'a ping had the project key');
+});
+
+// An engine that says nothing of hosting has Consensus rooms, as every engine of ours has; so does one whose word is no mode
+test('no hosting said is Consensus', {}, async (lay, player) => {
+    const a = player('opener', [], ['ticks:10', 'open', 'in', 'players:2', 'players:1', 'leave']);
+    const [, code] = await a.line(/^told: asked \d+: ok (\w{6})$/);
+    const b = player('joiner', ['--hosting', 'nobody'], ['ticks:10', 'join:' + code, 'in', 'players:2', 'wait:300', 'leave']);
+    await Promise.all([a.done(), b.done()]);
+    check(lay.asked.filter(x => x.path.startsWith('/consensus/')).length === 2, `asked ${paths(lay)}`);
 });
 
 // What a program with a menu hears of the session: the open asked for ends with its code and not before, a join with the
@@ -392,12 +401,12 @@ if (!web) test('a port said is Player Hosted', {}, async (lay, player) => {
 // Player Hosted, with no relay to reach: what failed is what the game is told
 const nowhere = { PURR_RELAY: 'http://127.0.0.1:9' };
 const unreachable = /PurrLay's balancer at http:\/\/127\.0\.0\.1:9 didn't answer .*Check the connection/;
-if (!web) refusal('a Player Hosted room that cannot be reached', {}, [], nowhere, ['join:ABCDEF'], unreachable, 0);
+if (!web) refusal('a Player Hosted room that cannot be reached', {}, hosts, nowhere, ['join:ABCDEF'], unreachable, 0);
 if (!web) test('a Player Hosted match with no port to be on either', {}, async (lay, player) => {
     const taken = createSocket('udp4').on('error', () => {}); // By another program already: as good
     await new Promise(resolve => taken.on('error', resolve).bind(7777, '127.0.0.1', resolve)); // Where a hidden host listens
     try {
-        const p = player('host', [], ['open', 'gone'], nowhere);
+        const p = player('host', hosts, ['open', 'gone'], nowhere);
         const [, why] = await p.line(/^gone \d+, server \d: (.*)/);
         check(unreachable.test(why), `it said "${why}"`);
         await p.done();
@@ -406,7 +415,7 @@ if (!web) test('a Player Hosted match with no port to be on either', {}, async (
     }
 });
 if (!web) test('a Player Hosted match on its port alone says why it has no room', {}, async (lay, player) => {
-    const p = player('host', [], [`openport:${ports + 1}`, 'no-room', 'ticks:60', 'leave'], nowhere);
+    const p = player('host', hosts, [`openport:${ports + 1}`, 'no-room', 'ticks:60', 'leave'], nowhere);
     const [, why] = await p.line(/^no room: (.*)/);
     check(unreachable.test(why), `it said "${why}"`);
     await p.done();
@@ -456,7 +465,7 @@ test('a player in no match opens a room', {}, async (lay, player) => {
 });
 refusal('a player in no match hears why the room did not open', { sized: false }, mode, {}, ['leave', 'open'], /^The relay couldn't open the room\./);
 if (!web) test('a player in no match opens one of their own', {}, async (lay, player) => { // Player Hosted: started and opened as one
-    const p = player('host', [], ['leave', 'openport:47115', 'open-here', 'ticks:30', 'leave'], nowhere);
+    const p = player('host', hosts, ['leave', 'openport:47115', 'open-here', 'ticks:30', 'leave'], nowhere);
     await p.done();
 });
 

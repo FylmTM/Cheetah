@@ -2685,7 +2685,7 @@ async function boot(game: Game, options: LoadOptions,
     // purr.js still handles ?host, latency and the other page arguments, and skips its own join for --join.
     const initialJoin = resumes || typeof location === "undefined" ? "" : (new URLSearchParams(location.search).get("join") ?? "").replace(/[^0-9a-z/]/gi, "");
     const words = initialJoin ? ["--join", initialJoin] : [];
-    if (options.hosting !== "player-hosted") words.push("--hosting", "consensus");
+    words.push("--hosting", options.hosting === "player-hosted" ? "player" : "consensus"); // Either is said: the embed's own default is Consensus
     if (options.region) words.push("--region", options.region);
     let refuse: (error: PurrError) => void = () => {};
     const failed = new Promise<never>((_, no) => { refuse = no; });

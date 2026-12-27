@@ -1180,7 +1180,7 @@ bool purr_platform_consensus_begin(const purr_consensus_room *want, purr_transpo
         if (r->named) fail(r, "Consensus needs a project outside the editor. Link a free one in Tools/PurrNet/PurrServices and build "
                               "the game again, or set PurrTransport.projectKey to its public key (pk_pub_).");
         else fail(r, "Consensus needs a PurrNet project outside the editor. Link a free one in the editor and build the game again, or "
-                "set Hosting Mode to Player Hosted.");
+                "set Hosting Mode to Player Hosted. In an engine of your own, set project_key, or --hosting player.");
 #endif
         return true;
     }

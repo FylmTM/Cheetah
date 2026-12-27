@@ -53,6 +53,16 @@ purr_view_diff_free(diff);
 purr_view_schema_free(schema);
 ```
 
+## Rooms
+
+A match opened with no port, and one joined by a code, is in a Consensus room: no player hosts it, and it goes on when any of
+them leaves. For a match on the machine of the player who opens it, put `--hosting player` in `purr_embed_desc.argv`.
+`purr_embed_consensus_refusal` says why a game can't have Consensus rooms.
+
+- **In what you release**, rooms need a project's key and a registered build, below.
+- **While you develop**, leave `project_key` out and call `purr_embed_consensus_registers(e, true)` once the embed is made.
+  Its rooms are for testing, last an hour, and need nothing registered. Never do this in a release.
+
 ## Building what you ship
 
 Link the game to a PurrNet project (free, on purrnet.dev) and build the release with its public key:

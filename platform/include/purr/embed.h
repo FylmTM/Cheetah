@@ -37,10 +37,10 @@ typedef struct purr_embed_desc {
                                 // (purr_embed_network_supply). With --network 1200 --consensus and --join the match is in a
                                 // room the other program names (purr_embed_consensus_room), and --opens after it has
                                 // this machine open that room: the join is held as a start is (start_held), and its
-                                // match starts with this machine's opening. --hosting consensus has the matches it
-                                // opens with no port and joins by a code in PurrLay's Consensus rooms, opened in
-                                // --region <name> or the nearest. Invalid options are
-                                // reported and skipped.
+                                // match starts with this machine's opening. The matches it opens with no port and
+                                // joins by a code are in PurrLay's Consensus rooms, opened in --region <name> or the
+                                // nearest, or with --hosting player on the machine of the player who opens them.
+                                // Invalid options are reported and skipped.
     char **argv;                // Read until purr_embed_destroy: a joiner whose host is gone looks there for --connect
     const char *game_name;      // Its folders' name when the game sets no appId; NULL for "game"
     const char *relay;          // Another relay's address; NULL for PURR_RELAY or the default
@@ -977,8 +977,10 @@ bool purr_embed_consensus_room(purr_embed *e, uint32_t serial, const char *route
 // back. 0 for none, or else what reaches the relay: 1 for UDP, 2 for its WebSocket, 3 for WebRTC.
 uint32_t purr_embed_consensus_roster(purr_embed *e, uint64_t players[2]);
 
-// Consensus rooms of the embed's own (--hosting consensus), and those above. A project takes the builds registered with
-// it: this program says it can register one, as an editor signed in to the project can.
+// Consensus rooms of the embed's own (unless --hosting player), and those above. A project takes the builds registered
+// with it (purr unity --release --project): this program says it can register one, as an editor signed in to the project
+// can. With no project_key there is nothing to register, and a program that says so has rooms for testing: say it in the
+// builds you develop with, and never in what you release.
 void purr_embed_consensus_registers(purr_embed *e, bool registers);
 // The room this machine opens waits for this build, by its simulation ID and its most players, to be registered:
 // true every frame until it's said how that went, NULL or "" for done, or why it couldn't be, which the game hears.

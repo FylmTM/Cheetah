@@ -165,7 +165,7 @@ static func opens_consensus(own: HostingMode) -> bool:
 # The game's command line, its hosting mode before what `arguments` says
 func _words() -> PackedStringArray:
 	if not opens_consensus(hosting_mode):
-		return arguments
+		return PackedStringArray(["--hosting", "player"]) + arguments   # The embed's own default is Consensus
 	if godot_network and hosting_mode == HostingMode.CONSENSUS:
 		push_warning("Purr: godot_network carries the match over Godot's UDP, so Hosting Mode's Consensus isn't used. Turn one of the two off on the PurrRunner.")
 	var words := PackedStringArray(["--hosting", "consensus"])
