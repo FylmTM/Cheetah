@@ -243,6 +243,7 @@ static int play(const bool host, const char *code)
         if (!done && seen && w->joined == 2) {
             const purr_session_status status = purr_session_status_of(session);
             if (status.open != host) return printf("FAIL: the match is%s open\n", status.open ? "" : "n't"), 1;
+            if (!host && strcmp(room, code) != 0) return printf("FAIL: in room %s, its code reads as \"%s\"\n", code, room), 1;
             printf("ok: tick %u, verified %u, %u resyncs\n", (unsigned)w->tick, (unsigned)status.client.verified_tick,
                    (unsigned)status.client.resyncs);
             done = true;

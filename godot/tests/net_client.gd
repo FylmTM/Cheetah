@@ -26,6 +26,10 @@ var heard := {}                 # what Target1, already in the host's match, sai
 var finding := false            # `-- find`: listening for hosts
 var found: Array[String] = []   # ...and the rooms host_found said
 var gone: Array[String] = []    # what Session.disconnected said, which nothing here should make it say
+var joining: Session._Result     # how the join went, once Session.join_async says
+var met := []                   # who was there as it did
+var left := []                  # who left since
+var told := []                  # what Session's other events said since it asked to join
 
 
 func _initialize() -> void:
@@ -73,9 +77,11 @@ func _process(_delta: float) -> bool:
 		runner.godot_network = not through_relay
 		var address := port if through_relay else "127.0.0.1:" + port
 		joined_address = address
-		if not Session.join(address):
-			return _write(["the client couldn't ask to join: the error above says why"], runner)
 		joined = true
+		Session.connected.connect(func() -> void: told.append("connected with %d" % Session.players.size()))
+		Session.player_joined.connect(func(player: int) -> void: told.append("joined %d" % player))
+		Session.host_changed.connect(func(here: bool) -> void: told.append("host %s" % here))
+		_join(address)
 		var target := current_scene.get_node_or_null("Target1")
 		if target:
 			for sig in ["spawned", "shown", "hidden"]:
@@ -83,7 +89,12 @@ func _process(_delta: float) -> bool:
 				target.connect(sig, func() -> void: heard[sig] += 1)
 	var mine: Array = Simulated.find_all(Player).filter(func(b: Player) -> bool: return b.is_owner)
 	var verified: int = runner.status.get("verified_tick", 0)
-	if holding_since < 0 and mine.size() == 1 and Simulated.find_all(Player).size() == 2:
+	if joining != null and not joining.ok:
+		return _write(["Session.join_async said the join failed: %s" % joining.message], runner)
+	if holding_since < 0 and joining != null and mine.size() == 1 and Simulated.find_all(Player).size() == 2:
+		if joining.room != joined_address or met.size() != 2 or told != ["connected with 2"]:
+			return _write(["joined '%s', Session.join_async gave the room '%s' with players %s there, and Session's events said %s" % [
+				joined_address, joining.room, met, told]], runner)
 		var room := Session.room
 		if room != joined_address:
 			return _write(["guest joined '%s' but read room '%s'" % [joined_address, room]], runner)
@@ -107,6 +118,9 @@ func _process(_delta: float) -> bool:
 			took_over_tick = verified
 		# The match goes on here: a second of ticks run as its server
 		if took_over_tick >= 0 and verified > took_over_tick + 30:
+			var other: int = met[0] if met[0] != player_before else met[1]
+			if told != ["connected with 2", "host true"] or left != [other] or Session.players != [player_before]:
+				return _write(["this machine took the match over, and Session's events said %s, the players %s left and %s are in it" % [told, left, Session.players]], runner)
 			return _write([], runner)
 		if Time.get_ticks_msec() - ready_at > 30000:
 			return _write(["the host left 30 s ago and this machine didn't take the match over: status %s" % status], runner)
@@ -115,6 +129,12 @@ func _process(_delta: float) -> bool:
 		return _write(["no match in %d ms: %d bodies (%d mine), verified tick %d, status %s" % [LIMIT_MS,
 			Simulated.find_all(Player).size(), mine.size(), verified, runner.status]], runner)
 	return false
+
+
+func _join(address: String) -> void:
+	Session.player_left.connect(func(player: int) -> void: left.append(player))
+	joining = await Session.join_async(address)
+	met = Session.players
 
 
 func _gone(reason: int, message: String) -> void:

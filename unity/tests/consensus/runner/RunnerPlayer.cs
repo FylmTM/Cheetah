@@ -48,16 +48,26 @@ public sealed class RunnerPlayer : MonoBehaviour
         Application.Quit(0);
     }
 
+    static void Check(bool right, string what)
+    {
+        if (!right) throw new InvalidOperationException("Runner rooms: " + Role + ": " + what);
+    }
+
     static bool In => PurrRunner.current != null && PurrRunner.current.status.consensus == 2 && PurrRunner.current.state == PurrSessionState.Connected;
 
     static IEnumerator Opens()
     {
         while (LobbyView.ticks < 30) yield return null;
-        Session.Open();
-        while (!In || PurrRunner.current.room.Length == 0) yield return null;
-        File.WriteAllText(Code + ".part", PurrRunner.current.room);
+        PurrNet.PlayerID came = default;
+        var heard = 0;
+        Session.PlayerJoined += player => { came = player; heard++; };
+        var open = Session.OpenAsync();
+        while (!open.IsCompleted) yield return null;
+        Check(open.Result.ok && In && open.Result.room == PurrRunner.current.room, $"opening: {open.Result.reason} {open.Result.message}");
+        File.WriteAllText(Code + ".part", open.Result.room);
         File.Move(Code + ".part", Code);
-        while (LobbyView.players != 2) yield return null;
+        while (LobbyView.players != 2 || heard == 0) yield return null;
+        Check(heard == 1 && Session.players.Count == 2 && Session.players[1] == came, $"{heard} joined, of {Session.players.Count}");
         Session.Leave();
         while (PurrRunner.current.status.consensus != 0) yield return null;
         var wait = Time.realtimeSinceStartupAsDouble + 1; // The goodbye goes out
@@ -78,9 +88,18 @@ public sealed class RunnerPlayer : MonoBehaviour
     {
         string code;
         while (PurrRunner.current == null || !Read(out code)) yield return null;
-        Session.Join(code);
-        while (!In || LobbyView.players != 2) yield return null;
-        while (LobbyView.players != 1) yield return null;
+        PurrNet.PlayerID went = default;
+        int left = 0, others = 0;
+        Session.Connected += () => others = Session.players.Count;
+        Session.PlayerLeft += player => { went = player; left++; };
+        var join = Session.JoinAsync(code);
+        while (!join.IsCompleted) yield return null;
+        Check(join.Result.ok && In && join.Result.room == code, $"joining: {join.Result.reason} {join.Result.message}");
+        Check(others == 2 && Session.players.Count == 2, $"{others} were there as it connected");
+        var first = Session.players[0];
+        while (LobbyView.players != 2) yield return null;
+        while (LobbyView.players != 1 || left == 0) yield return null;
+        Check(left == 1 && went == first && Session.players.Count == 1, $"{left} left, {went}, not {first}");
         var from = LobbyView.ticks;
         while (LobbyView.ticks < from + 60) yield return null; // Nobody hosted it
     }

@@ -115,6 +115,9 @@ leaving, bodies touching.
 Godot's own `_Ready`, `_Process` and `_ExitTree` stay Godot's, on this machine; marking one `[Simulate]` or `[On<T>]`
 is refused (`PGC0001`).
 
+**A plain script**, such as a menu's, isn't simulated, so none of these reach it. `Session` tells it who joined and left:
+[Show who is in the match](network.md#show-who-is-in-the-match).
+
 ### A player who comes back
 
 A player who left, or whose connection was lost, joins again when they come back. `e.Rejoined` says so:

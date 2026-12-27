@@ -41,33 +41,38 @@ Which those are:
 ## A menu before the match
 
 A game can open in a menu, a scene with no simulated objects. Load a level from it as in any Unity game, and the match
-starts with that level by itself:
+starts with that level by itself. To play with others, name the level as you open or join a match:
 
 ```csharp unity
 using UnityEngine.SceneManagement;
 
 public class TitleMenu : MonoBehaviour
 {
+    public UnityEngine.UI.Text line;
+
     public void Play() => SceneManager.LoadScene("Race"); // a match of this machine's own
 
-    public void Host()
+    public async void Host()
     {
-        Session.Open(); // others can join
-        SceneManager.LoadScene("Race");
+        var result = await Session.OpenAsync(scene: "Race"); // others can join
+        if (!result.ok) line.text = result.message;
     }
 
-    public void Join(string code)
+    public async void Join(string code)
     {
-        Session.Join(code); // the host's match
-        SceneManager.LoadScene("Race");
+        var result = await Session.JoinAsync(code, scene: "Race"); // the host's match
+        if (!result.ok) line.text = result.message;
     }
 }
 ```
 
 - **Put the menu first** in File > Build Profiles > Scene List, and every level after it.
-- **`Session.Open()` and `Session.Join()` wait for the level** while it loads. The match then starts once, already open
-  or joined, and none is played alone before it. With no level on its way, the Console says after 5 seconds what they
-  wait for, and `Session.Leave()` takes the call back.
+- **The menu stays until this machine is in the match.** Then the level loads and takes its place. If it fails, the player is
+  still in the menu, and `result.message` says why ([Know how a join went](network.md#know-how-a-join-went)).
+- **Without `scene`**, load the level yourself on the next line: `Session.Join(code); SceneManager.LoadScene("Race");`. The call
+  waits for the level, and the match starts once, already joined. If joining fails, the player is in the level by then.
+  With no level on its way, the Console says after 5 seconds what it waits for, and `Session.Leave()` takes the call back.
+  An awaited call fails then, and says to pass `scene`.
 - **The room plays the level it was opened with.** Players who join get that level, whichever one their menu loaded.
 - **To go back to the menu**, leave the match, then load it: `Session.Leave(); SceneManager.LoadScene("Menu");`. The next
   level it loads starts the next match. Without the `Leave`, the match goes on and loads its level again.
@@ -227,8 +232,8 @@ A plain button in the lobby calls it: `lobby.Play()`.
 - **The level you press Play in** starts the match: its simulated Actors are the match's, and so is its plain collision
   (static meshes, brushes, a Landscape), which needs no class of yours. Press Play in any level that has a simulated Actor.
 - **A packaged game** starts it in the level it opens. A level with no simulated Actor (a menu) starts none: the match
-  starts as the menu opens a level that has some. To play with others from a menu, call `Open()` or `Join(Code)` of
-  `UPurrMatch`, then open the level: the match starts there, in that room (see [Playing over a network](network.md)).
+  starts as the menu opens a level that has some. To play with others, see
+  [A menu before the match](#a-menu-before-the-match).
 - **A level simulated code opens** (`UGameplayStatics::OpenLevel`) is the match's: opened on every machine at one tick, and
   the match goes on ([Restarting, the next level, and scenes beside each other](scene-loads.md)).
 - **What simulated code spawns** (a `TSubclassOf` set in Details) is read too: a Blueprint's values are its Details, and
@@ -237,6 +242,54 @@ A plain button in the lobby calls it: `lobby.Play()`.
   you play. Simulated Actors in it are always loaded (**Is Spatially Loaded** is off), and one on a Data Layer that isn't
   activated as the level opens is left out, which a warning says: spawn that one with `Match::Spawn` instead.
 - **Level Instances** hold simulated Actors as any level does, and one level shown twice has two of each.
+
+## A menu before the match
+
+A game can open in a menu, a level with no simulated Actor. Open a level from it as in any Unreal game, and the match
+starts with that level by itself. To play with others, name the level as you open or join a match:
+
+```cpp unreal file=TitleWidget.h project=title
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Blueprint/UserWidget.h"
+#include "Components/TextBlock.h"
+#include "Kismet/GameplayStatics.h"
+#include "PurrMatch.h"
+#include "TitleWidget.generated.h"
+
+UCLASS()
+class UTitleWidget : public UUserWidget
+{
+	GENERATED_BODY()
+
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UTextBlock> Line;
+
+	UPurrMatch* Match() const { return GetGameInstance()->GetSubsystem<UPurrMatch>(); }
+
+	FPurrSessionDone Say()
+	{
+		return FPurrSessionDone::CreateWeakLambda(this, [this](const FPurrSessionResult& Result)
+		{
+			if (!Result.bOk) Line->SetText(FText::FromString(Result.Message));
+		});
+	}
+
+public:
+	UFUNCTION(BlueprintCallable) void Play() { UGameplayStatics::OpenLevel(this, TEXT("Race")); }       // a match of this machine's own
+	UFUNCTION(BlueprintCallable) void Host() { Match()->Open(TEXT("Race"), Say()); }                    // others can join
+	UFUNCTION(BlueprintCallable) void Join(const FString& Code) { Match()->Join(Code, TEXT("Race"), Say()); }    // the host's match
+};
+```
+
+In Blueprint, set the **Level** pin of **Join Match**, **Open Match** or **Connect To Match**.
+
+- **The menu stays until this machine is in the match.** Then the level opens. If it fails, the player is still in the menu,
+  and `Message` says why ([Know how a join went](network.md#know-how-a-join-went)).
+- **Without a level**, open it yourself on the next line: `Match()->Join(Code)`, then `UGameplayStatics::OpenLevel(this,
+  TEXT("Race"))`. The call waits for the level, and the match starts there, already joined. If joining fails, the player is in
+  the level by then. `Leave` takes the call back.
+- **To go back to the menu**, leave the match, then open it: `Match()->Leave()`, then `OpenLevel`.
 :::
 
 ## Starting over

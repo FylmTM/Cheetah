@@ -61,7 +61,9 @@ try {
     document.body.append(field);
     const sim = await Simulation.load(game, { scene, canvas });
     await say('loaded');
-    await refused('Session.join with a bad room code', () => Session.join('not a code!'), 'PWB0010', ['K7QF2M']);
+    await refused('Session.join with no string', () => Session.join(7), 'PWB0010', ['K7QF2M']);
+    const typed = await Session.join('not a code!');
+    check('Session.join with a bad room code says so', !typed.ok && typed.message.includes('K7QF2M'), JSON.stringify(typed));
     await refused('a second load', () => Simulation.load(game, { scene }), 'PWB0002', ['close()']);
     await refused('models of a singleton', () => sim.models(Tally, () => new Group()), 'PWB0011', ['singleton']);
     await refused('models with no function', () => sim.models(Runner, 5), 'PWB0011', ['() => model.clone()']);

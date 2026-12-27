@@ -239,6 +239,7 @@ export class MockEmbed {
                 return BIG_SCRATCH_OFFSET;
             },
             purr_page_command: () => 1,
+            purr_page_session_next: () => 0, // Nothing came of the session
         };
         if (this.exposeViewWant) {
             exportsObj.purr_page_view_want = (bitsPtr, types, prefabs) => {

@@ -266,7 +266,7 @@
     function programHost({ exports, natives, frame, failure, stop, kept = new Map() }) {
         // Bytes of purr/embed.h's structs
         // <embed_api sizes>
-        const SIZE = { input: 748, status: 408, travel: 336, checkpoint: 788, profile_totals: 48, network: 276 };
+        const SIZE = { input: 748, status: 408, session_event: 336, travel: 336, checkpoint: 788, profile_totals: 48, network: 276 };
         // </embed_api>
         const MOST = 64 << 20; // purr_page_buffer's limit
         const HIGH = 4294967296; // A work's number is 64 bits, and crosses in halves
@@ -422,11 +422,10 @@
                 const x = program();
                 return x && text(x, x.purr_page_words(kind));
             },
-            // The next match this machine left, was sent out of or failed to join (purr_embed_disconnect_next):
-            // { reason, message } with the message in UTF-8, null for no more
-            disconnectNext() {
-                const x = program(), at = x && x.purr_page_disconnect_next();
-                return at ? { reason: x.purr_page_disconnect_reason() >>> 0, message: text(x, at) } : null;
+            // The next thing that became of the session, a purr_embed_session_event: null for no more
+            sessionNext() {
+                const x = program();
+                return x && given(x, x.purr_page_session_next(), SIZE.session_event);
             },
             // A setting: one said before the program is there is given with its first frame, the last said of each
             keep(name, ...values) {

@@ -22,6 +22,7 @@
 #include "purr/run.h"
 #endif
 #include "purr/embed.h"
+#include "embed_told.h"
 #include "purr/platform.h"
 #include "purr/session.h"
 #include "purr/time.h"
@@ -163,6 +164,16 @@ static void tool_frame(void)
     if (!purr_embed_edits_take(embed, offer)) printf("tool: not taken\n");
 }
 #endif
+
+// What became of the session, as the program hears it after each frame
+static void say_told(void)
+{
+    char all[2048];
+    snprintf(all, sizeof all, "%s", told(embed));
+    bool some = false;
+    for (char *line = strtok(all, "\n"); line; line = strtok(NULL, "\n"), some = true) printf("told: %s\n", line);
+    if (some) printf("there: %s\n", told_players(embed));
+}
 
 static void say_log(void)
 {
@@ -360,6 +371,7 @@ static int frame(void *user, const float seconds)
     purr_embed_frame(embed, seconds, &input, 640.0f, 360.0f);
     name_room();
     say_log();
+    say_told();
 #ifdef CONSENSUS_REBUILD
     hear_library();
     tool_frame();

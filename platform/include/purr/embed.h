@@ -23,7 +23,7 @@ typedef struct purr_embed purr_embed;
 
 // What another language binds against: a change to anything here that it lays
 // out or calls changes the number, and purr_embed_abi says it.
-#define PURR_EMBED_ABI 64u
+#define PURR_EMBED_ABI 65u
 uint32_t purr_embed_abi(void);
 
 typedef struct purr_embed_desc {
@@ -153,9 +153,8 @@ typedef struct purr_embed_status {
     // from one that went on, even across a frame where it was in both
     uint16_t match;
     // Matches this machine has left, been sent out of or failed to join, counted (purr_session_status.disconnects,
-    // wrapping): it goes up as the game's Disconnected is said, so this program hears each one once, with `reason` and
-    // `message` beside it, and with its own of each from purr_embed_disconnect_next. A match left for another this
-    // machine starts or joins isn't counted
+    // wrapping): it goes up as the game's Disconnected is said, with `reason` and `message` beside it
+    // (purr_embed_session_next has each one's own). A match left for another this machine starts or joins isn't counted
     uint32_t disconnects;
     // Predicted ticks it ran again in this match, after one went otherwise than it guessed (purr_client_status): what
     // predicting costs this machine beyond running each tick once
@@ -513,22 +512,55 @@ void purr_embed_work_priority(purr_embed *e, uint64_t work, uint32_t priority);
 // `number` its port), _OPEN (on the port `number`, PURR_PORT_UNSAID for none said, and in a room), _CLOSE, _LEAVE, _END,
 // _KICK_ALL (`text` its message), and _KICK, _BAN (`number` the player, as a purr_player_id's id, and `text`
 // the message) and _UNBAN (`number` the player). Done at once, as purr_run_request does it, but for an
-// open that waits for a start held. False where it does nothing, purr_embed_refused saying why: what only the machine
+// open that waits for a start held. The request's number, never 0, which purr_embed_session_next says a _JOIN's, a
+// _CONNECT's or an _OPEN's end by. 0 where it does nothing, purr_embed_refused saying why: what only the machine
 // that runs the match can do (_CLOSE, _END, _KICK, _KICK_ALL, _BAN, _UNBAN) on another or in no match, a player who
 // isn't there to be kicked, banned or let back in, an open while in another machine's match, a port that's none, a
 // join with no text, a scene the game hasn't, or a kind it doesn't take. A join on a supplied consensus network with
 // `number` 1 is of a room this machine opens, as --opens says it. One that did nothing is said as a warning where the
 // game's messages go (purr_embed_log_next), as the same call in the game's own code is: the program says it nowhere else.
 // But on a page, which takes no log: there the program says it, from purr_embed_refused.
-bool purr_embed_request(purr_embed *e, purr_session_request_kind kind, const char *text, uint32_t number);
+uint32_t purr_embed_request(purr_embed *e, purr_session_request_kind kind, const char *text, uint32_t number);
 
-// The matches this machine left, was sent out of or failed to join since the last asking, one a call, the first
-// first: the words said with it (a kick's message, "" for none), and its purr_disconnect_reason in `reason`. NULL for
-// no more. Ask after each frame until then. purr_embed_status.disconnects counts them, for a program that would
-// rather look than ask; kept to the last PURR_EMBED_DISCONNECTS where nobody does. A match left for another this machine
-// starts or joins isn't one. Of an open that was refused, why, with the match going on. Valid until the next call.
-#define PURR_EMBED_DISCONNECTS 16u
-const char *purr_embed_disconnect_next(purr_embed *e, uint32_t *reason);
+// What became of this machine's session, for code of the other program's that no match reaches: a menu that waits for a
+// join, a lobby that lists who is there. The game's own handlers hear their events of it; this is what that program tells
+// its own code.
+typedef enum purr_embed_session_kind {
+    // This machine is in a match, its own or another's, and who is in it can be read (purr_embed_player_at). `number`:
+    // its own player, 0 for a machine with none. Not again as the match changes hands
+    PURR_EMBED_SESSION_CONNECTED = 1,
+    // It left a match, was sent out of it or couldn't join one: `number` its purr_disconnect_reason and `text` the words
+    // said with it (a kick's message, "" for none). A match left for another this machine starts or joins isn't one. Of an
+    // open that was refused, why, with the match going on
+    PURR_EMBED_SESSION_DISCONNECTED = 2,
+    PURR_EMBED_SESSION_ROOM = 3, // What others join the match by is `text` now: "" once it's closed, or this machine out of it
+    // A player is in the match since, or no longer, on whichever machine: `number`, a purr_player_id's id. Confirmed: one
+    // that is told of isn't taken back. Not those there as this machine came, and none as it goes
+    PURR_EMBED_SESSION_JOINED = 4,
+    PURR_EMBED_SESSION_LEFT = 5,
+    PURR_EMBED_SESSION_HOST = 6, // The match changed hands: `number` is 1 on the machine that runs it now, and 0 on the others
+    // A _JOIN, a _CONNECT or an _OPEN is over, that of purr_embed_request's number `request`. `ok`: this machine is in the
+    // match, or others can join it, by `room` ("" for one open on a port alone, with why there's no room in `text`). Else
+    // `number` is a purr_disconnect_reason (_LEFT where another call of Session's went in its place) and `text` why
+    PURR_EMBED_SESSION_ASKED = 7,
+} purr_embed_session_kind;
+
+typedef struct purr_embed_session_event {
+    uint32_t kind; // purr_embed_session_kind
+    uint32_t number;
+    uint32_t request;
+    uint8_t ok;
+    uint8_t purr_pad[3];
+    char room[PURR_NETWORK_ADDRESS_BYTES];
+    char text[PURR_MESSAGE_BYTES];
+} purr_embed_session_event;
+
+// The next of them, in the order they are to be told in: false for no more. Ask after each frame until then: what is
+// told is how the session stands as it's asked, by what was told before.
+bool purr_embed_session_next(purr_embed *e, purr_embed_session_event *out);
+// Who is in the match, as purr_embed_session_next last told it: the number of the player at `place` from 0 on, the lowest
+// first, and 0 past the last. None in no match.
+uint32_t purr_embed_player_at(const purr_embed *e, uint32_t place);
 
 // A few words for the other program's own windows, the same in each: "" where there's nothing to say, valid until the
 // next call.

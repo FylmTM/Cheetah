@@ -15,6 +15,7 @@
 
 #include "game.h"
 #include "purr/embed.h"
+#include "embed_told.h"
 #include "purr/platform.h"
 #include "purr/run.h"
 #include "purr/session.h"
@@ -139,6 +140,15 @@ static void sample(void *user, const uint32_t tick, void *input)
     *(Keys *)input = (Keys){.space = *(const bool *)user};
 }
 
+// What became of the embed's session, as its program hears it after each frame (embed_told.h)
+static char became[1u << 12];
+
+static void became_more(void)
+{
+    const size_t size = strlen(became);
+    snprintf(became + size, sizeof became - size, "%s", told(bench.e));
+}
+
 static void bench_end(void);
 
 static void bench_start(int argc, char **argv)
@@ -146,6 +156,7 @@ static void bench_start(int argc, char **argv)
     if (bench.e) bench_end(); // A test that stopped at what it required left its machines: the next has its own
     memset(&bench, 0, offsetof(__typeof__(bench), batch));
     memset(&seen, 0, sizeof seen);
+    became[0] = '\0';
     free(carrier.flights);
     memset(&carrier, 0, sizeof carrier);
     carrier.flights = malloc(FLIGHTS * sizeof *carrier.flights);
@@ -282,6 +293,7 @@ static void step(void)
     take();
     purr_embed_network_of(bench.e, &bench.state);
     program();
+    became_more();
     for (uint32_t i = 1; i < MACHINES; i++) {
         purr_session *m = bench.machines[i];
         if (!m || bench.frozen[i]) continue;
@@ -366,6 +378,9 @@ static void three_with_another_host(void)
     PURR_CHECK(seen.joined == 3 && seen.left == 0);
     PURR_CHECK(said("game: here") == 1 && bench.state.ask == PURR_EMBED_NETWORK_JOIN && !bench.state.moved);
     said_nothing_yet(); // From here: what the game hears of the match it is in
+    RUN_UNTIL(1.0, strcmp(told_players(bench.e), "1 2 3") == 0);
+    PURR_CHECK(strcmp(told_players(bench.e), "1 2 3") == 0 && strstr(became, ": ok to1\n") != NULL);
+    became[0] = '\0';
 }
 
 // The match goes on, on machine `host`, with the embed and machine 2 the players they were and machine 1's gone
@@ -386,6 +401,18 @@ static void went_on(const uint32_t host, const uint32_t embed_player, const uint
     char room[8];
     snprintf(room, sizeof room, "to%u", (unsigned)host);
     PURR_CHECK(strcmp(status().room, room) == 0);
+    // ...and its program the same of the session: who runs it now, where, and who went, once each, and no more
+    char want[64];
+    snprintf(want, sizeof want, "host %u\n", host == 0u);
+    PURR_CHECK(strstr(became, want) != NULL);
+    snprintf(want, sizeof want, "room %s\n", room);
+    PURR_CHECK(strstr(became, want) != NULL);
+    snprintf(want, sizeof want, "left %u\n", 6u - (unsigned)embed_player - (unsigned)other_player);
+    PURR_CHECK(strstr(became, want) != NULL);
+    int lines = 0;
+    for (const char *c = became; *c; c++) lines += *c == '\n';
+    PURR_CHECK(lines == 3);
+    if (lines != 3) printf("became: %s", became);
     // Both play in it: each one's input reaches the world this machine's views see
     const int before = seen.held;
     hold_space(true);

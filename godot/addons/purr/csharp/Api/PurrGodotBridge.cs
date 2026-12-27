@@ -5,6 +5,7 @@ using Expression = System.Linq.Expressions.Expression;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using Godot;
 
 namespace PurrNet.Cheetah
@@ -140,21 +141,53 @@ namespace PurrNet.Cheetah
             return runner.Call("request", kind, text ?? "", number).AsBool();
         }
 
-        static Action<DisconnectReason, string> gone;
-        static Node heardFrom;   // The runner whose signal `gone` hears
-
-        internal static void HearDisconnects(Action<DisconnectReason, string> handler, bool on)
+        // The same, and how it went once that's known (PurrRunner.ask). Never throws for a request that fails
+        internal static Task<SessionResult> SessionRequestAsync(int kind, string text = "", int number = 0)
         {
-            gone = on ? gone + handler : gone - handler;
             var runner = Runner();
-            if (!on || runner == heardFrom) return;
             if (runner == null)
             {
-                GD.PushError("Purr: Session.Disconnected isn't there, as " + NoRunner());
+                var why = "Session can't reach a match, as " + NoRunner();
+                GD.PushError("Purr: " + why);
+                return Task.FromResult(new SessionResult(false, DisconnectReason.Failed, why, ""));
+            }
+            var over = new TaskCompletionSource<SessionResult>();
+            runner.Call("ask", kind, text ?? "", number, Callable.From<bool, int, string, string>((ok, reason, message, room) =>
+                over.TrySetResult(new SessionResult(ok, (DisconnectReason)reason, message, ok && room == "" && kind == 2 ? SessionRoom() : room))));
+            return over.Task;
+        }
+
+        internal static PlayerID[] SessionPlayers()
+        {
+            var runner = Runner();
+            if (runner == null) return Array.Empty<PlayerID>();
+            return Array.ConvertAll(runner.Get("players").AsInt64Array(), number => new PlayerID((ulong)number));
+        }
+
+        // Session's events: what C# hears of the runner's signals
+        internal static Action SessionConnected;
+        internal static Action<DisconnectReason, string> SessionDisconnected;
+        internal static Action<string> SessionRoomChanged;
+        internal static Action<PlayerID> SessionPlayerJoined, SessionPlayerLeft;
+        internal static Action<bool> SessionHostChanged;
+        static Node heardFrom;   // The runner whose signals these hear
+
+        internal static void HearSession(string member)
+        {
+            var runner = Runner();
+            if (runner == null)
+            {
+                GD.PushError($"Purr: Session.{member} isn't there, as " + NoRunner());
                 return;
             }
+            if (runner == heardFrom) return;
             heardFrom = runner;
-            runner.Connect("disconnected", Callable.From<int, string>((reason, message) => gone?.Invoke((DisconnectReason)reason, message)));
+            runner.Connect("connected", Callable.From(() => SessionConnected?.Invoke()));
+            runner.Connect("disconnected", Callable.From<int, string>((reason, message) => SessionDisconnected?.Invoke((DisconnectReason)reason, message)));
+            runner.Connect("room_changed", Callable.From<string>(room => SessionRoomChanged?.Invoke(room)));
+            runner.Connect("player_joined", Callable.From<ulong>(player => SessionPlayerJoined?.Invoke(new PlayerID(player))));
+            runner.Connect("player_left", Callable.From<ulong>(player => SessionPlayerLeft?.Invoke(new PlayerID(player))));
+            runner.Connect("host_changed", Callable.From<bool>(here => SessionHostChanged?.Invoke(here)));
         }
 
         internal static float CorrectionSmoothing

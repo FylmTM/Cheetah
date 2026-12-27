@@ -12976,6 +12976,11 @@ void purr_session_set_room(purr_session *s, const char *code, const char *key)
     snprintf(s->server->room_key, sizeof s->server->room_key, "%s", key ? key : "");
 }
 
+bool purr_session_changing_hands(const purr_session *s)
+{
+    return s && s->stale;
+}
+
 bool purr_session_migrating(const purr_session *s, char code[PURR_ROOM_CODE_LENGTH + 1], char key[PURR_ROOM_KEY_LENGTH + 1])
 {
     if (!s->migrating) return false;

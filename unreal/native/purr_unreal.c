@@ -249,7 +249,7 @@ static bool frame(purr_unreal_match *m, const float seconds, const float width, 
     return true;
 }
 
-static bool request(purr_unreal_match *m, const purr_unreal_ask ask, const char *text, const uint32_t number)
+static uint32_t request(purr_unreal_match *m, const purr_unreal_ask ask, const char *text, const uint32_t number)
 {
     static const purr_session_request_kind kinds[] = {
         [PURR_UNREAL_OPEN] = PURR_REQUEST_OPEN, [PURR_UNREAL_CLOSE] = PURR_REQUEST_CLOSE,
@@ -259,7 +259,7 @@ static bool request(purr_unreal_match *m, const purr_unreal_ask ask, const char 
         [PURR_UNREAL_UNBAN] = PURR_REQUEST_UNBAN, [PURR_UNREAL_END] = PURR_REQUEST_END,
         [PURR_UNREAL_START] = PURR_REQUEST_START,
     };
-    if ((size_t)ask >= sizeof kinds / sizeof kinds[0]) return false;
+    if ((size_t)ask >= sizeof kinds / sizeof kinds[0]) return 0;
     return process.api.request(m->embed, kinds[ask], text && text[0] ? text : NULL, number);
 }
 
@@ -299,9 +299,17 @@ static const char *refused(const purr_unreal_match *m)
     return process.api.refused(m->embed);
 }
 
-static const char *disconnected(purr_unreal_match *m, uint32_t *reason)
+_Static_assert((int)PURR_UNREAL_CONNECTED == (int)PURR_EMBED_SESSION_CONNECTED && (int)PURR_UNREAL_ASKED == (int)PURR_EMBED_SESSION_ASKED, "the kinds are purr/embed.h's");
+
+static bool session_next(purr_unreal_match *m, purr_unreal_session *out)
 {
-    return process.api.disconnect_next(m->embed, reason);
+    purr_embed_session_event e;
+    if (!process.api.session_next(m->embed, &e)) return false;
+    *out = (purr_unreal_session){ .kind = e.kind, .number = e.number, .request = e.request, .ok = e.ok };
+    _Static_assert(sizeof out->room == sizeof e.room && sizeof out->text == sizeof e.text, "as long as purr/embed.h's");
+    memcpy(out->room, e.room, sizeof e.room);
+    memcpy(out->text, e.text, sizeof e.text);
+    return true;
 }
 
 static const char *words_of(purr_unreal_match *m, const purr_unreal_words kind)
@@ -798,6 +806,11 @@ static void call_player_camera(purr_unreal_match *m, const double x, const doubl
     process.api.player_camera(m->embed, x, y, z, pitch, yaw, roll, field_of_view, aspect, near_clip, far_clip, half_height, orthographic);
 }
 
+static uint32_t call_player_at(purr_unreal_match *m, const uint32_t place)
+{
+    return process.api.player_at(m->embed, place);
+}
+
 static void call_travel_keep(purr_unreal_match *m, const float seconds)
 {
     process.api.travel_keep(m->embed, seconds);
@@ -995,15 +1008,15 @@ const purr_unreal_api *purr_unreal(void)
 {
     static const purr_unreal_api api = {
         // <embed_api table>
-        .player_camera = call_player_camera, .keep = call_travel_keep, .pause = call_pause, .step = call_step,
-        .show = call_show, .go_on = call_continue, .replay_end = call_replay_end, .profile = call_profile,
-        .profile_clear = call_profile_clear, .desync_check = call_desync_check,
+        .player_camera = call_player_camera, .player_at = call_player_at, .keep = call_travel_keep, .pause = call_pause,
+        .step = call_step, .show = call_show, .go_on = call_continue, .replay_end = call_replay_end,
+        .profile = call_profile, .profile_clear = call_profile_clear, .desync_check = call_desync_check,
         .correction_smoothing = call_correction_smoothing, .timeout = call_timeout,
         .network_says_lost = call_network_says_lost, .consensus_registers = call_consensus_registers,
         .proof_wanted = call_proof_wanted,
         // </embed_api>
         .version = PURR_UNREAL_VERSION, .open = open_match, .close = close_match, .key = key, .frame = frame, .request = request, .last_error = last_error,
-        .status = status, .log = said, .refused = refused, .disconnected = disconnected, .words = words_of, .players = players, .entity_count = entity_count, .entity = entity, .has = has, .read = read_field,
+        .status = status, .log = said, .refused = refused, .session_next = session_next, .words = words_of, .players = players, .entity_count = entity_count, .entity = entity, .has = has, .read = read_field,
         .build = build_of, .type = type_of, .field = field_of, .rows = rows_of, .singleton = singleton_of, .bytes = bytes_of,
         .find = find, .place = place_of, .follow = follow, .changes = changes, .hold = hold, .again = again, .let_go = let_go, .values = values_of, .lost = lost,
         .prefab = prefab, .event = next_event, .later = later, .command = command, .opening = opening, .set_input = set_input, .console = console_line, .local = local,

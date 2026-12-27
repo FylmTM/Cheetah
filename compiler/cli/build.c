@@ -5396,19 +5396,19 @@ static const char *const embed_exports[] = {
     "purr_embed_local_field", "purr_embed_read_local_field", "purr_embed_workers_create",
     "purr_embed_workers_frame", "purr_embed_work", "purr_embed_work_again", "purr_embed_work_result",
     "purr_embed_work_next", "purr_embed_work_end", "purr_embed_work_priority", "purr_embed_request",
-    "purr_embed_disconnect_next", "purr_embed_words", "purr_embed_travel_of", "purr_embed_travel_keep",
-    "purr_embed_pause", "purr_embed_step", "purr_embed_show", "purr_embed_continue", "purr_embed_match_field",
-    "purr_embed_recording", "purr_embed_replay", "purr_embed_replay_end", "purr_embed_checkpoint_save",
-    "purr_embed_checkpoint_go", "purr_embed_checkpoint_save_bytes", "purr_embed_checkpoint_load_bytes",
-    "purr_embed_background", "purr_embed_profile", "purr_embed_profile_window", "purr_embed_profile_clear",
-    "purr_embed_profile_of", "purr_embed_desync_check", "purr_embed_correction_smoothing",
-    "purr_embed_network_supply", "purr_embed_tick_rate", "purr_embed_timeout", "purr_embed_network_says_lost",
-    "purr_embed_consensus_room", "purr_embed_consensus_roster", "purr_embed_consensus_registers",
-    "purr_embed_consensus_unregistered", "purr_embed_consensus_registered", "purr_embed_consensus_refusal",
-    "purr_embed_network_of", "purr_embed_network_address", "purr_embed_network_peer", "purr_embed_network_failed",
-    "purr_embed_network_place", "purr_embed_network_self", "purr_embed_network_in", "purr_embed_network_out",
-    "purr_embed_authenticates", "purr_embed_proof_wanted", "purr_embed_prove", "purr_embed_prove_failed",
-    "purr_embed_check_next", "purr_embed_check_answer",
+    "purr_embed_session_next", "purr_embed_player_at", "purr_embed_words", "purr_embed_travel_of",
+    "purr_embed_travel_keep", "purr_embed_pause", "purr_embed_step", "purr_embed_show", "purr_embed_continue",
+    "purr_embed_match_field", "purr_embed_recording", "purr_embed_replay", "purr_embed_replay_end",
+    "purr_embed_checkpoint_save", "purr_embed_checkpoint_go", "purr_embed_checkpoint_save_bytes",
+    "purr_embed_checkpoint_load_bytes", "purr_embed_background", "purr_embed_profile", "purr_embed_profile_window",
+    "purr_embed_profile_clear", "purr_embed_profile_of", "purr_embed_desync_check",
+    "purr_embed_correction_smoothing", "purr_embed_network_supply", "purr_embed_tick_rate", "purr_embed_timeout",
+    "purr_embed_network_says_lost", "purr_embed_consensus_room", "purr_embed_consensus_roster",
+    "purr_embed_consensus_registers", "purr_embed_consensus_unregistered", "purr_embed_consensus_registered",
+    "purr_embed_consensus_refusal", "purr_embed_network_of", "purr_embed_network_address",
+    "purr_embed_network_peer", "purr_embed_network_failed", "purr_embed_network_place", "purr_embed_network_self",
+    "purr_embed_network_in", "purr_embed_network_out", "purr_embed_authenticates", "purr_embed_proof_wanted",
+    "purr_embed_prove", "purr_embed_prove_failed", "purr_embed_check_next", "purr_embed_check_answer",
     // </embed_api>
     NULL};
 
@@ -6729,7 +6729,7 @@ static const char page_exports[] =
     "    return page_scratch;\n"
     "}\n"
     "\n"
-    "PURR_PAGE_EXPORT(purr_page_request) int purr_page_request(uint32_t kind, const char *text, uint32_t port)\n"
+    "PURR_PAGE_EXPORT(purr_page_request) uint32_t purr_page_request(uint32_t kind, const char *text, uint32_t port)\n"
     "{\n"
     "    return purr_embed_request(page_embed, (purr_session_request_kind)kind, text, port);\n"
     "}\n"
@@ -6752,6 +6752,7 @@ static const char *const page_plain_exports[] = {
     "PURR_PAGE_EXPORT(purr_page_player_camera) void purr_page_player_camera(double x, double y, double z, double pitch, double yaw, double roll, float field_of_view, float aspect, float near_clip, float far_clip, float half_height, int orthographic) { purr_embed_player_camera(page_embed, x, y, z, pitch, yaw, roll, field_of_view, aspect, near_clip, far_clip, half_height, orthographic != 0); }\n",
     "PURR_PAGE_EXPORT(purr_page_view_again) int purr_page_view_again(void) { return purr_embed_view_again(page_embed); }\n",
     "PURR_PAGE_EXPORT(purr_page_view_pass) int purr_page_view_pass(uint32_t pass) { return purr_embed_view_pass(page_embed, pass); }\n",
+    "PURR_PAGE_EXPORT(purr_page_player_at) uint32_t purr_page_player_at(uint32_t place) { return purr_embed_player_at(page_embed, place); }\n",
     "PURR_PAGE_EXPORT(purr_page_travel_keep) void purr_page_travel_keep(float seconds) { purr_embed_travel_keep(page_embed, seconds); }\n",
     "PURR_PAGE_EXPORT(purr_page_pause) int purr_page_pause(int paused) { return purr_embed_pause(page_embed, paused != 0); }\n",
     "PURR_PAGE_EXPORT(purr_page_step) int purr_page_step(void) { return purr_embed_step(page_embed); }\n",
@@ -6938,16 +6939,15 @@ static const char page_travel_exports[] =
     "PURR_PAGE_EXPORT(purr_page_input_kept_size) uint32_t purr_page_input_kept_size(void) { return page_input_size; }\n"
     "PURR_PAGE_EXPORT(purr_page_input_again) int purr_page_input_again(const uint8_t *data, uint32_t size) { return purr_embed_input_again(page_embed, data, size); }\n";
 
-// ...and why a call did nothing, each match that ended, and the words every engine shows (purr/embed.h)
+// ...and why a call did nothing, what became of the session, and the words every engine shows (purr/embed.h)
 static const char page_says_exports[] =
-    "\nstatic uint32_t page_disconnect_reason;\n"
+    "\nstatic purr_embed_session_event page_session_event;\n"
     "PURR_PAGE_EXPORT(purr_page_refused) const char *purr_page_refused(void) { return purr_embed_refused(page_embed); }\n"
     "PURR_PAGE_EXPORT(purr_page_words) const char *purr_page_words(uint32_t kind) { return purr_embed_words(page_embed, (purr_embed_words_kind)kind); }\n"
-    "PURR_PAGE_EXPORT(purr_page_disconnect_next) const char *purr_page_disconnect_next(void)\n"
+    "PURR_PAGE_EXPORT(purr_page_session_next) const purr_embed_session_event *purr_page_session_next(void)\n"
     "{\n"
-    "    return purr_embed_disconnect_next(page_embed, &page_disconnect_reason);\n"
-    "}\n"
-    "PURR_PAGE_EXPORT(purr_page_disconnect_reason) uint32_t purr_page_disconnect_reason(void) { return page_disconnect_reason; }\n";
+    "    return purr_embed_session_next(page_embed, &page_session_event) ? &page_session_event : NULL;\n"
+    "}\n";
 
 // ...and for a dev server's page alone, edits shared with everyone in its match, a match that goes on in the
 // page's next build, and a build registered for its Consensus room (purr/embed.h)

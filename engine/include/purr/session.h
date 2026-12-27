@@ -1280,6 +1280,8 @@ void purr_session_set_room(purr_session *s, const char *code, const char *key);
 // fail it (purr_session_fail) if the room can't be reached.
 bool purr_session_migrating(const purr_session *s, char code[PURR_ROOM_CODE_LENGTH + 1],
                             char key[PURR_ROOM_KEY_LENGTH + 1]);
+// ...and until it's back in it, joined to the machine that took it over: its status says it's connecting, as a join's does
+bool purr_session_changing_hands(const purr_session *s);
 // This machine takes the match over: it runs the server from the last tick it
 // verified, at the match's tick rate, taking players on `network` (the room).
 // The others join it again as the same players; the last server's player

@@ -135,9 +135,8 @@ try {
     sim.models(ArenaTarget, () => new Mesh(targetGeo, targetMat));
     sim.models(ArenaShot, () => new Mesh(shotGeo, shotMat));
 
-    if (isHost) Session.open();
-    else {
-        Session.join(room);
+    const answer = isHost ? Session.open() : Session.join(room); // What each says is checked once it's in the match
+    if (!isHost) {
         window.fetch = originalFetch;
         check("the invite and immediate Session.join share one relay request", joins === 1, String(joins));
     }
@@ -149,6 +148,10 @@ try {
         check("host opened room", Session.room.length > 0, Session.room);
         await sendEvent({ type: "room", room: Session.room });
     }
+
+    const answered = await answer;
+    check(`the awaited ${isHost ? "open" : "join"} says it went well, with the room`,
+        answered.ok && answered.room === Session.room && (isHost || answered.room === room), JSON.stringify(answered));
 
     // Phase 1: Both peers connected, 2 players and 3 targets spawned with Three.js Mesh models and @view running
     await until("connected with 2 players and 3 targets", () => {
@@ -267,6 +270,8 @@ try {
 
         check("both players and all targets remain connected", sim.status.state === "connected"
             && sim.entities(ArenaPlayer).length === 2 && sim.entities(ArenaTarget).length === 3);
+        await sendEvent({ round, type: "checked" });
+        await waitBarrier(round, "next"); // Neither leaves before the other has looked
     }
     if (frameError) throw frameError;
     await sendEvent({ type: "summary", rounds: ArenaPlayer.restarts, frames, maxFrameMs,

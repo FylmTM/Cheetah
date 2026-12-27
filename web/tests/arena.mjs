@@ -82,6 +82,7 @@ const milestoneToBarrier = {
     moved: 'fire',
     hit: 'restart',
     restarted: 'done',
+    checked: 'next',
 };
 const arrived = new Map();       // milestone -> Set<who>
 const openedBarriers = new Set(); // barrier name

@@ -393,8 +393,11 @@ static int purr_run_checkpoint_saving_kind; // ...a checkpoint (0), or a recordi
 static char purr_run_checkpoint_said[240]; // What the last save or load did, as the run says it
 #define PURR_RUN_CHECKPOINTS_LISTED 64u
 
-// How many of the session's Disconnecteds the program this runs inside has heard (purr_embed_disconnect_next)
+// How many of the session's Disconnecteds the program this runs inside has heard (purr_embed_session_next)
 static uint32_t purr_run_gone_heard;
+// How many Connecteds it said, and how many starts, joins, connects, leaves and ends were asked of it by whoever asks:
+// one on its way is over once another comes (embed_session.inc)
+static uint32_t purr_run_connects, purr_run_moves;
 
 // Where the program this runs inside shows that a Session call did nothing (purr_run_say_refused); NULL for stderr
 static void (*purr_run_refuses)(const char *why);
@@ -943,6 +946,8 @@ static inline purr_refusal purr_run_not_theirs(const purr_session_request *reque
 static inline purr_refusal purr_run_try_request(const purr_session_request *request, const void *start)
 {
     if (request->kind == PURR_REQUEST_OPEN && request->port > 65535u) return PURR_REFUSED_PORT;
+    if (!purr_run_releasing && (request->kind == PURR_REQUEST_START || request->kind == PURR_REQUEST_JOIN
+                                || request->kind == PURR_REQUEST_CONNECT || request->kind == PURR_REQUEST_LEAVE)) purr_run_moves++;
     // A room on its way, or a start that waits: a close or an end calls it off, with no match to be the host of
     const bool on_its_way = purr_run_room_first || purr_run_held || purr_run_opening.phase != OPEN_IDLE
                          || purr_run_consensus_room == CONSENSUS_OPENING;
@@ -1195,7 +1200,9 @@ static inline purr_refusal purr_run_try_request(const purr_session_request *requ
         break;
     case PURR_REQUEST_END: {
         const purr_refusal why = purr_run_not_host();
-        if (why) return on_its_way ? PURR_REFUSED_NOT : why;
+        if (why && !on_its_way) return why;
+        purr_run_moves++;
+        if (why) return PURR_REFUSED_NOT;
         purr_run_discard_commands();
         purr_session_end(s);
         purr_network_match_leave(&purr_run_network);
@@ -3053,6 +3060,7 @@ static inline int purr_run_frame(void *user, const float frame_seconds)
                            event.reason != PURR_DISCONNECT_BANNED && event.reason != PURR_DISCONNECT_DENIED;
         // A Consensus room is joined again by the player's choice, whose seat it keeps two minutes
         if (purr_run_in_consensus() && purr_run_joined.kind != PURR_REQUEST_CONNECT) purr_run_dropped = false;
+        purr_run_connects += connected;
         if (connected) game->connected(purr_run_local);
         else game->disconnected(purr_run_local, event.reason, event.message);
     }
