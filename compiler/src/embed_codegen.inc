@@ -2329,6 +2329,42 @@ static void gen_embed_writes(gen *g)
     gen_embed_match_writes(g, &matched);
 }
 
+// A command's value of `t` at `lvalue` (C), from another program: its text and lists, wherever they are in it, made of
+// the entries of the command's tail that it names. Sets `ok` false for what the tail doesn't have.
+static void embed_command_value(sb *o, const type t, const char *lvalue, const char *indent, const int depth)
+{
+    if (!type_has_text(t)) return;
+    switch (t.kind) {
+    case TY_STRING: sb_printf(o, "%sok = ok && purr_embed_command_text(tail, tail_size, &%s);\n", indent, lvalue); return;
+    case TY_STRUCT:
+        for (int i = 0; i < t.decl->fields.count; i++) {
+            sb member = {0};
+            sb_printf(&member, "%s.%s", lvalue, field_cname(&t.decl->fields.items[i]));
+            embed_command_value(o, t.decl->fields.items[i].type, member.data, indent, depth);
+        }
+        return;
+    case TY_ARRAY: { // Each element, as a field of its type would be
+        sb inner = {0}, element = {0};
+        sb_printf(&inner, "%s    ", indent);
+        sb_printf(&element, "%s.at[purr_e%d]", lvalue, depth);
+        sb_printf(o, "%sfor (int32_t purr_e%d = 0; ok && purr_e%d < %d; purr_e%d++) {\n", indent, depth, depth, t.decl->array_length, depth);
+        embed_command_value(o, t.decl->fields.items[0].type, element.data, inner.data, depth + 1);
+        sb_printf(o, "%s}\n", indent);
+        return;
+    }
+    case TY_LIST:
+        if (embed_list_plain(t.decl)) {
+            sb_printf(o, "%sok = ok && purr_embed_command_list(tail, tail_size, &%s, (uint32_t)sizeof(%s));\n", indent, lvalue,
+                      elem_ctype(list_elem(t.decl)));
+            return;
+        }
+        // fallthrough
+    default: // What another program's bytes can't hold: empty
+        sb_printf(o, "%sok = ok && !%s.at;\n%smemset(&%s, 0, sizeof %s);\n", indent, lvalue, indent, lvalue, lvalue);
+        return;
+    }
+}
+
 static void gen_embed(gen *g)
 {
     const program *prog = g->prog;
@@ -2422,25 +2458,10 @@ static void gen_embed(gen *g)
                          "        const uint32_t tail_size = size - (uint32_t)sizeof v;\n        (void)tail;\n        (void)tail_size;\n"
                          "        const uint64_t mark = purr_scratch_mark();\n        bool ok = true;\n"
                          "        purr_command_result sent = PURR_COMMAND_TEXT;\n", name, name);
-            path_list paths = {0};
-            text_paths(d, "", &paths);
-            for (int i = 0; i < paths.count; i++) {
-                const heap_path *hp = &paths.items[i];
-                if (hp->list && embed_list_plain(hp->list)) {
-                    sb_printf(o, "        ok = ok && purr_embed_command_list(tail, tail_size, &v.%s, (uint32_t)sizeof(%s));\n", hp->path,
-                              elem_ctype(list_elem(hp->list)));
-                } else if (hp->array && hp->array->fields.items[0].type.kind == TY_STRING) { // Each element's text
-                    sb_printf(o, "        for (int32_t e = 0; e < %d; e++) ok = ok && purr_embed_command_text(tail, tail_size, &v.%s.at[e]);\n",
-                              hp->array->array_length, hp->path);
-                } else if (hp->array) {
-                    // An array of what another program's bytes can't hold: empty
-                    sb_printf(o, "        memset(&v.%s, 0, sizeof v.%s);\n", hp->path, hp->path);
-                } else if (hp->list || hp->map || hp->grid) {
-                    // What another program's bytes can't hold: empty
-                    sb_printf(o, "        ok = ok && !v.%s.at;\n        memset(&v.%s, 0, sizeof v.%s);\n", hp->path, hp->path, hp->path);
-                } else {
-                    sb_printf(o, "        ok = ok && purr_embed_command_text(tail, tail_size, &v.%s);\n", hp->path);
-                }
+            for (int i = 0; i < d->fields.count; i++) {
+                sb lvalue = {0};
+                sb_printf(&lvalue, "v.%s", field_cname(&d->fields.items[i]));
+                embed_command_value(o, d->fields.items[i].type, lvalue.data, "        ", 0);
             }
             // What local code's Send would refuse as too big for a command ends the program; this says so
             sb_put(o, "        if (ok) {\n            uint32_t room = PURR_COMMAND_BYTES;\n");

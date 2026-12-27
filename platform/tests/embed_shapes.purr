@@ -86,9 +86,22 @@ component Everything { Plain plain; Held held; }
 // What a command may hold: text and lists of plain items beside plain values, alone or in a struct
 struct Load { Grip grip; string name; List<Point> points; Color tint; }
 
+// ...and as deep in fixed arrays as they go
+struct Pocket { string label; List<int> coins; string? note; }
+
+struct Bag
+{
+    string[2][2] words;
+    List<Point>[2] paths;
+    Pocket[2] pockets;
+    Pocket[1][2] deep;
+}
+
+component Carried { Bag bag; List<byte> raw; }
+
 event(EarlySpawned) Make(with Main)
 {
-    Spawn(Marked { number = 1 }, Everything { });
+    Spawn(Marked { number = 1 }, Everything { }, Carried { });
 }
 
 command(Plain plain, Load load, List<Color> tints, Team team, List<Grip> grips, List<bool> flags) Give(mut Everything everything, PlayerID sender)
@@ -99,6 +112,12 @@ command(Plain plain, Load load, List<Color> tints, Team team, List<Grip> grips, 
     everything.held.colors[0] = load.tint;
     if (tints.count > 0) everything.held.tints[team] = tints[tints.count - 1];
     everything.held.ints = [int(load.grip), grips.count, flags.count];
+}
+
+command(Bag bag, List<byte>[1][2] raws) Carry(mut Carried carried, PlayerID sender)
+{
+    carried.bag = bag;
+    carried.raw = raws[0][1];
 }
 
 // Typed in the console
