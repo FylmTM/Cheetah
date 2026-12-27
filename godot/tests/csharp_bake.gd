@@ -337,6 +337,25 @@ func _shapes_3d() -> void:
 	_shape_3d(table, WorldBoundaryShape3D.new()).name = "Edge"
 	_shape_3d(table, ConcavePolygonShape3D.new())
 	n.body = PurrBuild._body(table)
+	# (a script as a C# one is read, whose own property is `Rewind`)
+	var moves := GDScript.new()
+	moves.source_code = "extends CharacterBody3D\n@export var Rewind := false\n"
+	moves.reload()
+	var walker := CharacterBody3D.new()
+	walker.set_script(moves)
+	var can := CollisionShape3D.new()
+	can.name = "Can"
+	can.shape = CylinderShape3D.new()
+	walker.add_child(can)
+	for by: Array in [["Walker moves by Can, a CylinderShape3D", 1], ["Walker has no shape.", 0]]:
+		if by[1] == 0:
+			walker.remove_child(can)
+			can.free()
+		var bad := PurrBuildCSharp.shape_problems([{"path": "Walker", "class": "Walker", "flat": false, "body": PurrBuild._body(walker)}], "res://walker.tscn")
+		_check("a 3D character with a wrong shape, or none, is refused", bad.size() == 1 and bad[0].code == "PGD0093" and bad[0].message.begins_with(by[0]), str(bad))
+		_check("...but not one its animation's root motion walks", PurrBuildCSharp.shape_problems([{"path": "Walker", "class": "Walker", "flat": false,
+			"body": PurrBuild._body(walker), "animator_desc": {"apply_root_motion": true}}], "").is_empty(), "it is")
+	walker.free()
 	var said := PurrBuildCSharp.shape_problems([n], "res://table.tscn").map(func(p): return "%s %s %s" % [p.code, p.file, p.message])
 	_check("a WorldBoundaryShape3D and a moving triangle mesh: refused, by name", said.size() == 2
 		and said[0].begins_with("PGD0087 res://table.tscn Table's ") and said[0].contains("WorldBoundaryShape3D") and said[1].begins_with("PGD0088"), str(said))
@@ -1179,8 +1198,8 @@ func _plain_roots() -> void:
 				and code.contains("this.Remove(Transform);") != nested and code.contains("Transform tr, without Box%s.Body" % ("2D" if flat else "3D")), code)
 			if nested:
 				var under := "\n".join(bake._spawn_parts(2, scene))
-				_check("...which is put by the Transform the code made it with, followed by its body", scene.carried
-					and under.contains("GodotScene gs, Transform transform, World world)") and not under.contains("this.Add(Transform") and under.contains("part_0.SetParent(this);"), under)
+				_check("...which is put under the Transform the code made it with, which follows its body", scene.carried
+					and under.contains("GodotScene gs, with Transform, World world)") and not under.contains("this.Add(Transform") and under.contains("part_0.SetParent(this, false);"), under)
 			root.free()
 
 

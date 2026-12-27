@@ -190,6 +190,14 @@ namespace PurrNet.Cheetah.CSharp
             return null;
         }
 
+        static bool IsGodotResource(INamedTypeSymbol type)
+        {
+            for (var b = type.BaseType; b != null; b = b.BaseType)
+                if (b.Name == "Resource" && IsGodot(b))
+                    return true;
+            return false;
+        }
+
         static bool IsScriptable(INamedTypeSymbol type)
         {
             for (var b = type.BaseType; b != null; b = b.BaseType)
@@ -200,8 +208,10 @@ namespace PurrNet.Cheetah.CSharp
 
         // What one is, and what to write where the simulation's code would reach it: it is the game's, never
         // "Unity's own". (A ScriptableObject of the game's is none: the simulation reads it, Lowerer.ScriptableObjects.cs.)
+        // A Godot Resource can't derive from a node's class.
         static string GamesObjectAdvice(INamedTypeSymbol type) =>
-            $"`{type.Name}` isn't a SimulatedIdentity, so simulated code can't use it. Derive `{type.Name}` from SimulatedIdentity, or use it from plain C#.";
+            IsGodotResource(type) ? $"`{type.Name}` is a Resource, which simulated code can't read. Give the simulated class an [Export] field for each value it needs, such as `[Export] public int Hp;`, or use the Resource from plain C#."
+            : $"`{type.Name}` isn't a SimulatedIdentity, so simulated code can't use it. Derive `{type.Name}` from SimulatedIdentity, or use it from plain C#.";
 
         // A reference to an entity by one of its identities, or a list of them.
         static bool HoldsIdentity(ITypeSymbol type) => type switch
@@ -948,8 +958,7 @@ namespace PurrNet.Cheetah.CSharp
             if (method.IsStatic || !IsIdentity(method.ContainingType) || !IsAuthoringMessage(method.Name))
             {
                 PlainWrites(body, m, method, name, state, named);
-                if (!MovedToPlain(method)) // (A view's is said with its sends and spawns: Identity.Views)
-                    PlainDestroys(body, m, method, name);
+                PlainDestroys(body, m, method, name);
                 PlainStatics(body, m, method, name, statically);
                 PlainRaises(body, m, method, name);
                 PlainTurns(body, m, method); // (Identity.Active.Plain)
@@ -1122,38 +1131,69 @@ namespace PurrNet.Cheetah.CSharp
         // Unity's `Destroy` of a simulated entity's object or component, in plain C#: it would take Unity's object
         // off this machine and leave the simulation's entity, on every machine. An error: nothing right comes of it,
         // and before this it was plain C# with no word said (a coin's `Destroy(gameObject)` in `OnTriggerEnter`).
+        // Godot's `QueueFree()` is the same, whose node the runner makes again for the next frame.
         void PlainDestroys(SyntaxNode body, CachedModel m, IMethodSymbol method, string name)
         {
-            if (!MayHave(body.SyntaxTree, "Destroy") && !MayHave(body.SyntaxTree, "DestroyImmediate"))
+            if (IsGodotHost ? !MayHave(body.SyntaxTree, "QueueFree") && !MayHave(body.SyntaxTree, "Free")
+                    : !MayHave(body.SyntaxTree, "Destroy") && !MayHave(body.SyntaxTree, "DestroyImmediate"))
                 return;
             bool own = !method.IsStatic && IsIdentity(method.ContainingType);
             foreach (var call in body.Under<InvocationExpressionSyntax>())
             {
-                if (call.ArgumentList.Arguments.Count == 0 || CalledName(call) is string called && called != "Destroy" && called != "DestroyImmediate" || !(m.GetSymbolInfo(call).Symbol is IMethodSymbol destroy)
-                    || destroy.Name != "Destroy" && destroy.Name != "DestroyImmediate" || !IsUnity(destroy.ContainingType) || destroy.ContainingType.Name != "Object")
+                if (viewChangesSaid.Contains(call) || !(DestroyedBy(call, m) is string what))
                     continue;
                 // Under the guard of a static that is the one of its class (`Instance`): the simulation destroys the entity
                 if (guardDestroys.Contains(call))
                     continue;
-                var target = Strip(call.ArgumentList.Arguments[0].Expression);
-                var of = target is MemberAccessExpressionSyntax part && part.Name.Identifier.ValueText == "gameObject" ? Strip(part.Expression) : null;
-                string what;
-                if (own && (target is ThisExpressionSyntax || target is IdentifierNameSyntax self && self.Identifier.ValueText == "gameObject" && m.GetSymbolInfo(self).Symbol?.ContainingType is INamedTypeSymbol unity && IsUnity(unity)
-                    || of is ThisExpressionSyntax))
-                    what = target is ThisExpressionSyntax ? $"this `{method.ContainingType.Name}`" : "this entity";
-                else if (m.GetTypeInfo(of ?? target).Type is INamedTypeSymbol reached && IsIdentity(reached))
-                    what = of != null ? $"`{of}`'s entity" : $"`{target}`, a `{reached.Name}`";
-                else
-                    continue;
                 bool message = own && IsHostMessage(method);
                 // A [ViewCall] is called by the simulation's code, which destroys the entity itself (Identity.ViewCall)
                 string ask = IsCalledView(method) ? $". Destroy it in simulated code, before the call of `{name}`."
+                    : MovedToPlain(method) ? ". Destroy it in a [Simulate], [On<T>] or [Command] method."
                     : own && method.MethodKind == MethodKind.Ordinary && !message
                     ? $", as nothing the simulation runs calls `{name}`. Call it from a [Simulate] method, or make it a command: `[Command] void {name}(..., [Sender] PlayerID sender = default)`."
-                    : ". Put the `Destroy` in a [Command] method and call that here.";
+                    : $". Put the `{(IsGodotHost ? "QueueFree" : "Destroy")}` in a [Command] method and call that here.";
                 string instead = message ? InsteadOfMessage(name, null, method) : null;
-                Report(call, "PCS0532", $"`{Brief(call)}` would only destroy this machine's copy of {what}" + (instead == null ? ask : ". " + instead + "."));
+                Report(call, "PCS0532", $"`{Brief(WholeCall(call))}` would only destroy this machine's copy of {what}" + (IsGodotHost ? ", and the match brings it back" : "") + (instead == null ? ask : ". " + instead + "."));
             }
+        }
+
+        // `other?.QueueFree()` whole, of which the call is `.QueueFree()`
+        static SyntaxNode WholeCall(InvocationExpressionSyntax call) =>
+            call.Expression is MemberBindingExpressionSyntax && call.Parent is ConditionalAccessExpressionSyntax whole ? whole : call;
+
+        // Whether a call is in an `[On<Events.Destroyed>, Local]` method
+        static bool HearsItsEnd(SyntaxNode call, CachedModel m) =>
+            call.Ancestors().OfType<MethodDeclarationSyntax>().FirstOrDefault() is MethodDeclarationSyntax method && m.GetDeclaredSymbol(method) is IMethodSymbol heard
+            && heard.GetAttributes().Any(a => a.AttributeClass is { IsGenericType: true, Name: "On" or "OnAttribute" } on && on.TypeArguments[0].Name == "Destroyed");
+
+        // What of the match's a line of plain C# destroys with the engine's own call (`Destroy(gameObject)`, `QueueFree()`),
+        // in words: "this entity", "`other`'s entity". Null for anything else
+        string DestroyedBy(InvocationExpressionSyntax call, CachedModel m)
+        {
+            string called = CalledName(call);
+            if (called != null && !(IsGodotHost ? called is "QueueFree" or "Free" : called is "Destroy" or "DestroyImmediate") || !(m.GetSymbolInfo(call).Symbol is IMethodSymbol destroy))
+                return null;
+            var inside = m.GetEnclosingSymbol(call.SpanStart);
+            if (IsGodotHost)
+            {
+                if (!(destroy.Name is "QueueFree" or "Free") || !IsGodot(destroy.ContainingType))
+                    return null;
+                var node = ReceiverOf(call) ?? (Strip(call.Expression) as MemberAccessExpressionSyntax)?.Expression;
+                // (one that hears its own end may free itself: the match is done with it)
+                if (node == null || node is ThisExpressionSyntax)
+                    return !inside.IsStatic && IsIdentity(inside.ContainingType) && !HearsItsEnd(call, m) ? "this node" : null;
+                return OfTheMatch(node, m) ? $"`{node}`, a `{m.GetTypeInfo(node).Type.Name}`" : null;
+            }
+            if (call.ArgumentList.Arguments.Count == 0 || !(destroy.Name is "Destroy" or "DestroyImmediate") || !IsUnity(destroy.ContainingType) || destroy.ContainingType.Name != "Object")
+                return null;
+            var target = Strip(call.ArgumentList.Arguments[0].Expression);
+            var of = target is MemberAccessExpressionSyntax part && part.Name.Identifier.ValueText == "gameObject" ? Strip(part.Expression) : null;
+            if (!inside.IsStatic && IsIdentity(inside.ContainingType)
+                && (target is ThisExpressionSyntax || target is IdentifierNameSyntax self && self.Identifier.ValueText == "gameObject" && m.GetSymbolInfo(self).Symbol?.ContainingType is INamedTypeSymbol unity && IsUnity(unity)
+                    || of is ThisExpressionSyntax))
+                return target is ThisExpressionSyntax ? $"this `{inside.ContainingType.Name}`" : "this entity";
+            return m.GetTypeInfo(of ?? target).Type is INamedTypeSymbol reached && IsIdentity(reached)
+                ? of != null ? $"`{of}`'s entity" : $"`{target}`, a `{reached.Name}`" : null;
         }
 
         void PlainCalls(SyntaxNode body, CachedModel m, IMethodSymbol method, string name, HashSet<string> run, HashSet<string> writers)

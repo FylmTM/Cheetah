@@ -52,7 +52,7 @@ namespace PurrNet.Cheetah.CSharp
         // Godot physics state detected across the compilation
         bool godotHas3D;
         bool godotHas2D;
-        bool godotHasLayers, godotQueriesPick;
+        bool godotHasLayers, godotQueriesPick, godotAddsUnder;
         readonly List<string> godotScenes = new List<string>();
         readonly Dictionary<string, int> godotSceneIds = new Dictionary<string, int>(StringComparer.Ordinal);
         readonly SortedSet<string> godotActions = new SortedSet<string>(StringComparer.Ordinal);
@@ -245,6 +245,28 @@ namespace PurrNet.Cheetah.CSharp
             }
         }
 
+        // Whether a reference to a simulated node in plain code is to one of the match's: a simulated field's, one the
+        // Inspector sets on a plain class, an event's, one a handler is given or a `foreach` finds. A node the code made for itself (a
+        // preview) is that code's own, so a local, a [Local] field and a plain class's field say nothing
+        bool OfTheMatch(ExpressionSyntax node, CachedModel m)
+        {
+            if (!IsIdentity(m.GetTypeInfo(node).Type))
+                return false;
+            var held = m.GetSymbolInfo(Strip(node)).Symbol;
+            switch (held)
+            {
+                case IFieldSymbol or IPropertySymbol:
+                    return !held.IsStatic && (IsIdentity(held.ContainingType) ? FieldKind(held) != "local"
+                        : IsMarked(held.ContainingType) || held.GetAttributes().Any(a => a.AttributeClass?.Name == "ExportAttribute"));
+                case IParameterSymbol given:
+                    return given.ContainingSymbol is IMethodSymbol heard && (MovedToPlain(heard) || IsCalledView(heard));
+                case ILocalSymbol local:
+                    return local.DeclaringSyntaxReferences.Select(r => r.GetSyntax()).OfType<ForEachStatementSyntax>()
+                        .Any(loop => Strip(loop.Expression) is InvocationExpressionSyntax found && CalledName(found) == "FindAll");
+            }
+            return false;
+        }
+
         // A command that ordinary code calls and the build's interceptors can't name (Generator.GodotCommands.cs)
         void GodotHiddenCommands(SyntaxNode body, CachedModel m)
         {
@@ -350,6 +372,10 @@ namespace PurrNet.Cheetah.CSharp
                     "// Which PackedScene an instantiated simulated node stands for (synced by PurrRunner)\n" +
                     "component GodotScene { int scene; }\n";
             }
+            if (godotAddsUnder) // The bake reads it as the scene is made, before the root's SetParent is done (purr_build_csharp.gd, _put_under)
+                helpers["godot component GodotUnder"] =
+                    "// What the root of a scene code made was added under, for the bodies made with it, whose place is the world's\n" +
+                    "component GodotUnder { Entity node; }\n";
             if (godotQueriesPick) // The bake reads the line (purr_build_csharp.gd, _layers_in_code)
                 helpers["godot layers"] = "// A query's mask may leave layer 1 out, so every body has its layer\n// @layers masks\n";
             foreach (var action in godotActions)

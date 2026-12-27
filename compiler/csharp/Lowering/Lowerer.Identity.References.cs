@@ -985,6 +985,8 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (held.Kind != Hold.Reference)
                 return IdentityField(m, symbol, ComponentText(held, m.Expression));
+            if (GodotMadeField(m, symbol) is string made)
+                return made;
             var edit = EditingOf(held);
             if (edit == null && IsChanged(m) && !ChangedThrough(m, symbol))
                 return held.Previous

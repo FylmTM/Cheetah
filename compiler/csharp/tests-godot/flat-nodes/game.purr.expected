@@ -77,13 +77,14 @@ event(PlayerJoined) Turret_Turn(query (with Turret) everyTurret, query (with She
 }
 
 [Tick]
-system Turret_Fire(Transform transform, with Turret)
+system Turret_Fire(Transform transform, World world, with Turret)
 {
     Spawn(Shell { Damage = 3 }, Box2D.Body { position = transform.position.xy, angle = Godot.Angle(transform.localRotation), velocity = float2(1, 0), spin = 2.0 }, GodotScene { scene = 0 });
-    Spawn(GodotScene1_Turret(), Transform { localPosition = Godot.Place(transform.position.xy), localRotation = Godot.Turn(1.0) }, GodotScene { scene = 1 });
-    Entity<Turret> saved = Spawn(GodotScene1_Turret(), Transform { localPosition = Godot.Place(GodotScene1__position()), localRotation = Godot.Turn(GodotScene1__rotation()) }, GodotScene { scene = 1 });
+    Entity<Turret> mark = Spawn(GodotScene1_Turret(), Transform { localPosition = Godot.Place(transform.position.xy), localRotation = Godot.Turn(1.0) }, GodotScene { scene = 1 }, GodotUnder { node = world.Parent(this) });
+    mark.SetParent(world.Parent(this), false);
+    Entity<Turret> saved = Spawn(GodotScene1_Turret(), Transform { localPosition = Godot.Place(GodotScene1__position()), localRotation = Godot.Turn(GodotScene1__rotation()) }, GodotScene { scene = 1 }, GodotUnder { node = this });
     saved.SetParent(this, false);
-    Entity<Turret> straight = Spawn(GodotScene1_Turret(), Transform { localPosition = Godot.Place(GodotScene1__position()), localRotation = Godot.Turn(0.0) }, GodotScene { scene = 1 });
+    Entity<Turret> straight = Spawn(GodotScene1_Turret(), Transform { localPosition = Godot.Place(GodotScene1__position()), localRotation = Godot.Turn(0.0) }, GodotScene { scene = 1 }, GodotUnder { node = this });
     straight.SetParent(this, false);
 }
 
@@ -103,3 +104,6 @@ quaternion UnityRotationOf(float4x4 matrix)
 
 // Which PackedScene an instantiated simulated node stands for (synced by PurrRunner)
 component GodotScene { int scene; }
+
+// What the root of a scene code made was added under, for the bodies made with it, whose place is the world's
+component GodotUnder { Entity node; }

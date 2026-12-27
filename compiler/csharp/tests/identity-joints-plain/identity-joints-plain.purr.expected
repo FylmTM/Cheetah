@@ -1,0 +1,18 @@
+component Rig
+{
+    int ticks;
+}
+
+[Tick]
+[FixedStep]
+system Rig_FixedUpdate(mut Rig rig)
+{
+    rig.ticks += 1;
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Rig, Box3D.Body { position = float3(0, 5, 0), mass = 1 }, Box3D.Box);
+}

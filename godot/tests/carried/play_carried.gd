@@ -45,8 +45,19 @@ func _turned(tick: int, path: String, by: float) -> void:
 		func(scene: Node) -> String: return str(now.call(scene))])
 
 
-# One of the scene's, or under the cart code makes
+# One of the scene's, or under the cart code makes, or under a crib: Crib1 the depot's, Crib2 its maker's
 static func _node(scene: Node, path: String) -> Node:
+	if path.begins_with("Crate"):
+		var tags := scene.find_children("Tag", "", true, false)
+		return null if tags.is_empty() else tags[0].get_parent().get_node_or_null(NodePath(path.trim_prefix("Crate").trim_prefix("/")) if path != "Crate" else ^".")
+	if path.begins_with("Tall"):
+		var flags := scene.find_children("Flag", "", true, false)
+		return null if flags.is_empty() else flags[0] if path == "Tall/Flag" else flags[0].get_parent()
+	if path.begins_with("Crib"):
+		var cribs := scene.find_children("Peg", "", true, false).map(func(peg: Node) -> Node: return peg.get_parent())
+		cribs.sort_custom(func(a: Node, b: Node) -> bool: return a.get_instance_id() < b.get_instance_id())
+		var which := path.substr(4, 1).to_int() - 1
+		return cribs[which].get_node_or_null(NodePath("." if path.length() == 5 else path.substr(6))) if which < cribs.size() else null
 	if path.begins_with("Cart"):
 		for n in scene.get_children():
 			if n.has_node("Tray"):
@@ -83,6 +94,25 @@ func _deep() -> void:
 	_near(200, "Rail/Riser", Vector3(6.65, 3.33, -40), 0.1, "it rises by itself as it's taken along")
 	_near(200, "OnRiser", Vector3(6.65, 4.33, -40), 0.6, "a crate on it goes along")
 	_turned(200, "Rail/Riser", 1.667)
+	_near(50, "Crib1", Vector3(50, 10, -61), 0.01, "added under a node that is aside and turned")
+	_near(50, "Crib1/Peg", Vector3(50, 11, -61), 0.01, "a node under it")
+	_near(50, "Crib1/Shelf", Vector3(53, 10, -61), 0.01, "a platform under it")
+	_near(50, "Crib1/Loose", Vector3(47, 12, -61), 0.01, "a body under it")
+	_near(50, "Crib2", Vector3(50, 10, -62), 0.01, "added beside a node, so under what that is under")
+	_near(50, "Crib2/Peg", Vector3(50, 11, -62), 0.01, "a node under it")
+	_near(50, "Crib2/Shelf", Vector3(50, 10, -65), 0.01, "a platform under it")
+	_near(50, "Crib2/Loose", Vector3(50, 12, -59), 0.01, "a body under it")
+	_near(200, "Crib1/Shelf", Vector3(53, 10, -56.3), 0.1, "it goes with what it was added under")
+	_near(200, "Crib2/Shelf", Vector3(50, 10, -60.3), 0.1, "it goes with what it was added under")
+	_near(200, "Crib2/Loose", Vector3(50, 12, -59), 0.01, "a body goes its own way")
+	_near(50, "Crate", Vector3(50, 10, -68), 0.01, "a body added under a node, of a plain node's class")
+	_near(50, "Crate/Lid", Vector3(52, 10, -68), 0.01, "a wall it carries")
+	_near(50, "Crate/Tag", Vector3(52, 10, -68), 0.01, "a node it carries")
+	_near(200, "Crate", Vector3(50, 10, -68), 0.01, "a body goes its own way")
+	_near(200, "Crate/Tag", Vector3(52, 10, -68), 0.01, "with what it carries")
+	_near(50, "Tall", Vector3(50, 10, -54), 0.01, "a scene whose root is twice as large")
+	_near(50, "Tall/Flag", Vector3(50, 16, -56), 0.01, "a node under it, twice as far")
+	_near(200, "Tall/Flag", Vector3(50, 16, -51.3), 0.1, "it goes with what it was added under")
 
 
 func _flat() -> void:
@@ -112,6 +142,25 @@ func _flat() -> void:
 	_past(100, "OnShelf", "y", 50.0, 100000.0, "the shelf went with the node it was under")
 	_near(200, "Rail/Riser", Vector2(-5667, -166.7), 4.0, "it rises by itself as it's taken along")
 	_turned(200, "Rail/Riser", 1.667)
+	_near(50, "Crib1", Vector2(9000, 100), 0.1, "added under a node that is aside and turned")
+	_near(50, "Crib1/Peg", Vector2(8900, 100), 0.1, "a node under it")
+	_near(50, "Crib1/Shelf", Vector2(8700, 100), 0.1, "a platform under it")
+	_near(50, "Crib1/Loose", Vector2(9300, 100), 0.1, "a body under it")
+	_near(50, "Crib2", Vector2(9000, 200), 0.1, "added beside a node, so under what that is under")
+	_near(50, "Crib2/Peg", Vector2(9000, 100), 0.1, "a node under it")
+	_near(50, "Crib2/Shelf", Vector2(9000, -100), 0.1, "a platform under it")
+	_near(50, "Crib2/Loose", Vector2(9000, 500), 0.1, "a body under it")
+	_near(200, "Crib1/Shelf", Vector2(8700, 334), 4.0, "it goes with what it was added under")
+	_near(200, "Crib2/Shelf", Vector2(9000, 134), 4.0, "it goes with what it was added under")
+	_near(200, "Crib2/Loose", Vector2(9000, 500), 0.1, "a body goes its own way")
+	_near(50, "Crate", Vector2(9000, 700), 0.1, "a body added under a node, of a plain node's class")
+	_near(50, "Crate/Lid", Vector2(8900, 700), 0.1, "a wall it carries")
+	_near(50, "Crate/Tag", Vector2(8900, 700), 0.1, "a node it carries")
+	_near(200, "Crate", Vector2(9000, 700), 0.1, "a body goes its own way")
+	_near(200, "Crate/Tag", Vector2(8900, 700), 0.1, "with what it carries")
+	_near(50, "Tall", Vector2(9000, -600), 0.1, "a scene whose root is twice as large")
+	_near(50, "Tall/Flag", Vector2(8800, -580), 0.1, "a node under it, twice as far")
+	_near(200, "Tall/Flag", Vector2(8800, -346), 4.0, "it goes with what it was added under")
 
 
 func _process(_delta: float) -> bool:

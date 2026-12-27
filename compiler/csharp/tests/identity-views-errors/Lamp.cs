@@ -61,6 +61,14 @@ public class Lamp : SimulatedIdentity
     [View] void MakesObject() => Instantiate(spawned);          // expect: PCS0553
     [On<Poke>, Local] void Copies(Poke p) => Instantiate(gameObject); // expect: PCS0553
 
+    // The match's object destroyed, itself or in a helper
+    [View] void Ends() { if (lit < 0) Destroy(gameObject); }     // expect: PCS0553
+    [View] void EndsOther() => Destroy(other.gameObject);        // expect: PCS0553
+    [On<Poke>, Local] void EndsClass(Poke p) => Destroy(this);   // expect: PCS0553
+    [OnChanged(nameof(lit)), Local] void EndsLater() => Destroy(gameObject, 1f); // expect: PCS0553
+    void Gone() => Destroy(gameObject);
+    [View] void EndsBelow() { if (lit < 0) Gone(); }             // expect: PCS0506
+
     // A write of the simulation's field through a reference names the field
     [View] void Writes() => other.hp = 2;                       // expect: PCS0506
 
@@ -72,6 +80,7 @@ public class Lamp : SimulatedIdentity
         other.shown = lit;
         model.localPosition = new Vector3(Mathf.Sin(Time.time * 60) * glow, 0, 0);
         panel.SetActive(glow > 0);
+        if (glow > 0.9f) Destroy(effect);
         if (glow > 0.5f) Instantiate(effect, transform.position, Quaternion.identity);
     }
 }

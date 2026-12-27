@@ -494,7 +494,9 @@ public partial class Dossier : SimulatedIdentity
     void Begin()
     {
         AddComponent(new SecretIntel { vaultCode = 1234 });
-        AddComponent(new Visibility());
+        var vis = new Visibility();
+        vis.Set<SecretIntel>(Audience.Only(owner));               // only its owner receives it
+        AddComponent(vis);
     }
 
     [Command, WithOwnership]
@@ -1003,12 +1005,17 @@ extends SimulatedCharacterBody3D
 ```
 
 ```tscn godot support project=sight file=hider.tscn
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://hider.gd" id="1"]
 
+[sub_resource type="CapsuleShape3D" id="2"]
+
 [node name="Hider" type="CharacterBody3D"]
 script = ExtResource("1")
+
+[node name="Shape" type="CollisionShape3D" parent="."]
+shape = SubResource("2")
 ```
 
 ```tscn godot support project=sight file=main.tscn

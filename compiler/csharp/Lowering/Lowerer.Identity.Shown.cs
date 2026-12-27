@@ -95,6 +95,7 @@ namespace PurrNet.Cheetah.CSharp
         public readonly List<ShownLine> Kept = new List<ShownLine>();
         public readonly List<ShownValue> Watched = new List<ShownValue>();  // The fields its kept lines follow, each once
         public readonly List<ShownQuiet> Quiet = new List<ShownQuiet>();    // The Inspector's listeners the match calls (IShownWired)
+        public bool Godot;      // Godot plays it, not Unity
         public readonly List<ShownRun> Called = new List<ShownRun>();       // Its static [ViewCall]s, which no object plays (Identity.ViewCall)
         public bool OnceAbove;  // A class above it plays lines too: a line this one hasn't is that one's to play (`base.Purr__Play`)
         public bool KeptAbove;  // ...keeps lines true too: its are run before this one's (`base.Purr__Show`, `base.Purr__Stale`)
@@ -2211,7 +2212,7 @@ namespace PurrNet.Cheetah.CSharp
             {
                 if (!shownOf.TryGetValue(run.Class, out var part))
                 {
-                    shownOf[run.Class] = part = new ShownPart { Class = run.Class };
+                    shownOf[run.Class] = part = new ShownPart { Class = run.Class, Godot = IsGodotHost };
                     shownParts.Add(part);
                 }
                 if (run.Called != null)

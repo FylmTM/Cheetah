@@ -1,0 +1,38 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// depot.gd in C#: stands aside, turned, adds a crib and a crate under itself and later moves off with what is there
+public partial class RigDepot : SimulatedIdentity
+{
+    [Export] public PackedScene Crib;
+    [Export] public PackedScene Crate;
+    [Export] public PackedScene Tall;
+    public int Ticks;
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+        if (Ticks == 20)
+        {
+            var made = Crib.Instantiate<RigCrib>();
+            made.Position = new Vector3(1, 0, 0);
+            made.Number = 1;
+            AddChild(made);
+        }
+        if (Ticks == 22)
+        {
+            var made = Crate.Instantiate<RigCrib>();
+            made.Position = new Vector3(8, 0, 0);
+            AddChild(made);
+        }
+        if (Ticks == 24)
+        {
+            var made = Tall.Instantiate<RigCrib>();
+            made.Position = new Vector3(-6, 0, 0);
+            AddChild(made);
+        }
+        if (Ticks > 60)
+            Position += new Vector3(0, 0, 2) * Match.DeltaTime;
+    }
+}

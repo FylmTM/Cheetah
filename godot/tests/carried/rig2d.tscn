@@ -10,6 +10,11 @@
 [ext_resource type="Script" path="res://tests/carried/doomed2d.gd" id="doomed"]
 [ext_resource type="Script" path="res://tests/carried/rail2d.gd" id="rail"]
 [ext_resource type="Script" path="res://tests/carried/lift2d.gd" id="lift"]
+[ext_resource type="Script" path="res://tests/carried/depot2d.gd" id="depot"]
+[ext_resource type="Script" path="res://tests/carried/maker2d.gd" id="maker"]
+[ext_resource type="PackedScene" path="res://tests/carried/crib2d.tscn" id="crib"]
+[ext_resource type="PackedScene" path="res://tests/carried/crate2d.tscn" id="crate"]
+[ext_resource type="PackedScene" path="res://tests/carried/tall2d.tscn" id="tall"]
 [ext_resource type="PackedScene" path="res://tests/carried/cart2d.tscn" id="cart"]
 [ext_resource type="Texture2D" path="res://addons/purrnet/icons/purricon.png" id="icon"]
 
@@ -230,3 +235,17 @@ script = ExtResource("lift")
 
 [node name="Shape" type="CollisionShape2D" parent="Rail/Riser"]
 shape = SubResource("box")
+
+[node name="Depot" type="Node2D" parent="."]
+position = Vector2(9000, 0)
+rotation = 1.5707964
+script = ExtResource("depot")
+crib = ExtResource("crib")
+crate = ExtResource("crate")
+tall = ExtResource("tall")
+goods = Array[PackedScene]([ExtResource("crate"), ExtResource("crib"), ExtResource("tall")])
+
+[node name="Maker" type="Node2D" parent="Depot"]
+position = Vector2(0, 1000)
+script = ExtResource("maker")
+crib = ExtResource("crib")

@@ -1,0 +1,173 @@
+settings
+{
+    title = "AddedNodes";
+    tickRate = 60;
+}
+
+component Box
+{
+    int Hp;
+    int Armor = 4;
+    VisibilityGroup Group;
+}
+
+[Tick]
+system Box_Count(mut Box box)
+{
+    box.Hp++;
+}
+
+component Crate
+{
+    int Hp;
+}
+
+event(Spawned) Crate_Begin(with Crate)
+{
+    Spawn(Box, Transform { localPosition = GodotScene0__position(), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 });
+}
+
+component Dropper { }
+
+event(Spawned) Dropper_Drop(with Dropper)
+{
+    Spawn(Box, Transform { localPosition = GodotScene0__position(), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 });
+}
+
+component Maker
+{
+    Entity<Box> Other;
+    int Seen;
+    Entity<Box> Last;
+}
+
+event(Spawned) Maker_Places(Maker maker, World world)
+{
+    Entity<Box> under = Spawn(Box, Transform { localPosition = float3(1.0, 0.0, 0.0), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 }, GodotUnder { node = this });
+    under.SetParent(this, false);
+    Entity<Box> beside = Spawn(Box, Transform { localPosition = GodotScene0__position(), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 }, GodotUnder { node = world.Parent(this) });
+    beside.SetParent(world.Parent(this), false);
+    Entity<Box> above = Spawn(Box, Transform { localPosition = GodotScene0__position(), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 }, GodotUnder { node = world.Parent(this) });
+    above.SetParent(world.Parent(this), false);
+    if (!world.Has<Box>(maker.Other)) return;
+    Entity<Box> others = Spawn(Box, Transform { localPosition = GodotScene0__position(), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 }, GodotUnder { node = maker.Other });
+    others.SetParent(maker.Other, false);
+    Entity<Box> next = Spawn(Box, Transform { localPosition = GodotScene0__position(), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 }, GodotUnder { node = world.Parent(maker.Other) });
+    next.SetParent(world.Parent(maker.Other), false);
+}
+
+[Tick]
+system Maker_Cased(Maker maker, World world)
+{
+    switch (maker.Seen)
+    {
+        case 1:
+            Entity<Box> first = Spawn(Box, Transform { localPosition = float3(0, 1, 0), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 }, GodotUnder { node = world.Parent(this) });
+            first.SetParent(world.Parent(this), false);
+            break;
+    }
+}
+
+event(Spawned) Maker_Bodies(Maker maker)
+{
+    Spawn(Crate { Hp = maker.Seen }, Box3D.Body { position = float3(0, 1, 0), rotation = GodotScene1__rotation(), velocity = float3(0, 1, 0) }, GodotScene { scene = 1 });
+    Spawn(Crate, Box3D.Body { position = GodotScene1__position(), rotation = GodotScene1__rotation() }, GodotScene { scene = 1 });
+}
+
+event(Spawned) Maker_After(mut Maker maker, World world)
+{
+    float up = 2.0;
+    Box boxBox = Box { Hp = 5 };
+    Entity<Box> box = Spawn(boxBox, Transform { localPosition = GodotPlaceUnder(world, this, float3(0, 1, 0) * up), localRotation = GodotTurnUnder(world, this, quaternion.Euler(float3(0, 1, 0))) }, GodotScene { scene = 0 }, GodotUnder { node = this }, Owner { player = default });
+    box.SetParent(this, false);
+    maker.Seen = boxBox.Hp + boxBox.Armor;
+    maker.Last = box;
+    if (boxBox.Hp > 3) maker.Seen++;
+    box.Add(Visibility { group = boxBox.Group });
+}
+
+event(Spawned) Maker_Shown(Transform transform, mut Maker maker, World world)
+{
+    Box boxBox = Box { };
+    Entity<Box> box = Spawn(boxBox, Transform { localPosition = GodotPlaceUnder(world, world.Parent(this), transform.position), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 }, GodotUnder { node = world.Parent(this) });
+    box.SetParent(world.Parent(this), false);
+    maker.Seen = boxBox.Armor;
+}
+
+async event(Spawned) Maker_Later(mut Maker maker, mut World world)
+{
+    Entity<Box> box = Spawn(Box { Hp = 3 }, Transform { localPosition = GodotScene0__position(), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 }, GodotUnder { node = this });
+    box.SetParent(this, false);
+    await Wait.Seconds(1.0);
+    if (!world.Has<Box>(box)) return;
+    world.Edit<Box>(box, otherBox)
+    {
+        otherBox.Hp = 5;
+    }
+    world.Edit<Transform>(box, purrEd) { purrEd.localPosition = float3(0, 1, 0); }
+    maker.Seen = world.Get<Box>(box).Hp;
+    Box_Heal(3) at box;
+}
+
+[Tick]
+system Maker_Drawn(Transform transform, mut Maker maker)
+{
+    maker.Seen++;
+    float3 at = transform.position;
+    Send(PurrShown_Game_float3 { self = this, line = 1713396160, a0 = at });
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup_Begin(with Main)
+{
+    Spawn(Maker, Dropper, Transform);
+    Spawn(Crate, Box3D.Body);
+}
+
+void Box_Heal(int by) given (mut Box box)
+{
+    box.Hp += by;
+}
+
+// A place in the world as a node put under another has it
+float3 GodotPlaceUnder(World world, Entity above, float3 at)
+{
+    return world.Has<Transform>(above) ? Math.Transform(Math.Inverse(world.LocalToWorld(above)), at) : at;
+}
+
+float3 GodotScene0__position() { return default; } // @scene 0 @position float3
+
+quaternion GodotScene0__rotation() { return quaternion.identity; } // @scene 0 @rotation quaternion
+
+float3 GodotScene1__position() { return default; } // @scene 1 @position float3
+
+quaternion GodotScene1__rotation() { return quaternion.identity; } // @scene 1 @rotation quaternion
+
+// A turn in the world as a node put under another has it
+quaternion GodotTurnUnder(World world, Entity above, quaternion turn)
+{
+    return world.Has<Transform>(above) ? Math.Mul(Math.Inverse(UnityRotationOf(world.LocalToWorld(above))), turn) : turn;
+}
+
+// The rotation of what a matrix places: where its z axis points, with its y axis up. Unity's transform.rotation
+// of an entity is this of what is above it (world.ParentToWorld), before its own localRotation. Under a parent
+// that is turned and scaled unevenly Unity's differs: it keeps each parent's rotation whatever the scales do.
+quaternion UnityRotationOf(float4x4 matrix)
+{
+    return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);
+}
+
+[Shown]
+event PurrShown_Game_float3
+{
+    Entity self;
+    int line;
+    float3 a0;
+}
+
+// Which PackedScene an instantiated simulated node stands for (synced by PurrRunner)
+component GodotScene { int scene; }
+
+// What the root of a scene code made was added under, for the bodies made with it, whose place is the world's
+component GodotUnder { Entity node; }

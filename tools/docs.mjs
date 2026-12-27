@@ -16,7 +16,7 @@
 //
 // Godot's examples are lowered in a Godot (godot/tests, MODE=docs): `--snippets godot <folder>` writes what it reads.
 
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -727,6 +727,48 @@ function writeSnippets(pages, engineId, out) {
     return written;
 }
 
+// A program's end and what it printed, without waiting for it, so several run at once
+const ran = (program, args) => new Promise(done => {
+    const p = spawn(program, args, { windowsHide: true });
+    let stdout = '', stderr = '';
+    p.stdout.on('data', x => stdout += x);
+    p.stderr.on('data', x => stderr += x);
+    p.on('error', e => done({ status: -1, stdout, stderr: stderr + e.message }));
+    p.on('close', status => done({ status, stdout, stderr }));
+});
+
+// Each C# project's examples: what purr-cs says of them, then the Purr they become compiled with the packages, as a
+// game's build does. How many failed
+async function checkCs(host, written, { purrCs, purrc, dotnet }) {
+    let failed = 0, next = 0;
+    const one = async ({ dir, project, files }) => {
+        const lower = (...more) => ran(dotnet, [purrCs, ...(host === 'godot-csharp' ? ['--host', 'godot'] : []), dir, ...more]);
+        if (lowerCs(await lower('--expect-errors'), project, files)) { failed++; return; }
+        const purr = join(dir, 'game.purr'), map = join(dir, 'game.map'), facts = join(dir, 'game.identities.json'), classes = join(dir, 'classes.purr');
+        await lower('-o', purr, '--line-map', map);
+        const own = readFileSync(purr, 'utf8');
+        // Each class is a prefab's, spawned in the main scene, as the engine's build writes it from the project (but a
+        // component Unity's editor writes of a prefab's colliders, which only the project has)
+        const { identities = [] } = existsSync(facts) ? JSON.parse(readFileSync(facts, 'utf8')) : {};
+        const made = identities.filter(i => new RegExp(`^\\s*(\\[.*\\] )?component ${i.name.split('.').at(-1)}\\b`, 'm').test(own))
+            .map(i => ({ prefab: `Class_${i.name.replaceAll('.', '_')}`, parts: [...new Set([i.name, ...i.requires.filter(r => !r.startsWith('Unity') || own.includes(`component ${r}`)), 'Transform'])].join('; ') }));
+        writeFileSync(classes, made.map(m => `prefab ${m.prefab} { ${m.parts}; }\n`).join('')
+            + (/^\s*public struct \w+ : IScene\b|^\s*scene /m.test(own) ? '' : `scene Main { }\nevent(EarlySpawned) Setup(with Main)\n{\n${made.map(m => `    Spawn(${m.prefab});\n`).join('')}}\n`));
+        const compiled = await ran(purrc, [purr, classes, '--packages', join(root, 'packages'), '-o', join(dir, 'c'), '--no-line', ...(/^\s*(\[.*\] )?dev /m.test(own) ? ['--dev'] : [])]);
+        // An entity here has no owner and no other part a page's words give it, an event may be sent by a line of them,
+        // and the code that changes scenes is written by the engine's build
+        const lines = (compiled.stdout + compiled.stderr).split('\n');
+        const wrong = lines.flatMap((l, i) => /: (error|warning)\b/.test(l) && !/never runs: no entity matches|this method never runs|nothing sends '|namespace 'Godot' has no 'Levels'|unknown name 'UnityEngine'/.test(l)
+            ? [l, ...lines.slice(i + 1, i + 5).filter(x => /^ /.test(x))] : []);
+        if (!wrong.length) { console.log(`ok     ${project.key}`); return; }
+        failed++;
+        const from = new Map(readFileSync(map, 'utf8').split('\n').map(l => l.split('\t')).filter(w => w.length === 4).map(([line, file, at]) => [line, placeOf(files, file, +at)]));
+        console.log(`FAILED ${project.key}\n${wrong.map(l => '  ' + l.replace(/^.*?game\.purr:(\d+)/, (m, line) => `${from.get(line) ?? '?'}: game.purr:${line}`)).join('\n')}`);
+    };
+    await Promise.all(Array.from({ length: 6 }, async () => { while (next < written.length) await one(written[next++]); }));
+    return failed;
+}
+
 // A line of a written file, said at its page's line
 // A C# project's examples lowered by purr-cs: true when it failed. Each problem purr-cs reports and didn't expect fails
 // it, but a hint its block shows on purpose (`allow=PCS0920`), which must be said there
@@ -737,7 +779,7 @@ function lowerCs(run, project, files) {
     const heard = new Set(unexpected.filter(u => u.file).map(u => `${u.file.name}:${u.code}`));
     const unheard = files.flatMap(f => f.allow.filter(c => !heard.has(`${f.name}:${c}`)).map(c => `${rel(f.page)}:${f.first - 1}: allow=${c}, but purr-cs doesn't say ${c} of this block any more; take it out`));
     const ok = (run.status === 0 || (unexpected.length && !wanted.length && !/: error /.test(output))) && !unheard.length;
-    if (ok) { console.log(`ok     ${project.key}`); return false; }
+    if (ok) return false;
     // What it said, but of the hints shown on purpose
     const allowed = l => files.some(f => l.replace(/\\/g, '/').includes(f.name) && f.allow.some(c => l.includes(c)));
     const said = output.split('\n').filter(l => l.trim() && !allowed(l))
@@ -854,20 +896,12 @@ if (args.includes('--check') || args.includes('--write')) {
     const purrCs = opt('--purr-cs'), purrc = opt('--purrc'), dotnet = opt('--dotnet') ?? 'dotnet';
     if (!purrCs || !purrc) { console.error('--check-unity --purr-cs <purr-cs.dll> --purrc <purrc> [--dotnet <dotnet>]'); process.exit(2); }
     const out = outOf(join(root, 'build/docs/examples/unity'));
-    let failed = 0;
-    for (const { dir, project, files } of writeSnippets(examplePages, 'unity', out)) {
-        if (lowerCs(spawnSync(dotnet, [purrCs, dir, '--expect-errors', '--purrc', purrc, '-o', join(dir, 'out.purr')], { encoding: 'utf8' }), project, files)) failed++;
-    }
-    process.exit(failed ? 1 : 0);
+    process.exit(await checkCs('unity', writeSnippets(examplePages, 'unity', out), { purrCs, purrc, dotnet }) ? 1 : 0);
 } else if (args.includes('--check-godot-csharp')) {
     const purrCs = opt('--purr-cs'), purrc = opt('--purrc'), dotnet = opt('--dotnet') ?? 'dotnet';
     if (!purrCs || !purrc) { console.error('--check-godot-csharp --purr-cs <purr-cs.dll> --purrc <purrc> [--dotnet <dotnet>]'); process.exit(2); }
     const out = outOf(join(root, 'build/docs/examples/godot-csharp'));
-    let failed = 0;
-    for (const { dir, project, files } of writeSnippets(examplePages, 'godot-csharp', out)) {
-        if (lowerCs(spawnSync(dotnet, [purrCs, '--host', 'godot', dir, '--expect-errors', '--purrc', purrc, '-o', join(dir, 'out.purr')], { encoding: 'utf8' }), project, files)) failed++;
-    }
-    process.exit(failed ? 1 : 0);
+    process.exit(await checkCs('godot-csharp', writeSnippets(examplePages, 'godot-csharp', out), { purrCs, purrc, dotnet }) ? 1 : 0);
 } else if (args.includes('--check-unreal')) {
     const purr = opt('--purr'), purrc = opt('--purrc');
     if (!purr || !purrc) { console.error('--check-unreal --purr <purr> --purrc <purrc>'); process.exit(2); }

@@ -27,10 +27,16 @@ namespace PurrNet.Cheetah.CSharp
             {
                 string part = ns.Name;
                 int start = end - part.Length;
-                if (HasNonAscii(part) || start == 0 && (PurrWords.Builtin.Contains(part) || PurrWords.Words.Contains(part) || part.StartsWith("purr_", StringComparison.Ordinal)))
+                string why = HasNonAscii(part) ? "Use ASCII letters, digits and underscores, like `GameLogic`."
+                    : start != 0 ? null
+                    : part.StartsWith("purr_", StringComparison.Ordinal) ? "Names starting with `purr_` are reserved for generated code."
+                    : PurrWords.Words.Contains(part) ? $"It is a reserved word there. Rename it, for example to `Game{Capitalize(part)}`."
+                    : PurrWords.Builtin.Contains(part) ? $"It is a built-in name there. Rename it, for example to `Game{Capitalize(part)}`."
+                    : null;
+                if (why != null)
                 {
                     var location = ns.Locations.FirstOrDefault(l => l.SourceTree == fallback.SyntaxTree) ?? fallback.GetLocation();
-                    Report(location, "PCS0038", $"`{part}` can't be used in a namespace in simulated code. Use ASCII letters, digits and underscores, like `GameLogic`.");
+                    Report(location, "PCS0038", $"`{part}` can't name a namespace in simulated code. {why}");
                 }
                 end = start - 1;
             }

@@ -35,25 +35,6 @@ namespace PurrNet.Cheetah.CSharp
         // ...and set: the helper that sets it
         static string JointDriveSetter(string member) => "UnityConfigurableSet" + char.ToUpperInvariant(member[0]) + member.Substring(1);
 
-        // Its code reads or sets a ConfigurableJoint's drive: purr unity gives every ConfigurableJoint Unity's numbers of
-        // its drives (UnityJointDriven)
-        bool? jointsDriven;
-
-        bool JointsDriven() => jointsDriven ??= NamesConfigurableMember(JointDriveMembers);
-
-        bool NamesConfigurableMember(string[] names)
-        {
-            foreach (var tree in GameTrees(names))
-            {
-                var m = ModelOf(tree);
-                foreach (var name in tree.All<IdentifierNameSyntax>())
-                    if (Array.IndexOf(names, name.Identifier.ValueText) >= 0 && m.GetSymbolInfo(name).Symbol is IPropertySymbol p
-                        && p.ContainingType != null && PhysicsName(p.ContainingType) == "ConfigurableJoint" && IsUnityJoint(p.ContainingType))
-                        return true;
-            }
-            return false;
-        }
-
         // The drives' helpers, or null for a name that isn't one
         string JointDriveHelper(string name)
         {

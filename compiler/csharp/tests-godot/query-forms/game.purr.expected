@@ -1,0 +1,256 @@
+settings
+{
+    title = "QueryForms";
+    tickRate = 60;
+}
+
+component Aimer
+{
+    bool Hit;
+    int Count;
+}
+
+[Tick]
+system Aimer_Look(Box3D.Body body, mut Aimer aimer, Box3D.Physics physics)
+{
+    float3 a = body.position;
+    mut float3 ray2_from = float3(1, 1, 1);
+    mut float3 ray2_to = a;
+    mut long ray2_mask = long(4) & 0xFFFFFFFFL;
+    mut bool ray2_areas = false;
+    bool hit_found = physics.Raycast(ray2_from, ray2_to, out _, default, ray2_areas, Box3D.QueryFilter { category = -1, mask = ray2_mask });
+    aimer.Hit = (hit_found ? 1 : 0) > 0;
+    mut float3 underQuery2_from = body.position;
+    mut float3 underQuery2_to = body.position + float3(0, -1, 0) * 3.0;
+    mut long underQuery2_mask = 0xFFFFFFFFL;
+    mut bool underQuery2_areas = false;
+    bool under_found = physics.Raycast(underQuery2_from, underQuery2_to, out _, default, underQuery2_areas, Box3D.QueryFilter { category = -1, mask = underQuery2_mask });
+    aimer.Hit |= (under_found ? 1 : 0) > 0;
+    float3 at = body.position;
+    mut float ball_radius = 3.0;
+    mut float3 query_pos = at;
+    mut quaternion query_rot = quaternion.identity;
+    mut long query_mask = long(2) & 0xFFFFFFFFL;
+    mut bool query_areas = false;
+    query_areas = true;
+    physics.Overlap(Box3D.Sphere { radius = ball_radius }, query_pos, query_rot, out mut var purrOverlap, query_areas, Box3D.QueryFilter { category = -1, mask = query_mask });
+    purrOverlap.Remove(this);
+    aimer.Count = purrOverlap.count;
+}
+
+component Looker
+{
+    bool Hit;
+    float3 At;
+}
+
+[Tick]
+system Looker_InTheCall(Box3D.Body body, mut Looker looker, Box3D.Physics physics)
+{
+    mut float3 hitQuery_from = body.position;
+    mut float3 hitQuery_to = body.position + float3(0, 0, -1) * 5.0;
+    mut long hitQuery_mask = 0xFFFFFFFFL;
+    mut bool hitQuery_areas = false;
+    bool hit_found = physics.Raycast(hitQuery_from, hitQuery_to, out _, default, hitQuery_areas, Box3D.QueryFilter { category = -1, mask = hitQuery_mask });
+    looker.Hit = (hit_found ? 1 : 0) > 0;
+}
+
+[Tick]
+system Looker_Set(Box3D.Body body, mut Looker looker, Box3D.Physics physics, ViewTime viewTime)
+{
+    mut float3 ray_from = body.position;
+    mut float3 ray_to = float3(0, 0, 0);
+    mut long ray_mask = 0xFFFFFFFFL;
+    mut bool ray_areas = false;
+    bool hit_found = physics.Cast(Box3D.Sphere { radius = 0.0 }, ray_from, quaternion.identity, ray_to, out var hit, body, ray_areas, true, Box3D.QueryFilter { category = -1, mask = ray_mask });
+    looker.Hit = (hit_found ? 1 : 0) > 0;
+    if (looker.Hit) looker.At = hit.point;
+    mut bool then_found = false;
+    if (physics.Rewind(viewTime, out var purrRw))
+        then_found = purrRw.Cast(Box3D.Sphere { radius = 0.0 }, ray_from, quaternion.identity, ray_to, out _, body, ray_areas, true, Box3D.QueryFilter { category = -1, mask = ray_mask });
+    looker.Hit = (then_found ? 1 : 0) > 0;
+}
+
+[Tick]
+system Looker_ByProperty(Box3D.Body body, mut Looker looker, Box3D.Physics physics)
+{
+    mut float3 ray_from = body.position;
+    mut float3 ray_to = float3(1, 1, 1);
+    mut long ray_mask = 0xFFFFFFFFL;
+    mut bool ray_areas = false;
+    bool hit_found = physics.Raycast(ray_from, ray_to, out _, default, ray_areas, Box3D.QueryFilter { category = -1, mask = ray_mask });
+    looker.Hit = (hit_found ? 1 : 0) > 0;
+    bool again_found = physics.Raycast(ray_from, ray_to, out _, default, ray_areas, Box3D.QueryFilter { category = -1, mask = ray_mask });
+    looker.Hit = (again_found ? 1 : 0) > 0;
+}
+
+component Marker
+{
+    int Hp;
+}
+
+[Tick]
+system Marker_Count(mut Marker marker)
+{
+    marker.Hp++;
+}
+
+component Pinger
+{
+    Entity<Target> It;
+}
+
+[Tick]
+system Pinger_Keep(Pinger pinger, mut World world)
+{
+    if (world.Has<Target>(pinger.It))
+    {
+        world.Edit<Box3D.Body>(pinger.It, purrEd) { purrEd.rewind = true; }
+    }
+}
+
+[Tick]
+system Pinger_Stop(Pinger pinger, mut World world)
+{
+    if (world.Has<Target>(pinger.It))
+    {
+        world.Edit<Box3D.Body>(pinger.It, purrEd) { purrEd.velocity = float3(0, 0, 0); }
+    }
+}
+
+component Prober
+{
+    Entity<Marker> Other;
+    int Count;
+    float Reach = 2.0;
+    bool Hit;
+    float3 At;
+}
+
+[Tick]
+system Prober_InTheCall(Box3D.Body body, mut Prober prober, Box3D.Physics physics)
+{
+    mut float hitsQuery_radius = prober.Reach;
+    mut float3 hitsQuery_pos = body.position;
+    mut quaternion hitsQuery_rot = body.rotation;
+    mut long hitsQuery_mask = 0xFFFFFFFFL;
+    mut bool hitsQuery_areas = false;
+    physics.Overlap(Box3D.Sphere { radius = hitsQuery_radius }, hitsQuery_pos, hitsQuery_rot, out var hits, hitsQuery_areas, Box3D.QueryFilter { category = -1, mask = hitsQuery_mask });
+    prober.Count = hits.count;
+    mut float3 castQuery_pos = body.position;
+    mut quaternion castQuery_rot = body.rotation;
+    mut long castQuery_mask = 0xFFFFFFFFL;
+    mut bool castQuery_areas = false;
+    mut float3 castQuery_motion = float3(0, -1, 0);
+    bool cast_hit = physics.Cast(Box3D.Box { size = float3(1, 1, 1) }, castQuery_pos, castQuery_rot, castQuery_pos + castQuery_motion, out var cast_cast, default, castQuery_areas, true, Box3D.QueryFilter { category = -1, mask = castQuery_mask });
+    float cast_fraction = cast_hit ? cast_cast.fraction : 1.0;
+    prober.Hit = cast_fraction < 1.0;
+}
+
+[Tick]
+system Prober_Places(Box3D.Body body, mut Prober prober, Box3D.Physics physics, World world)
+{
+    if (!world.Has<Marker>(prober.Other)) return;
+    mut float ball_radius = prober.Reach;
+    mut float3 query_pos = world.LocalToWorld(prober.Other).c3.xyz;
+    mut quaternion query_rot = Math.Mul(UnityRotationOf(world.ParentToWorld(prober.Other)), world.Get<Transform>(prober.Other).localRotation);
+    mut long query_mask = 0xFFFFFFFFL;
+    mut bool query_areas = false;
+    query_mask = query_mask | (long(4) & 0xFFFFFFFFL);
+    if (prober.Hit)
+    {
+        query_areas = true;
+    }
+    physics.Overlap(Box3D.Sphere { radius = ball_radius }, query_pos, query_rot, out var hits, query_areas, Box3D.QueryFilter { category = -1, mask = query_mask });
+    prober.Count = hits.count;
+    ball_radius += 1.0;
+    query_pos = (world.LocalToWorld(prober.Other).c3.xyz + float3(0, 1, 0));
+    query_rot = Math.Mul(UnityRotationOf(world.ParentToWorld(prober.Other)), world.Get<Transform>(prober.Other).localRotation);
+    physics.Overlap(Box3D.Sphere { radius = ball_radius }, query_pos, query_rot, out var purrOverlap, query_areas, Box3D.QueryFilter { category = -1, mask = query_mask });
+    prober.Count += purrOverlap.count;
+    mut float3 at_origin = body.position;
+    mut quaternion at_turn = body.rotation;
+    at_origin += float3(0, 1, 0);
+    at_origin.y -= 2.0;
+    at_turn = quaternion.AxisAngle(float3(0, 1, 0), prober.Reach);
+    query_pos = at_origin;
+    query_rot = at_turn;
+    physics.Overlap(Box3D.Sphere { radius = ball_radius }, query_pos, query_rot, out var purrOverlap2, query_areas, Box3D.QueryFilter { category = -1, mask = query_mask });
+    prober.Count += purrOverlap2.count;
+    query_pos = at_origin;
+    query_rot = Math.Mul(UnityRotationOf(world.ParentToWorld(prober.Other)), world.Get<Transform>(prober.Other).localRotation);
+    prober.At = at_origin + body.position + world.LocalToWorld(prober.Other).c3.xyz;
+    physics.Overlap(Box3D.Sphere { radius = ball_radius }, query_pos, query_rot, out var purrOverlap3, query_areas, Box3D.QueryFilter { category = -1, mask = query_mask });
+    prober.Count += purrOverlap3.count;
+}
+
+[Tick]
+system Prober_Branches(Box3D.Body body, mut Prober prober, Box3D.Physics physics)
+{
+    mut float3 query_pos = body.position;
+    mut quaternion query_rot = body.rotation;
+    mut long query_mask = 0xFFFFFFFFL;
+    mut bool query_areas = false;
+    if (prober.Hit)
+    {
+        physics.Overlap(Box3D.Box { size = float3(1, 1, 1) }, query_pos, query_rot, out var purrOverlap, query_areas, Box3D.QueryFilter { category = -1, mask = query_mask });
+        prober.Count = purrOverlap.count;
+    }
+    else
+    {
+        physics.Overlap(Box3D.Sphere { radius = 0.5 }, query_pos, query_rot, out var purrOverlap2, query_areas, Box3D.QueryFilter { category = -1, mask = query_mask });
+        prober.Count = purrOverlap2.count;
+    }
+    for (int i = 0; i < 2; i++)
+    {
+        physics.Overlap(Box3D.Capsule { radius = 0.5, height = 2.0 }, query_pos, query_rot, out var purrOverlap3, query_areas, Box3D.QueryFilter { category = -1, mask = query_mask });
+        prober.Count += purrOverlap3.count;
+    }
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup_Begin(with Main)
+{
+    Spawn(Looker, Box3D.Body, Godot.Layers { layer = 1, mask = 1 }, Box3D.CollisionFilter { category = 0x100000001, mask = 0x100000001 });
+    Spawn(Prober, Box3D.Body, Godot.Layers { layer = 1, mask = 1 }, Box3D.CollisionFilter { category = 0x100000001, mask = 0x100000001 });
+    Spawn(Aimer, Box3D.Body, Godot.Layers { layer = 1, mask = 1 }, Box3D.CollisionFilter { category = 0x100000001, mask = 0x100000001 });
+    Spawn(Pinger);
+    Spawn(Target, Box3D.Body, Godot.Layers { layer = 1, mask = 1 }, Box3D.CollisionFilter { category = 0x100000001, mask = 0x100000001 });
+    Spawn(Marker, Transform);
+}
+
+component Target
+{
+    int Kept;
+}
+
+event(Spawned) Target_Begin(mut Box3D.Body body, with Target)
+{
+    body.rewind = true;
+}
+
+command() Target_Hide(mut Box3D.Body body, mut Target target, with ownership)
+{
+    body.rewind = false;
+    target.Kept = 0;
+}
+
+[Tick]
+system Target_Masks(mut Godot.Layers layers, mut Box3D.CollisionFilter filter, mut Target target)
+{
+    target.Kept = int(layers.layer);
+    layers.layer = long(target.Kept) & 0xFFFFFFFFL;
+    Godot.SetFilter(filter, layers.layer, layers.mask, false);
+}
+
+// The rotation of what a matrix places: where its z axis points, with its y axis up. Unity's transform.rotation
+// of an entity is this of what is above it (world.ParentToWorld), before its own localRotation. Under a parent
+// that is turned and scaled unevenly Unity's differs: it keeps each parent's rotation whatever the scales do.
+quaternion UnityRotationOf(float4x4 matrix)
+{
+    return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);
+}
+
+// A query's mask may leave layer 1 out, so every body has its layer
+// @layers masks

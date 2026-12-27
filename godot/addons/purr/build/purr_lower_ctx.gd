@@ -1986,20 +1986,24 @@ func _spawn_call(s: Dictionary, pad: String, out: Array) -> bool:
 		var sp: Dictionary = _spawns[x]
 		sp.done = true
 		var parent := _added_under(e, name, sp.cls)
-		if parent != "":
-			sp.needs_ent = true
 		# Owned where a give_ownership before it ran, which a branch may not have (`x__owned`)
 		var owned_flag: String = x + "__owned" if sp.owner != "" else "false"
 		var spawn_call := "Godot.Scenes.Spawn%s(%s, %s, %s, %s, %s, %s)" % [sp.cls, sp.scene,
 			sp.position, sp.rotation, x, owned_flag, sp.owner if sp.owner != "" else "default"]
-		if sp.needs_ent:
+		if parent != "":   # under the node it was added to, its place local to that node's, as Godot's
+			lower.spawned_under[sp.cls] = true
+			needs.world = maxi(needs.world, 1)
+			spawn_call = spawn_call.replace("Spawn%s(" % sp.cls, "Spawn%sUnder(world, %s, " % [sp.cls, parent])
+		# Another node, named: where there's none, this line's SetParent says so
+		var named := parent != "" and parent != me() and parent != "world.Parent(%s)" % me()
+		if sp.needs_ent or named:
 			out.append({"text": "%svar %s = %s;" % [pad, sp.ent, spawn_call], "line": s.line})
+			if named:
+				out.append({"text": "%s%s.SetParent(%s, false);" % [pad, sp.ent, parent], "line": s.line})
 			if sp.get("group_var", "") != "":
 				out.append({"text": "%sif (%sed) %s.PatchVisibility(Visibility { group = %s });" % [pad, sp.group_var, sp.ent, sp.group_var], "line": s.line})
 			if sp.viewer != "":
 				out.append({"text": "%s%s.Add(%s);" % [pad, sp.ent, sp.viewer], "line": s.line})
-			if parent != "":   # under the node it was added to, its place local to that node's, as Godot's
-				out.append({"text": "%s%s.SetParent(%s, false);" % [pad, sp.ent, parent], "line": s.line})
 		else:
 			out.append({"text": "%s%s;" % [pad, spawn_call], "line": s.line})
 		return true
@@ -5514,6 +5518,32 @@ func _is_sim_member(id: String) -> bool:
 	return false
 
 
+# Whether a view leaves the match's nodes as they are: one freed there, or a scene of a simulated script's made there,
+# would be this machine's alone, which is said
+func _view_keeps(toks: Array, lam_locals: Dictionary, fn_label: String) -> bool:
+	var typed := {}
+	for name: String in locals:
+		var type := str(locals[name])
+		typed[name] = type.substr(7) if type.begins_with("Entity:") else ""
+	for name: String in sys_params:
+		typed[name] = sys_params[name].get("cls", "")
+	for name: String in lam_locals:
+		typed[name] = ""
+	for i in toks.size() - 1:
+		var t: Dictionary = toks[i]
+		if t.k != "ident" or toks[i + 1].text != "(":
+			continue
+		if t.text in PurrLower.FREES:
+			var whose := lower.freed(info.get("name", ""), toks, i, typed, {}, {})
+			if whose != "":
+				err(t, "PGD0099", "`%s` in `Simulated.%s` would only free this machine's copy of %s, and the match brings it back. Free it before the view." % [t.text, fn_label, whose])
+				return false
+		elif t.text == "instantiate" and i + 4 < toks.size() and toks[i + 2].text == ")" and toks[i + 3].text == "as" and lower._classes.has(toks[i + 4].text):
+			err(t, "PGD0099", "`Simulated.%s` can't add a `%s` to the match. Add it before the view, or instantiate a scene with no simulated script." % [fn_label, toks[i + 4].text])
+			return false
+	return true
+
+
 func _view_call(e: Dictionary, verified: bool) -> Array:
 	var fn_label := "view_verified" if verified else "view"
 	if worker:
@@ -5535,6 +5565,8 @@ func _view_call(e: Dictionary, verified: bool) -> Array:
 	for k in toks.size():
 		if toks[k].k == "kw" and toks[k].text in ["var", "for"] and k + 1 < toks.size() and toks[k + 1].k == "ident":
 			lam_locals[toks[k + 1].text] = true
+	if not _view_keeps(toks, lam_locals, fn_label):
+		return ["", ""]
 	var captures := []       # [{key, param, expr_text, purr}]
 	var cap_by_key := {}     # key -> param
 	var replacements := []   # [{start, end, text}]

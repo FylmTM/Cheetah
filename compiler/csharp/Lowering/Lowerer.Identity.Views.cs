@@ -586,6 +586,17 @@ namespace PurrNet.Cheetah.CSharp
                 return $"`{Brief(call)}` turns a simulated object on or off (`{below.Written}`), which {view} can't do. Put it in {simulation}, or use an object that only shows (`public GameObject panel;`).";
             if (TransformMoves.Contains(method.Name) && IsUnity(method.ContainingType) && method.ContainingType.Name == "Transform" && SimulatedObject(ReceiverOf(call), model))
                 return Moved(call);
+            // (a [ViewCall]'s is said with where to do it instead: PlainDestroys; a `View(...)`'s of Unity's with its other
+            // calls of the simulation's: SimulationCalls)
+            if (view != "a [ViewCall] method" && (IsGodotHost || view != "`View(...)`") && DestroyedBy(call, model) is string gone)
+                return $"`{Brief(WholeCall(call))}` destroys {gone}, which {view} can't do. Put it in {simulation}.";
+            // Godot's `Crate.Instantiate<Crate>()`, whose node would be this machine's alone
+            if (method.Name == "Instantiate" && IsGodotPackedScene(method.ContainingType))
+            {
+                var made = call.Parent is BinaryExpressionSyntax cast && cast.IsKind(SyntaxKind.AsExpression) ? model.GetTypeInfo(cast).Type
+                    : call.Parent is CastExpressionSyntax typed ? model.GetTypeInfo(typed).Type : called.ReturnType;
+                return IsIdentity(made) ? $"`{Brief(call)}` makes a simulated scene (`{Describe(made)}` is a simulated class), which {view} can't do. Put it in {simulation}, or use a scene with no simulated class." : null;
+            }
             if (method.Name == "Instantiate" && IsMaking(method) && call.ArgumentList.Arguments.Count > 0)
             {
                 var given = Strip(call.ArgumentList.Arguments[0].Expression);

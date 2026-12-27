@@ -1501,6 +1501,15 @@ namespace PurrNet.Cheetah.CSharp
             return $"`{Brief(stopped.Right)}` calls code, so `{Brief(stopped.Left)}` and the following fields can't be set as part of `{maker}`. Store the result in a local before `{maker}`, then assign that local to `{Brief(stopped.Left)}`.";
         }
 
+        // `((Crate)made)` and `(made as Crate)` name what `made` does
+        static ExpressionSyntax Uncast(ExpressionSyntax e)
+        {
+            for (e = Strip(e); ; )
+                if (e is CastExpressionSyntax cast) e = Strip(cast.Expression);
+                else if (e is BinaryExpressionSyntax named && named.IsKind(SyntaxKind.AsExpression)) e = Strip(named.Left);
+                else return e;
+        }
+
         // Whether a reference is to an entity a Spawn of this method made: there is none until the tick ends.
         bool JustMade(Held held, SyntaxNode at)
         {
@@ -1514,7 +1523,7 @@ namespace PurrNet.Cheetah.CSharp
             }
             if (held.Variable != null)
                 return false;
-            if (Strip(held.Entity) is IdentifierNameSyntax id && model.GetSymbolInfo(id).Symbol is ILocalSymbol local && made.Contains(local))
+            if (Uncast(held.Entity) is IdentifierNameSyntax id && model.GetSymbolInfo(id).Symbol is ILocalSymbol local && made.Contains(local) && !(IsGodotHost && GodotWaited(local, at)))
             {
                 if (MadeCallRefused(at, local))
                     return true;
@@ -1540,7 +1549,7 @@ namespace PurrNet.Cheetah.CSharp
         // a GetComponent of such a name. Null where it names none.
         ILocalSymbol MadeThrough(ExpressionSyntax e, SyntaxNode at, int depth)
         {
-            e = Strip(e);
+            e = Uncast(e);
             if (e == null || depth > 4)
                 return null;
             if (e is InvocationExpressionSyntax get && model.GetSymbolInfo(get).Symbol is IMethodSymbol asked && ApiOf(asked) == Api.GetComponent)
@@ -1579,7 +1588,7 @@ namespace PurrNet.Cheetah.CSharp
             }
             if (last == null)
                 return null;
-            return MadeThrough(last, at, depth + 1);
+            return MadeThrough(last, last, depth + 1);
         }
     }
 }

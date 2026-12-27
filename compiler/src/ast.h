@@ -777,7 +777,7 @@ typedef struct decl {
     struct prefab_instance *prefab_spawned[2]; // Its tree as a Spawn in the match, and in the local world, has it (prefab_check.inc)
     bool is_sparse;   // [Sparse], or a tag made sparse to keep the archetypes within the limit (sparse_fallback): a presence byte and its lanes in every archetype it can reach, not an archetype of its own
     bool kept_previous; // A component some system's query binds `previous`: a tick keeps its pages from its start (previous_codegen.inc)
-    bool sparse_fallback; // A tag Add or Remove names that would take the archetypes past the limit if it moved entities (derive_archetypes)
+    bool sparse_fallback; // Owner given to children, or a tag Add or Remove names that would take the archetypes past the limit if it moved entities (derive_archetypes)
     bool visibility_optional; // Whole-component visibility needs an independent per-row presence byte on clients.
     bool named;       // The built-in Random and WorkerPriority: some code names it, so generated C has it
     // A match component's or singleton's `local` fields are a declaration of
@@ -1572,6 +1572,7 @@ typedef struct prefab_instance {
     VEC(expr *) overrides;
     bool names_entity, names_local; // A value names one of its entities as an Entity, or as a LocalEntity (prefab_spawned)
     bool said;                      // Checking it said something, or a Spawn has it as its own tree already
+    bool owns_below;                // Its root is spawned with an Owner, which entities below it take (takes_owner)
 } prefab_instance;
 
 // A call of a function that is given what it needs, or `at` an entity (given.inc)
@@ -2393,6 +2394,8 @@ typedef struct program {
     const expr *app_id;        // appId, likewise
     const expr *version;       // version, likewise
     bool host_migration;       // hostMigration
+    bool owned_below;          // Children are given owners (check_prefab_spawn, derive_owned): past the limit of archetypes, Owner is sparse before any tag is
+    bool owners_alone;         // propagateOwnership = false: an owner is its entity's alone, not its children's too
     bool z_up;                 // zUp: the host's world is z up and looks along x, as Unreal's
     float meter;               // meter: how many of the game's units one is, 1 where not said
     loc host_migration_at;
@@ -2652,6 +2655,7 @@ bool parse_tweaks_file(program *prog, token *toks, tweak_entries *out);
 // declaration. For recovery, which takes a '[' at column 1 as a declaration.
 bool attributes_before_field(const token *toks, int i);
 bool check(program *prog);
+bool takes_owner(const program *prog, comp_mask mask); // Whether an entity of `mask` takes the Owner given to one above it
 
 // A bool known from a checked expression: constants, integer and bool
 // comparisons, and their conditional and short-circuit expressions. Shared

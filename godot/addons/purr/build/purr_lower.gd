@@ -97,6 +97,9 @@ var gravity_2d := Vector2(0.0, 980.0)
 var flat := false
 ## Whether a player takes the match over when its host leaves (Project Settings > Cheetah > Host Migration)
 var host_migration := false
+## Whether an owner given to a node is given to the simulated nodes under it too (Project Settings > Cheetah > Propagate
+## Ownership)
+var propagate_ownership := true
 ## The most players a match takes (Project Settings > Cheetah > Max Players), and what it is until the project says: every
 ## engine's default is purrc's own (compiler/src/builtins.c; tools/frontends.mjs holds them to it)
 const DEFAULT_MAX_PLAYERS := 16
@@ -106,6 +109,9 @@ const DEFAULT_TIMEOUT := 5
 var timeout := DEFAULT_TIMEOUT
 ## Historical collider query window in seconds (Project Settings > Cheetah > Max Rewind; 0 disables history)
 var max_rewind := 0.0
+## How clients keep up with the match (Project Settings > Cheetah > Prediction): which of Purr's Prediction, in its order
+const PREDICTIONS: Array[String] = ["Rollback", "Delay", "Owned"]
+var prediction := 0
 ## Compiled view lambdas for godot.json: {"Godot.Views.V0": {fn, params, body, verified}}
 var views := {}
 var system_views := []
@@ -149,6 +155,8 @@ var _carries := false    # a body has a simulated node nested under it
 var carried := false     # a body goes with the node it's under (PurrLowerCarried)
 var moves := {"names": {}, "others": false, "ends": false, "under": false, "scales": false}   # what the game's own code moves (PurrLowerCarried.moves)
 var _placing := ""       # the scene code instantiates whose nodes are being placed, "" for the match's own scenes
+var spawned_under := {}  # the classes code makes under another node (PurrLowerCtx._spawn_call)
+var _put_under := false  # one of theirs has a body, whose place is the world's (PurrLowerScene.put_under)
 var _parted := false     # a spawned scene creates a GodotPart, including bodies and joints the runner doesn't show
 var _ids := {}           # the main scene's nodes' numbers (_node_id) given so far
 var _link_handlers := {}  # component and linked fields -> one targeted event and handler
@@ -520,12 +528,14 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	_cur_class = ""
 	_find_workers(scripts, ordered, system_scripts)
 	_emit("// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.", "", 0)
-	_emit("settings { title = \"%s\"; tickRate = %d; maxPlayers = %d;%s%s%s }" % [_escape(title),
+	_emit("settings { title = \"%s\"; tickRate = %d; maxPlayers = %d;%s%s%s%s%s }" % [_escape(title),
 		tick_rate(),
 		maxi(max_players, 1),
 		" hostMigration = true;" if host_migration else "",
+		"" if propagate_ownership else " propagateOwnership = false;",
 		(" timeout = %d;" % clampi(timeout, 2, 3600)) if timeout != DEFAULT_TIMEOUT else "",
-		(" maxRewind = %s;" % _float(max_rewind)) if max_rewind > 0.0 else ""], "", 0)
+		(" maxRewind = %s;" % _float(max_rewind)) if max_rewind > 0.0 else "",
+		prediction_setting(prediction)], "", 0)
 	_emit("scene Main { }", "", 0)
 	_emit("component GodotSource { int node; } // Which node of the main scene an entity stands for", "", 0)
 	_emit("component GodotScene { int scene; } // Which scene an entity code instantiated stands for", "", 0)
@@ -1117,8 +1127,22 @@ func _type_error(line: int, col: int, code: String, what: String, gd_type: Strin
 				_error(line, col, code, "%s can't use `%s` as a Dictionary key. Use int, String, Vector2i, Vector3i, an enum or a simulated node." % [what, g[1]])
 				return
 		_error(line, col, code, "%s can't have type `%s` in the match. Write `%s`." % [what, gd_type, example])
+	elif _is_resource(gd_type.trim_prefix("Array[").trim_suffix("]")):
+		_error(line, col, code, "%s can't have type `%s`: the match can't read a Resource. Export each value it needs instead, such as `@export var hp := 100`, or read the Resource from `_process` or a view." % [what, gd_type])
 	else:
 		_error(line, col, code, "%s needs a supported simulation type. Try `%s`." % [what, example])
+
+
+# Whether a class is a Resource: Godot's own, or a script's with a `class_name`
+static func _is_resource(name: String) -> bool:
+	for depth in 32:
+		if ClassDB.class_exists(name):
+			return ClassDB.is_parent_class(name, &"Resource")
+		var found := ProjectSettings.get_global_class_list().filter(func(c): return c.class == name)
+		if found.is_empty():
+			return false
+		name = str(found[0].base)
+	return false
 
 
 static func _signature(params: Array) -> String:
@@ -3355,7 +3379,7 @@ func _check_local_methods(classes: Array) -> void:
 			if not f.read and f.has("view_tokens"):
 				# PGD0021 already explains how to turn this local function into a helper.
 				var called: bool = _called_local.has(c.name + "." + f.name) and not _classes[c.name].bound_local.has(f.name)
-				_check_view_access(c.name, f.view_tokens, called)
+				_check_view_access(c.name, f.view_tokens, called, _classes[c.name].bound_local.has(f.name) or _classes[c.name].view_calls.has(f.name))
 			elif f.read and not sides.uses(self, "%s.%s" % [c.name, f.name]).is_empty():
 				# This machine's by what it does: what it hands on to be called is read as its other code is, `tween.tween_callback(refill)`
 				var said := errors
@@ -3373,7 +3397,7 @@ func _check_local_methods(classes: Array) -> void:
 			_file = s.path
 			var marks := PurrGDParser.new()
 			_misplaced_guess_marks(marks.read(s.text, _tokens))
-		if (has_physics_read(s.text) or changing.any(func(name: String) -> bool: return s.text.contains(name))) and _names_a_body(s.text):
+		if (has_physics_read(s.text) or s.text.contains("free(") or changing.any(func(name: String) -> bool: return s.text.contains(name))) and _names_a_body(s.text):
 			_file = s.path
 			var parser := PurrGDParser.new()
 			var tokens := parser.read(s.text, _tokens)
@@ -3483,7 +3507,9 @@ func _check_physics_read(cls: String, tokens: Array, at: int, names: Dictionary,
 	_error(t.line, t.col, "PGD0115", "`%s` reads Godot's local physics here. Save the match value in a simulated field in the tick %s and read that field here." % [t.text, sample])
 
 
-func _check_view_access(cls: String, tokens: Array, called_local := false) -> void:
+# `heard`: whether the match calls the function, with nodes of its own (a `Simulated.local` handler, a view call)
+func _check_view_access(cls: String, tokens: Array, called_local := false, heard := false) -> void:
+	var made = null   # made_here, once a node is freed
 	var names := {}
 	var scopes := []
 	var inner := {}    # loop variables and lambda parameters belong to the following block
@@ -3514,6 +3540,12 @@ func _check_view_access(cls: String, tokens: Array, called_local := false) -> vo
 			i = _view_parameters(tokens, i, inner)
 		elif cls == "" and t.k == "kw" and t.text == "func" and i + 1 < tokens.size() and tokens[i + 1].text == "(":
 			i = _view_parameters(tokens, i + 1, inner)
+		elif _found_changes == null and not called_local and t.k == "ident" and t.text in FREES and i < tokens.size() and tokens[i].text == "(":
+			if made == null:
+				made = made_here(tokens, heard)
+			var whose := freed(cls, tokens, i - 1, names, inner, made)
+			if whose != "":
+				_error(t.line, t.col, "PGD0099", "`%s` would only free this machine's copy of %s, and the match brings it back. Free it in a simulated handler, or send a command that does." % [t.text, whose])
 		elif _found_changes != null and t.k == "ident" and t.text in PurrLowerSides.CHANGES and i < tokens.size() and tokens[i].text == "(":
 			if _receiver(cls, tokens, i - 1, names, inner) != "":
 				_found_changes.append({"does": "calls `%s`" % t.text, "line": t.line})
@@ -3567,6 +3599,46 @@ func _receiver(cls: String, tokens: Array, at: int, names: Dictionary, inner: Di
 		cls = _classes[owner][table][field].type
 		first += 2
 	return cls if _classes.has(cls) else ""
+
+
+## Godot's own ways to free a node
+const FREES := ["queue_free", "free"]
+
+
+## The names in this machine's code (`tokens`) of nodes it made itself, a preview to free as it likes: `var ghost :=
+## crate.instantiate() as Crate`. What calls a function that isn't `heard` may hand it one, so its parameters are too
+func made_here(tokens: Array, heard: bool) -> Dictionary:
+	var made := {}
+	for i in tokens.size():
+		var t: Dictionary = tokens[i]
+		if not heard and (i == 0 or t.k == "kw" and t.text == "func"):
+			_view_parameters(tokens, i, made)
+		if t.k == "ident" and t.text in ["instantiate", "new", "duplicate"] and i + 1 < tokens.size() and tokens[i + 1].text == "(":
+			var first := i
+			while first > 0 and not tokens[first - 1].k in ["newline", "indent", "dedent"] and tokens[first - 1].text != ";":
+				first -= 1
+			while first < i and (tokens[first].k != "ident" or tokens[first - 1].text == "@"):
+				first += 1
+			made[tokens[first].text] = true
+	return made
+
+
+## Which of the match's nodes the `queue_free` at `at` is called on, in words, "" for none: one this machine's code made
+## (`made`) or keeps in a `_` field is its own
+func freed(cls: String, tokens: Array, at: int, names: Dictionary, inner: Dictionary, made: Dictionary) -> String:
+	if _receiver(cls, tokens, at, names, inner) == "":
+		return ""
+	var first := at
+	while first >= 2 and tokens[first - 1].text == ".":
+		first -= 2
+	var path := PackedStringArray()
+	for i in range(first, at, 2):
+		if tokens[i].k != "ident" and tokens[i].text != "self" or tokens[i].text.begins_with("_"):
+			return ""
+		path.append(tokens[i].text)
+	if path.is_empty() or path.size() == 1 and path[0] == "self":
+		return "this node"
+	return "" if made.has(path[0]) else "`%s`" % ".".join(path)
 
 
 # A function that changes the match, called in this machine's code or handed on to be called there (`pressed.connect(refill)`)
@@ -4551,6 +4623,19 @@ func _shapes_held(n: Dictionary, scene := "") -> bool:
 			problem = "%s can't contain a HeightMapShape3D, because code instantiates it. Put the terrain in the main scene." % scene
 		if problem != "":
 			problems.append([code, problem])
+	# A SimulatedCharacterBody3D that can't move by what it has. Where code names one of its shapes it may turn on another
+	# before it moves, and one its animation's root motion moves walks by any (PurrBuildAnimator._walks)
+	if body.get("moved", false) and n.get("class", "") != "" and problems.is_empty() \
+			and not n.get("animator_desc", n.get("animator", {})).get("apply_root_motion", false):
+		var who := "The scene's root" if path == "." else path
+		var shapes: Array = body.get("shapes", [])
+		var by := _moves_by(shapes, PackedStringArray())
+		var is_a: String = "ConvexPolygonShape3D" if by.get("sized", {}).get("kind", 0) != 4 else "CylinderShape3D, which the match has as a convex shape"
+		if by.is_empty():
+			problems.append(["PGD0093", "%s has no shape%s. `move_and_slide` moves by a box, sphere or capsule CollisionShape3D: add one." % [who,
+				"" if body.get("shapes_off", []).is_empty() else " that's on, as `Disabled` is ticked in the Inspector"]])
+		elif not (shapes if PurrLowerShape.any(n) else [by]).any(func(s: Dictionary) -> bool: return s.kind in ["Box", "Sphere", "Capsule"]):
+			problems.append(["PGD0093", "%s moves by %s, a %s. `move_and_slide` moves by a box, sphere or capsule CollisionShape3D: use one of those, or put one first in the scene." % [who, by.get("node", "its shape"), is_a]])
 	for p in problems:
 		_file = scene if scene != "" else _scene_file()
 		_error(0, 0, p[0], p[1])
@@ -4807,6 +4892,12 @@ func _field_values(cls: String, values: Dictionary) -> Array:
 			var res = values[name]
 			if res is PackedScene and res.resource_path != "":
 				v = str(scene_of(res.resource_path))
+		elif t == "Array[PackedScene]":
+			if values[name] is Array:
+				var sitems := PackedStringArray()
+				for res in values[name]:
+					sitems.append(str(scene_of(res.resource_path)) if res is PackedScene and res.resource_path != "" else "-1")
+				v = "[%s]" % ", ".join(sitems)
 		elif resolve_enum(t, cls) != "":
 			var ek := resolve_enum(t, cls)
 			if typeof(values[name]) == TYPE_INT:
@@ -4888,6 +4979,7 @@ func _scenes_code() -> void:
 	for cls in _spawned:
 		var values := PackedStringArray()
 		var spawns := PackedStringArray()
+		var unders := PackedStringArray()   # the same under another node
 		var nests := PackedStringArray()
 		var flat := put_flat(_classes[cls].base)
 		var place := "float2 position, float rotation" if flat else "float3 position, quaternion rotation"
@@ -4941,6 +5033,13 @@ func _scenes_code() -> void:
 					owned.insert(1, parts[1])
 					_carries = true
 			var extra := _parts(info)
+			var again := "Spawn%s(scene, %s, value, owned, owner)" % [cls, "position, rotation" if info.get("body", {}).is_empty() else "at, turn"]
+			# (a body is under nothing, and what is put beside a node at the top of the scene is at the top too)
+			var set_under := "" if not info.get("body", {}).is_empty() else "if (world.Has<Transform>(above)) %s.SetParent(above, false);"
+			if set_under == "":
+				unders.append("        if (scene == %d) return %s;" % [i, again])
+			elif not nest.any(func(line: String) -> bool: return line.contains("position + ")):
+				unders.append("        if (scene == %d)\n        {\n            var node = %s;\n            %s\n            return node;\n        }" % [i, again, set_under % "node"])
 			if extra.is_empty() and nest.is_empty():
 				spawns.append("        if (scene == %d)\n        {\n            if (owned) return Spawn(%s);\n            return Spawn(%s);\n        }" % [i, ", ".join(owned), ", ".join(parts)])
 				continue
@@ -4955,12 +5054,17 @@ func _scenes_code() -> void:
 				theirs.append("            Nest%d(body, value, position, rotation, owned, owner);" % i)
 			spawns.append("        if (scene == %d)\n        {\n            if (owned)\n            {\n                var ownedBody = Spawn(%s);\n%s\n                return ownedBody;\n            }\n            var body = Spawn(%s);\n%s\n            return body;\n        }" % [
 				i, ", ".join(owned), "\n".join(mine), ", ".join(parts), "\n".join(theirs)])
+			if unders.is_empty() or not unders[-1].begins_with("        if (scene == %d)" % i):   # what's under it has bodies, in the world
+				unders.append(spawns[-1].replace("value, position, rotation, owned", "value, at, turn, owned") \
+					.replace("                return ownedBody;", "                %s\n                return ownedBody;" % (set_under % "ownedBody")) \
+					.replace("            return body;", "            %s\n            return body;" % (set_under % "body")))
 		_placing = ""
 		if spawns.is_empty():
-			var site: Dictionary = _spawned[cls]
-			_file = site.file
-			_error(site.line, site.col, "PGD0063", "No scene has a %s root. Assign its PackedScene in the Inspector or preload the scene." % cls)
-			_file = ""
+			if values.is_empty():   # (what is wrong with its scene is said, where it has one)
+				var site: Dictionary = _spawned[cls]
+				_file = site.file
+				_error(site.line, site.col, "PGD0063", "No scene has a %s root. Assign its PackedScene in the Inspector or preload the scene." % cls)
+				_file = ""
 			continue
 		_emit("    %s %s(int scene, %s)\n    {\n%s\n        position = default;\n        rotation = %s;\n        return %s { };\n    }" % [
 			cls, cls, pose_out, "\n".join(values), "0.0" if flat else "quaternion.identity", cls], "", 0)
@@ -4968,7 +5072,16 @@ func _scenes_code() -> void:
 			_emit(nest, "", 0)
 		_emit("    Entity Spawn%s(int scene, %s, %s value, bool owned, PlayerID owner)\n    {\n%s\n        Debug.Log($\"Purr: no scene with a %s at its root is number {scene}: set the PackedScene in the Inspector\");\n        return default;\n    }" % [
 			cls, place, cls, "\n".join(spawns), cls], "", 0)
+		if spawned_under.has(cls):
+			var put := "\n".join(unders)
+			if put.contains("at, turn"):
+				_put_under = true
+				put = "        Godot_PutUnder(world, above, position, rotation, out var at, out var turn);\n" + put
+			_emit("    // Under another node, where that has it\n    Entity Spawn%sUnder(World world, Entity above, int scene, %s, %s value, bool owned, PlayerID owner)\n    {\n%s\n        return Spawn%s(scene, position, rotation, value, owned, owner);\n    }" % [
+				cls, place, cls, put, cls], "", 0)
 	_emit("}", "", 0)
+	if _put_under:
+		_emit("\n" + PurrLowerScene.put_under(flat), "", 0)
 
 
 # The nodes under the root of a scene code instantiates (scene `i`), as the lines of Godot.Scenes.Nest<i>: each put
@@ -4981,8 +5094,6 @@ func _nest(i: int, info: Dictionary, scene_comps: Array = []) -> Array:
 	var path: String = scenes[i].path
 	var flat: bool = info.get("flat", false)
 	var out := []
-	if flat and not nested.is_empty():
-		out.append_array(PurrLowerScene.AXES)
 	var shown := []   # the runner's, by GodotPart.node: {path, class, parent (its index here, -1 for the root)}
 	var at := {}      # a shown node's path: its place there
 	_parted = _parted or not nested.is_empty() or PurrLowerShape.any(info)
@@ -5005,8 +5116,10 @@ func _nest(i: int, info: Dictionary, scene_comps: Array = []) -> Array:
 		"links": func(n: Dictionary, names: Dictionary) -> Array: return _links(n, names, path),
 		"joint": func(j: Dictionary, bodies: Dictionary) -> Array: return _joint(j, bodies, path),
 		"owned": func(n: Dictionary) -> bool: return n.get("class", "") != "",
-	}, {"name": "root", "node": info.merged({"path": "."}, true), "owner": "owner"}))
+	}, {"name": "root", "node": info.merged({"path": "."}, true), "owner": "owner", "size": info.get("scale", Vector2.ONE if flat else Vector3.ONE)}))
 	scenes[i]["parts"] = shown
+	if flat and out.any(func(line: String) -> bool: return line.contains("across")):
+		out = Array(PurrLowerScene.AXES) + out
 	return out.map(func(line: String) -> String: return "        " + line)
 
 
@@ -5274,6 +5387,12 @@ static func _float3(v: Vector3) -> String:
 
 static func _quat(q: Quaternion) -> String:
 	return "quaternion(%s, %s, %s, %s)" % [_float(q.x), _float(q.y), _float(q.z), _float(q.w)]
+
+
+
+# What the game's settings say of its prediction: nothing where it's rollback, which it is by default
+static func prediction_setting(which: int) -> String:
+	return " prediction = Prediction.%s;" % PREDICTIONS[which] if which > 0 and which < PREDICTIONS.size() else ""
 
 
 ## The ticks a second of a game that says no rate of its own: Godot's (Project Settings > Physics > Common > Physics

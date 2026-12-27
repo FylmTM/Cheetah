@@ -18041,6 +18041,10 @@ static void check_settings(checker *c)
                 const expr *known = bool_literal(value);
                 if (!known) diag_error(value->at, "hostMigration must be true or false");
                 else { prog->host_migration = known->bool_value; prog->host_migration_at = value->at; }
+            } else if (str_eq_c(f->name, "propagateOwnership")) {
+                const expr *known = bool_literal(value);
+                if (!known) diag_error(value->at, "propagateOwnership must be true or false");
+                else prog->owners_alone = !known->bool_value;
             } else if (str_eq_c(f->name, "zUp")) { // Read as written, before the program is checked (compile.c, read_frame)
                 if (value->kind != E_BOOL) diag_error(value->at, "zUp must be written as true or false");
             } else if (str_eq_c(f->name, "meter")) {
@@ -23090,7 +23094,8 @@ static void derive_archetypes(const checker *c)
         prog->archetype_local.count = 0;
         prog->sparse_mask = mask_none();
         if (derive_archetypes_once(c)) return;
-        decl *next = NULL;
+        // Owner given to children doubles what they can be, which no code of the game's says: it goes before its tags
+        decl *next = prog->owned_below && !prog->owner->is_sparse ? prog->owner : NULL;
         for (int anywhere = 1; anywhere >= 0 && !next; anywhere--) {
             for (int i = 0; i < prog->components.count && !next; i++) {
                 if (fallback_tag(prog, prog->components.items[i], anywhere)) next = prog->components.items[i];
@@ -23208,29 +23213,11 @@ static int above_site(const program *prog, const int child, const int parent)
     return -1;
 }
 
-// Which archetypes' entities can be under a Transform: have an entity above them that holds one (program.under,
-// program.lifts). Entities get a parent at the parent_sites alone: a SetParent, and a prefab's nesting. An entity
-// goes on to every archetype Add and Remove can move it to, keeping its parent and its children. So, the least
-// there can be: where a site's parent can be in an archetype that holds a Transform or is under, then or once it
-// has moved, every archetype its child can be in, then or once it has moved, is under. An entity of an archetype
-// that isn't has nothing above it that holds a Transform, ever: its position is its localPosition.
-// (What else makes an entity's links: a client's world is the server's with entities left out, a shard's ghost is
-// another shard's entity, and a world from bytes is checked against this as it's taken: gen_parents_fit.)
-static void derive_under(program *prog)
+// An entity nested in a prefab is under the one it's nested in, wherever the prefab is spawned or loaded: a
+// parent_site once for each pair of archetypes
+static void link_prefabs(program *prog)
 {
     const int n = prog->archetypes.count;
-    prog->under.count = 0;
-    prog->lifts.count = 0;
-    for (int a = 0; a < n; a++) {
-        vec_push(prog->under, 0);
-        vec_push(prog->lifts, false);
-    }
-    prog->parents = prog->above = NULL;
-    prog->site_children = prog->site_parents = NULL;
-    prog->above_settled = false;
-    if (n > MAX_ARCHETYPES) return; // Said already
-    // An entity nested in a prefab is under the one it's nested in, wherever the prefab is spawned or loaded: once
-    // for each pair of archetypes
     uint8_t *paired = arena_alloc((size_t)n * (size_t)n + 1u);
     memset(paired, 0, (size_t)n * (size_t)n + 1u);
     for (int s = 0; s < prog->prefab_sites.count; s++) {
@@ -23247,20 +23234,22 @@ static void derive_under(program *prog)
             vec_push(prog->parent_sites, site);
         }
     }
-    const int sites = prog->parent_sites.count;
-    if (n == 0) return;
+}
 
-    // What Add and Remove move each archetype's entities to, as expand_archetypes made the archetypes: a change of
-    // one component the sites reaching it name, the archetype it leads to inheriting what could still apply
+// Every archetype Add and Remove can move each archetype's entities to, itself with them, as expand_archetypes made
+// the archetypes: a change of one component the sites reaching it name, the archetype it leads to inheriting what
+// could still apply. False where one it leads to isn't one of the program's.
+static bool archetype_moves(const program *prog, arch_bits *to)
+{
+    const int n = prog->archetypes.count;
     comp_mask *adds = arena_alloc(sizeof(comp_mask) * (size_t)n), *removes = arena_alloc(sizeof(comp_mask) * (size_t)n);
-    arch_bits *to = arena_alloc(sizeof(arch_bits) * (size_t)n);
     memset(to, 0, sizeof(arch_bits) * (size_t)n);
     for (int a = 0; a < n; a++) {
         adds[a] = reaching(prog, &prog->adds, prog->archetypes.items[a], prog->archetype_local.items[a]);
         removes[a] = reaching(prog, &prog->removes, prog->archetypes.items[a], prog->archetype_local.items[a]);
         bits_set(&to[a], a);
     }
-    bool whole = true; // Every archetype a move leads to is one of the program's
+    bool whole = true;
     for (bool again = true; again;) {
         again = false;
         for (int i = 0; i < n; i++) {
@@ -23288,6 +23277,124 @@ static void derive_under(program *prog)
     for (int k = 0; k < n; k++) { // ...and on from there
         for (int i = 0; i < n; i++) if (bits_has(&to[i], k)) bits_or(&to[i], &to[k]);
     }
+    return whole;
+}
+
+// ---------------------------------------------------------------------------
+// The owners of what is under an owned entity (settings { propagateOwnership })
+
+// Whether an entity of `mask` takes the owner given to one above it: one with a component of the game's own, which
+// is what its code runs for. A package's shape or a place alone has no code of the game's to ask whose it is.
+bool takes_owner(const program *prog, const comp_mask mask)
+{
+    if (prog->owners_alone || !prog->owner) return false;
+    for (int i = 0; i < prog->components.count; i++) {
+        const decl *d = prog->components.items[i];
+        if (mask_has(mask, i) && !d->builtin && !d->is_scene && !d->is_local && !package_of(d)) return true;
+    }
+    return false;
+}
+
+static bool same_site(const change_site *a, const change_site *b)
+{
+    return a->local == b->local && a->from == b->from && a->of == b->of && mask_eq(a->comps, b->comps) && !a->spawn == !b->spawn
+        && (!a->spawn || mask_eq(a->spawn->spawn_mask, b->spawn->spawn_mask));
+}
+
+static bool add_site(change_sites *sites, const change_site site)
+{
+    for (int i = 0; i < sites->count; i++) if (same_site(&sites->items[i], &site)) return false;
+    vec_push(*sites, site);
+    return true;
+}
+
+// An Add of Owner gives it to what is under the entity too, and a Remove takes it (codegen.c, gen_owned_below). So
+// where a parent_site can put an entity under one that an Add or a Remove of Owner reaches, now or once it has moved,
+// it is an Add or a Remove of its child's Owner as well, and what is under that one's likewise. The archetypes are
+// derived again with those until no site is new: only the children that can be under an owned one have the archetypes
+// with and without an Owner.
+static void derive_owned(const checker *c)
+{
+    program *prog = c->prog;
+    if (prog->owners_alone || !prog->hierarchy[0] || !prog->owner) return;
+    const int owner = prog->owner->index;
+    const bool given = mask_has(prog->added_mask, owner), taken = mask_has(prog->removed_mask, owner);
+    if (!given && !taken) return;
+    const int written = prog->parent_sites.count;
+    while (diag_error_count() == 0) {
+        const int n = prog->archetypes.count;
+        link_prefabs(prog);
+        const int sites = prog->parent_sites.count;
+        arch_bits *to = arena_alloc(sizeof(arch_bits) * ((size_t)n + 1u));
+        arch_bits *children = arena_alloc(sizeof(arch_bits) * ((size_t)sites + 1u)), *parents = arena_alloc(sizeof(arch_bits) * ((size_t)sites + 1u));
+        bool *done = arena_alloc((size_t)sites + 1u);
+        memset(done, 0, (size_t)sites + 1u);
+        archetype_moves(prog, to);
+        arch_bits reached = {{0}};
+        for (int a = 0; a < n; a++) {
+            if (prog->archetype_local.items[a]) continue;
+            const comp_mask changed = mask_or(reaching(prog, &prog->adds, prog->archetypes.items[a], false),
+                                              reaching(prog, &prog->removes, prog->archetypes.items[a], false));
+            if (mask_has(changed, owner)) bits_or(&reached, &to[a]);
+        }
+        for (int s = 0; s < sites; s++) {
+            const parent_site *site = &prog->parent_sites.items[s];
+            children[s] = site_side(prog, to, site->child_from, site->child_spawn, site->child_of, site->local);
+            parents[s] = site_side(prog, to, site->parent_from, site->parent_spawn, site->parent_of, site->local);
+        }
+        bool fresh = false;
+        for (bool again = true; again;) {
+            again = false;
+            for (int s = 0; s < sites; s++) {
+                const parent_site *site = &prog->parent_sites.items[s];
+                if (done[s] || site->local || !bits_meet(&parents[s], &reached)) continue;
+                done[s] = again = true;
+                bits_or(&reached, &children[s]); // What takes none may have one under it that does
+                bool takes = false;
+                for (int a = 0; a < n && !takes; a++) takes = bits_has(&children[s], a) && takes_owner(prog, mask_or(prog->archetypes.items[a], prog->possible.items[a]));
+                if (!takes) continue;
+                const change_site change = {.comps = bit(prog->owner), .from = site->child_from, .spawn = site->child_spawn, .of = site->child_of};
+                if (given) fresh |= add_site(&prog->adds, change);
+                if (taken) fresh |= add_site(&prog->removes, change);
+            }
+        }
+        prog->parent_sites.count = written; // (derive_under links them once the archetypes are what they'll be)
+        if (!fresh) break;
+        prog->owned_below = true;
+        prog->spawn_target.count = 0;
+        derive_archetypes(c);
+    }
+    prog->parent_sites.count = written;
+    if (prog->owned_below && diag_error_count()) diag_note("an entity's children get its Owner too: 'settings { propagateOwnership = false; }' leaves theirs alone");
+}
+
+// Which archetypes' entities can be under a Transform: have an entity above them that holds one (program.under,
+// program.lifts). Entities get a parent at the parent_sites alone: a SetParent, and a prefab's nesting. An entity
+// goes on to every archetype Add and Remove can move it to, keeping its parent and its children. So, the least
+// there can be: where a site's parent can be in an archetype that holds a Transform or is under, then or once it
+// has moved, every archetype its child can be in, then or once it has moved, is under. An entity of an archetype
+// that isn't has nothing above it that holds a Transform, ever: its position is its localPosition.
+// (What else makes an entity's links: a client's world is the server's with entities left out, a shard's ghost is
+// another shard's entity, and a world from bytes is checked against this as it's taken: gen_parents_fit.)
+static void derive_under(program *prog)
+{
+    const int n = prog->archetypes.count;
+    prog->under.count = 0;
+    prog->lifts.count = 0;
+    for (int a = 0; a < n; a++) {
+        vec_push(prog->under, 0);
+        vec_push(prog->lifts, false);
+    }
+    prog->parents = prog->above = NULL;
+    prog->site_children = prog->site_parents = NULL;
+    prog->above_settled = false;
+    if (n > MAX_ARCHETYPES) return; // Said already
+    link_prefabs(prog);
+    const int sites = prog->parent_sites.count;
+    if (n == 0) return;
+
+    arch_bits *to = arena_alloc(sizeof(arch_bits) * (size_t)n);
+    const bool whole = archetype_moves(prog, to); // Every archetype a move leads to is one of the program's
     // The archetypes that hold a Transform, each world's its own; then under, until nothing more is
     arch_bits lifted = {{0}};
     for (int a = 0; a < n; a++) {
@@ -27755,6 +27862,7 @@ bool check(program *prog)
     settle_prefab_choices(&c);   // Before what they make is asked of
     keep_offered_transforms(&c); // Before the archetypes: an entity whose offered Transform nothing reaches has none
     derive_archetypes(&c);
+    derive_owned(&c);
     for (int i = 0; i < prog->handlers.count; i++) {
         const decl *h = prog->handlers.items[i];
         if (!h->preparation_owner) continue;

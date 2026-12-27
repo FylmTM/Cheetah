@@ -42,13 +42,90 @@ namespace PurrNet.Cheetah.CSharp
             return false;
         }
 
+        // What a line after `var node = Scene.Instantiate<T>();` gives the node: the member it sets, or the call that gives
+        // it an owner or a chunk, or adds it (`attaches`). null for a line that is none of these. The lines right after it's
+        // added are part of it too, as Godot's code writes them (`AddChild(node); node.GlobalPosition = at;`): it's made at
+        // the end of the tick, with what they say.
+        static ExpressionSyntax GodotSpawnPart(StatementSyntax line, ILocalSymbol local, CachedModel m, out bool attaches)
+        {
+            attaches = false;
+            bool names(ExpressionSyntax e) => e != null && Same(m.GetSymbolInfo(Strip(e)).Symbol, local);
+            var said = (line as ExpressionStatementSyntax)?.Expression;
+            if (said is AssignmentExpressionSyntax assign && assign.IsKind(SyntaxKind.SimpleAssignmentExpression)
+                && Strip(assign.Left) is MemberAccessExpressionSyntax set && names(set.Expression))
+                return assign.Left;
+            if (!(said is InvocationExpressionSyntax call && m.GetSymbolInfo(call).Symbol is IMethodSymbol method))
+                return null;
+            var arguments = call.ArgumentList.Arguments;
+            if (method.Name == "GiveOwnership" && arguments.Count == 1 && names(ReceiverOf(call))
+                || method.Name == "Attach" && IsChunksType(method.ContainingType) && arguments.Count == 2 && names(arguments[0].Expression))
+                return call;
+            attaches = method.Name is "AddSibling" or "AddChild" && IsGodot(method.ContainingType) && arguments.Count >= 1 && names(arguments[0].Expression);
+            return attaches ? call : null;
+        }
+
+        // Whether a node made in this method may be in the match by `at`: the method waited since, for a tick or more
+        static bool GodotWaited(ILocalSymbol local, SyntaxNode at) =>
+            local.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is SyntaxNode made
+            && at.Ancestors().OfType<BaseMethodDeclarationSyntax>().FirstOrDefault() is SyntaxNode method
+            && method.DescendantNodes().OfType<AwaitExpressionSyntax>().Any(wait => wait.SpanStart > made.SpanStart && (wait.Span.End <= at.SpanStart || InLoopWith(wait, at, made)));
+
+        // ...or waits in a loop around the line, which comes again after it
+        static bool InLoopWith(SyntaxNode wait, SyntaxNode at, SyntaxNode made) =>
+            at.Ancestors().Any(n => n is ForStatementSyntax or ForEachStatementSyntax or WhileStatementSyntax or DoStatementSyntax && n.Span.Contains(wait.Span) && !n.Span.Contains(made.Span));
+
+        // The class whose field `node.Field` reads, of a node this method added in this tick: what it's made with has it,
+        // and the match doesn't yet. null for anything else
+        INamedTypeSymbol GodotMadeRead(MemberAccessExpressionSyntax read, ILocalSymbol local, CachedModel m)
+        {
+            if (!(Strip(read.Expression) is IdentifierNameSyntax id && id.Identifier.ValueText == local.Name && Same(m.GetSymbolInfo(id).Symbol, local)))
+                return null;
+            var field = m.GetSymbolInfo(read).Symbol;
+            if (!(field is IFieldSymbol { IsStatic: false } || field is IPropertySymbol { IsStatic: false } property && IsAutoProperty(property)) || !IsIdentity(field.ContainingType)
+                || FieldKind(field) != "state" || IsWritten(read) || read.Parent is MemberAccessExpressionSyntax or ElementAccessExpressionSyntax && IsChanged(read) || GodotWaited(local, read))
+                return null;
+            return field.ContainingType;
+        }
+
+        // The component a node added in this tick is made with, by the node's local and the class (GodotSpawnStatements)
+        readonly Dictionary<ISymbol, Dictionary<INamedTypeSymbol, string>> godotMadeWith = new Dictionary<ISymbol, Dictionary<INamedTypeSymbol, string>>(SymbolEqualityComparer.Default);
+
+        // `node.Field` of a node added in this tick, from what it's made with. null for any other
+        string GodotMadeField(MemberAccessExpressionSyntax m, ISymbol symbol)
+        {
+            if (godotMadeWith.Count == 0 || !(model.GetSymbolInfo(Strip(m.Expression)).Symbol is ILocalSymbol local) || !godotMadeWith.TryGetValue(local, out var with)
+                || !(GodotMadeRead(m, local, model) is INamedTypeSymbol of) || !with.TryGetValue(of, out string name))
+                return null;
+            return IdentityField(m, symbol, name);
+        }
+
+        // Says what a method does with a node it added in this tick that can't be done yet: the match has it from the
+        // tick's end. What is given to it then is fine: a component, an owner, a parent, its end
+        void GodotMadeUses(IEnumerable<StatementSyntax> after, ILocalSymbol local, string attach)
+        {
+            foreach (var id in after.SelectMany(s => s.DescendantNodesAndSelf()).OfType<IdentifierNameSyntax>())
+            {
+                if (id.Identifier.ValueText != local.Name || !Same(model.GetSymbolInfo(id).Symbol, local) || GodotWaited(local, id))
+                    continue;
+                if (!(id.Parent is MemberAccessExpressionSyntax asked && asked.Expression == id && model.GetSymbolInfo(asked).Symbol is ISymbol member)
+                    || !IsGodot(member.ContainingType) && !IsGodotNodeBase(member.ContainingType)
+                    || member.Name is "QueueFree" or "Reparent" or "AddChild" or "Entity"
+                    || ApiOf(member as IMethodSymbol) is Api.AddComponent or Api.AddComponentValue or Api.RemoveComponent or Api.GiveOwnership or Api.RemoveOwnership)
+                    continue;
+                RefuseAt(asked, "PCS0524", $"`{local.Name}` is in the match from the end of the tick, so `{Short(asked)}` can't be used here yet. Set it up before `{attach}({local.Name});` or on the lines right after that, and do the rest in its own `[On<Events.EarlySpawned>] void OnEarlySpawned()`.");
+            }
+        }
+
         void GodotLearnSpawns(Facts f)
         {
             if (!IsGodotHost || f?.Code == null) return;
             var m = f.Model;
-            foreach (var block in f.Code.DescendantNodesAndSelf().OfType<BlockSyntax>())
+            var saved = model;
+            model = m;
+            foreach (var block in f.Code.DescendantNodesAndSelf().Where(at => at is BlockSyntax or SwitchSectionSyntax))
             {
-                var stmts = block.Statements;
+                if (InShown(f, block)) continue;   // (a scene made there is drawn, not the match's)
+                var stmts = StatementsIn(block);
                 for (int i = 0; i < stmts.Count; i++)
                 {
                     if (!(stmts[i] is LocalDeclarationStatementSyntax decl) || decl.Declaration.Variables.Count != 1)
@@ -63,6 +140,8 @@ namespace PurrNet.Cheetah.CSharp
                         && IsGodotPackedScene(aim.ContainingType) && aim.Name == "Instantiate";
                     if (!isInst) continue;
                     if (!(m.GetDeclaredSymbol(v) is ILocalSymbol local)) continue;
+                    bool attached = false;
+                    int end = i + 1;
                     for (int j = i + 1; j < stmts.Count; j++)
                     {
                         if (stmts[j] is LocalDeclarationStatementSyntax interDecl
@@ -71,43 +150,23 @@ namespace PurrNet.Cheetah.CSharp
                         {
                             continue;
                         }
-                        if (stmts[j] is ExpressionStatementSyntax es)
-                        {
-                            if (es.Expression is AssignmentExpressionSyntax assign && assign.IsKind(SyntaxKind.SimpleAssignmentExpression)
-                                && Strip(assign.Left) is MemberAccessExpressionSyntax ma
-                                && Same(m.GetSymbolInfo(Strip(ma.Expression)).Symbol, local))
-                            {
-                                f.SetInSpawn.Add(assign.Left);
-                                continue;
-                            }
-                            if (es.Expression is InvocationExpressionSyntax call && m.GetSymbolInfo(call).Symbol is IMethodSymbol cm)
-                            {
-                                if (cm.Name == "GiveOwnership" && call.ArgumentList.Arguments.Count == 1
-                                    && Same(m.GetSymbolInfo(Strip(ReceiverOf(call))).Symbol, local))
-                                {
-                                    f.SetInSpawn.Add(call);
-                                    continue;
-                                }
-                                if (IsChunksType(cm.ContainingType) && cm.Name == "Attach"
-                                    && call.ArgumentList.Arguments.Count == 2
-                                    && Same(m.GetSymbolInfo(Strip(call.ArgumentList.Arguments[0].Expression)).Symbol, local))
-                                {
-                                    f.SetInSpawn.Add(call);
-                                    continue;
-                                }
-                                if (IsGodot(cm.ContainingType) && (cm.Name == "AddSibling" || cm.Name == "AddChild")
-                                    && call.ArgumentList.Arguments.Count >= 1
-                                    && Same(m.GetSymbolInfo(Strip(call.ArgumentList.Arguments[0].Expression)).Symbol, local))
-                                {
-                                    f.SetInSpawn.Add(call);
-                                    break;
-                                }
-                            }
-                        }
-                        break;
+                        if (GodotSpawnPart(stmts[j], local, m, out bool attaches) is not ExpressionSyntax part || attaches && attached)
+                            break;
+                        f.SetInSpawn.Add(part);
+                        attached |= attaches;
+                        end = j + 1;
+                        // Where it is in the world, once it's under another node (GodotSpawnStatements)
+                        if (attached && part is MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "GlobalPosition" or "GlobalRotation" } } } && !IsGodotBodyNode(local.Type))
+                            f.World = Max(f.World, Access.Read);
                     }
+                    // What it was made with, read back
+                    for (int j = end; attached && j < stmts.Count; j++)
+                        foreach (var read in stmts[j].DescendantNodesAndSelf().OfType<MemberAccessExpressionSyntax>())
+                            if (GodotMadeRead(read, local, m) != null)
+                                f.SetInSpawn.Add(read);
                 }
             }
+            model = saved;
             foreach (var isExpr in f.Code.DescendantNodesAndSelf().OfType<BinaryExpressionSyntax>())
             {
                 if (!isExpr.IsKind(SyntaxKind.IsExpression)) continue;
@@ -160,14 +219,17 @@ namespace PurrNet.Cheetah.CSharp
                     if (self) Asks(f, Access.Read);
                     else f.World = Max(f.World, Access.Read);
                 }
-                else if (symbol.Name == "Rewind" && self)
+                else if (symbol.Name == "Rewind")
                 {
-                    if (IsGodot3DBody(nodeType)) f.GodotBody3D = Max(f.GodotBody3D, Access.Read);
-                    else if (IsGodot2DBody(nodeType)) f.GodotBody2D = Max(f.GodotBody2D, Access.Read);
+                    var asks = IsWritten(node) ? Access.Write : Access.Read;
+                    if (!self) f.World = Max(f.World, asks);
+                    else if (IsGodot3DBody(nodeType)) f.GodotBody3D = Max(f.GodotBody3D, asks);
+                    else if (IsGodot2DBody(nodeType)) f.GodotBody2D = Max(f.GodotBody2D, asks);
                 }
                 return;
             }
-            if (!IsGodot(owner)) return;
+            // A vector's, a Rect2's or a Color's own parts are no node's
+            if (!IsGodot(owner) || GodotValueTypes.ContainsKey(owner.Name)) return;
             if (GodotLearnHeldShape(f, node))
                 return;
             if (owner.Name is "PhysicsRayQueryParameters3D" or "PhysicsRayQueryParameters2D"
@@ -188,7 +250,7 @@ namespace PurrNet.Cheetah.CSharp
                     || symbol.Name is "GlobalTransform" or "Transform" && !write)
                 {
                     // The rotation in the world takes what is above the node, asked of the World (Godot.Hierarchy)
-                    if (kind == "" && (symbol.Name is "GlobalRotation" or "GlobalBasis" || symbol.Name == "GlobalTransform" && GodotBasisRead(node)))
+                    if (kind == "" && (symbol.Name is "GlobalRotation" or "GlobalBasis" || symbol.Name == "GlobalTransform" && !GodotOriginRead(node)))
                         Asks(f, Access.Read);
                     if (kind is "Dynamic3D" or "Static3D" or "Kinematic3D" or "Character3D" or "Area3D")
                         f.GodotBody3D = Max(f.GodotBody3D, acc);
@@ -223,10 +285,10 @@ namespace PurrNet.Cheetah.CSharp
                 }
             }
             else if (receiver != null && (symbol.Name is "Position" or "GlobalPosition" or "Quaternion" or "Rotation" or "GlobalRotation" or "LinearVelocity" or "AngularVelocity"
-                || GodotBasisPart(node, symbol)))
+                || GodotBasisPart(node, symbol) || GodotTransformWhole(node, symbol)))
             {
                 f.World = Max(f.World, IsWritten(node) ? Access.Write : Access.Read);
-                if ((symbol.Name is "Position" or "GlobalPosition" or "Quaternion" or "Rotation" or "GlobalRotation" || GodotBasisPart(node, symbol))
+                if ((symbol.Name is "Position" or "GlobalPosition" or "Quaternion" or "Rotation" or "GlobalRotation" || GodotBasisPart(node, symbol) || GodotTransformWhole(node, symbol))
                     && f.Model.GetTypeInfo(receiver).Type is INamedTypeSymbol other && IsIdentity(other) && GodotBodyKind(other) == "")
                 {
                     (godotReferencedTransforms ??= new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default)).Add(other);
@@ -250,6 +312,14 @@ namespace PurrNet.Cheetah.CSharp
         // The `Transform` of `Transform.Basis`
         static bool GodotBasisRead(SyntaxNode transform) =>
             transform.Parent is MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "Basis" } } } of && of.Expression == transform;
+
+        // The `GlobalTransform` of `GlobalTransform.Origin`
+        static bool GodotOriginRead(SyntaxNode transform) =>
+            transform.Parent is MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "Origin" } } } of && of.Expression == transform;
+
+        // A node's `GlobalTransform` or `Transform` as code reads it whole, for a query or a local (Lowerer.Godot.Queries.cs)
+        static bool GodotTransformWhole(SyntaxNode node, ISymbol symbol) =>
+            symbol.ContainingType.Name is "Node3D" or "Node2D" && symbol.Name is "Transform" or "GlobalTransform" && !IsWritten(node);
 
         // A node's `Basis` or `GlobalBasis`, or the `Transform` of its `Transform.Basis`, as code reads it
         static bool GodotBasisPart(SyntaxNode node, ISymbol symbol) =>
@@ -292,7 +362,12 @@ namespace PurrNet.Cheetah.CSharp
                 f.World = Max(f.World, Access.Read);
                 return;
             }
-            if (IsGodotHierarchyCall(method))
+            if (method.Name == "GetRid")
+            {
+                if (self && nodeType != null) GodotLearnRid(f, call, nodeType);
+                return;
+            }
+            if (IsGodotHierarchyCall(method) || method.Name == "AddSibling")
             {
                 GodotLearnHierarchy(f, call, method, self);
                 return;
@@ -670,6 +745,8 @@ namespace PurrNet.Cheetah.CSharp
             }
             if (GodotShapeSizeRead(m) is string sized)
                 return sized;
+            if (GodotQueryPart(m) is string part)
+                return part;
             if (IsGodot(owner) && !symbol.IsStatic && code != null)
             {
                 if (SelfEntity(ReceiverOf(m), code))
@@ -840,7 +917,11 @@ namespace PurrNet.Cheetah.CSharp
                     var ignoring = Given(3) is ExpressionSyntax asked ? model.GetConstantValue(asked) : new Optional<object>(false);
                     if (!(ignoring.HasValue && ignoring.Value is bool unscaled))
                         return RefuseAt(Given(3), "PGC0003", "Write `true` or `false` for the timer's `ignoreTimeScale`: `GetTree().CreateTimer(1.0, ignoreTimeScale: true)` waits at normal speed whatever `Match.TimeScale` is.");
-                    return "await Wait." + (unscaled ? "UnscaledSeconds(" : "Seconds(") + Expression(Given(0)) + ")";
+                    // Godot's own parameter is a `double`, and a wait's seconds are a `float`
+                    string seconds = model.GetConstantValue(Given(0)) is { HasValue: true, Value: double written } ? Fractional(Number(written, true))
+                        : model.GetTypeInfo(Given(0)).Type?.SpecialType == SpecialType.System_Double ? "float(" + Expression(Given(0)) + ")"
+                        : Expression(Given(0));
+                    return "await Wait." + (unscaled ? "UnscaledSeconds(" : "Seconds(") + seconds + ")";
                 }
                 if (sm.Name == "GetTree" && (sigText.Contains("PhysicsFrame") || sigText.Contains("physics_frame")))
                 {
@@ -860,6 +941,7 @@ namespace PurrNet.Cheetah.CSharp
             // allowing intervening plain local declarations (e.g. `float angle = ...;`) that don't reference `local`.
             interruption = null;
             int lastTouch = index;
+            bool attached = false;
             for (int j = index + 1; j < statements.Count; j++)
             {
                 if (statements[j] is LocalDeclarationStatementSyntax interDecl
@@ -868,55 +950,32 @@ namespace PurrNet.Cheetah.CSharp
                 {
                     continue;
                 }
-                if (statements[j] is ExpressionStatementSyntax es)
+                if (GodotSpawnPart(statements[j], local, model, out bool attaches) != null && !(attaches && attached))
                 {
-                    if (es.Expression is AssignmentExpressionSyntax assign && assign.IsKind(SyntaxKind.SimpleAssignmentExpression)
-                        && Strip(assign.Left) is MemberAccessExpressionSyntax ma
-                        && Same(model.GetSymbolInfo(Strip(ma.Expression)).Symbol, local))
-                    {
-                        lastTouch = j;
-                        continue;
-                    }
-                    if (es.Expression is InvocationExpressionSyntax call && model.GetSymbolInfo(call).Symbol is IMethodSymbol cm)
-                    {
-                        if (cm.Name == "GiveOwnership" && call.ArgumentList.Arguments.Count == 1
-                            && Same(model.GetSymbolInfo(Strip(ReceiverOf(call))).Symbol, local))
-                        {
-                            lastTouch = j;
-                            continue;
-                        }
-                        if (IsChunksType(cm.ContainingType) && cm.Name == "Attach"
-                            && call.ArgumentList.Arguments.Count == 2
-                            && Same(model.GetSymbolInfo(Strip(call.ArgumentList.Arguments[0].Expression)).Symbol, local))
-                        {
-                            lastTouch = j;
-                            continue;
-                        }
-                        if (IsGodot(cm.ContainingType) && (cm.Name == "AddSibling" || cm.Name == "AddChild")
-                            && call.ArgumentList.Arguments.Count >= 1
-                            && Same(model.GetSymbolInfo(Strip(call.ArgumentList.Arguments[0].Expression)).Symbol, local))
-                        {
-                            lastTouch = j;
-                            break;
-                        }
-                    }
+                    lastTouch = j;
+                    attached |= attaches;
+                    continue;
                 }
-                interruption = statements[j];
+                interruption = attached ? null : statements[j];
                 break;
             }
             return lastTouch;
         }
 
+        // The lines of a block, or of a `case`
+        static SyntaxList<StatementSyntax> StatementsIn(SyntaxNode at) =>
+            at is BlockSyntax block ? block.Statements : at is SwitchSectionSyntax section ? section.Statements : default;
+
         // Only reached for an attachment the spawn scan couldn't consume. Use the same scan for its first interruption.
         string GodotUnfinishedSpawn(InvocationExpressionSyntax attach, string name)
         {
-            if (attach.Parent?.Parent is BlockSyntax block && attach.ArgumentList.Arguments.Count > 0
+            if (attach.Parent?.Parent is (BlockSyntax or SwitchSectionSyntax) and var block && attach.ArgumentList.Arguments.Count > 0
                 && model.GetSymbolInfo(Strip(attach.ArgumentList.Arguments[0].Expression)).Symbol is ILocalSymbol local
                 && local.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is VariableDeclaratorSyntax variable
                 && variable.Parent?.Parent is LocalDeclarationStatementSyntax decl && decl.Parent == block
                 && decl.Declaration.Variables.Count == 1 && IsGodotInstantiateDecl(decl, model))
             {
-                GodotSpawnLastTouch(block.Statements, block.Statements.IndexOf(decl), local, out var interruption);
+                GodotSpawnLastTouch(StatementsIn(block), StatementsIn(block).IndexOf(decl), local, out var interruption);
                 if (interruption is ExpressionStatementSyntax statement && statement.SpanStart < attach.SpanStart)
                 {
                     if (statement.Expression is InvocationExpressionSyntax call && call.Expression is MemberAccessExpressionSyntax member
@@ -982,7 +1041,8 @@ namespace PurrNet.Cheetah.CSharp
             var fieldsByComp = new Dictionary<INamedTypeSymbol, List<string>>(SymbolEqualityComparer.Default);
             foreach (var c in chain)
                 fieldsByComp[c] = new List<string>();
-            string spawnParent = null;
+            string spawnParent = null, attachedBy = null;
+            bool worldPosition = false, worldRotation = false;   // set as the world has it, once it was added
             string posExpr = null, rotExpr = null, speedExpr = null, spinExpr = null, ownerExpr = null, chunkExpr = null;
             var pendingValues = new Dictionary<string, string>(StringComparer.Ordinal);
             string SpawnValue(ExpressionSyntax value)
@@ -1018,6 +1078,8 @@ namespace PurrNet.Cheetah.CSharp
                             rhs = SpawnValue(assign.Right);
                         }
                         pendingValues[memberName] = rhs;
+                        if (memberName is "Position" or "GlobalPosition") worldPosition = attachedBy != null && memberName == "GlobalPosition";
+                        else if (memberName is "Quaternion" or "Rotation" or "GlobalRotation") worldRotation = attachedBy != null && memberName == "GlobalRotation";
                         if (memberName is "Position" or "GlobalPosition") posExpr = rhs;
                         else if (memberName == "Quaternion") rotExpr = rhs;
                         else if (memberName is "Rotation" or "GlobalRotation" && model.GetSymbolInfo(ma).Symbol is IPropertySymbol turn && IsGodot(turn.ContainingType))
@@ -1034,6 +1096,7 @@ namespace PurrNet.Cheetah.CSharp
                                 continue;
                             }
                             var targetComp = declOwner != null && fieldsByComp.ContainsKey(declOwner) ? declOwner : spawnedType;
+                            fieldsByComp[targetComp].RemoveAll(s => s.StartsWith(memberName + " = ", StringComparison.Ordinal));   // (the last wins)
                             fieldsByComp[targetComp].Add(memberName + " = " + rhs);
                         }
                         continue;
@@ -1057,21 +1120,25 @@ namespace PurrNet.Cheetah.CSharp
                             && call.ArgumentList.Arguments.Count >= 1
                             && Same(model.GetSymbolInfo(Strip(call.ArgumentList.Arguments[0].Expression)).Symbol, local))
                         {
-                            if (cm.Name == "AddChild" && !IsGodotBodyNode(spawnedType))
-                            {
-                                var receiver = ReceiverOf(call);
-                                var parentType = receiver == null ? code.Identity : model.GetTypeInfo(receiver).Type;
-                                if (IsIdentity(parentType) && !IsGodotBodyNode(parentType))
-                                    spawnParent = GodotHierarchyEntity(call, receiver, false);
-                            }
-                            break;
+                            spawnParent = GodotAddedUnder(call, cm, spawnedType);
+                            attachedBy = cm.Name;
+                            continue;
                         }
                     }
                 }
             }
 
             From(statements[index]);
+            var after = statements.Skip(index + consumed).ToList();
+            var read = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
+            if (attachedBy != null)
+            {
+                read.UnionWith(after.SelectMany(s => s.DescendantNodesAndSelf()).OfType<MemberAccessExpressionSyntax>().Select(m => GodotMadeRead(m, local, model)).Where(c => c != null));
+                GodotMadeUses(after, local, attachedBy);
+                made.Add(local);
+            }
             var comps = new List<string>();
+            var with = new Dictionary<INamedTypeSymbol, string>(SymbolEqualityComparer.Default);
             foreach (var c in chain)
             {
                 string compName = ComponentName(c);
@@ -1080,19 +1147,28 @@ namespace PurrNet.Cheetah.CSharp
                 if (c.GetMembers().Any(m => m is IFieldSymbol or IPropertySymbol && m.GetAttributes().Any(a => a.AttributeClass?.Name == "ExportAttribute") && FieldKind(m) == "state"))
                 {
                     string inScene = GodotSceneValues(sceneId, Qualified(c)) + "()";
-                    if (cf.Count > 0)
+                    if (cf.Count > 0 || read.Contains(c))
                     {
-                        string made = FreshName(statements[index], local.Name + compName.Replace(".", "_"));
-                        Line(depth, "mut " + compName + " " + made + " = " + inScene + ";");
+                        string named = FreshName(statements[index], local.Name + compName.Replace(".", "_"));
+                        Line(depth, (cf.Count > 0 ? "mut " : "") + compName + " " + named + " = " + inScene + ";");
                         foreach (string set in cf)
-                            Line(depth, made + "." + set + ";");
-                        inScene = made;
+                            Line(depth, named + "." + set + ";");
+                        with[c] = inScene = named;
                     }
                     comps.Add(inScene);
                     continue;
                 }
-                comps.Add(cf.Count == 0 ? compName : compName + " { " + string.Join(", ", cf) + " }");
+                string values = cf.Count == 0 ? compName : compName + " { " + string.Join(", ", cf) + " }";
+                if (read.Contains(c))
+                {
+                    with[c] = FreshName(statements[index], local.Name + compName.Replace(".", "_"));
+                    Line(depth, compName + " " + with[c] + " = " + (cf.Count == 0 ? compName + " { }" : values) + ";");
+                    values = with[c];
+                }
+                comps.Add(values);
             }
+            if (with.Count > 0)
+                godotMadeWith[local] = with;
             // The scene supplies each omitted member independently, even when code explicitly sets the other to zero.
             bool flat = IsGodotFlat(spawnedType);
             bool is2D = flat || IsGodot2DBody(spawnedType);
@@ -1131,9 +1207,18 @@ namespace PurrNet.Cheetah.CSharp
             else
             {
                 if (flat) posExpr = "Godot.Place(" + posExpr + ")";
+                if (spawnParent != null && worldPosition)
+                    posExpr = GodotPlaceUnder() + "(" + TheWorld(statements[index]) + ", " + spawnParent + ", " + posExpr + ")";
+                if (spawnParent != null && worldRotation)
+                    rotExpr = GodotTurnUnder() + "(" + TheWorld(statements[index]) + ", " + spawnParent + ", " + rotExpr + ")";
                 comps.Add($"Transform {{ localPosition = {posExpr}, localRotation = {rotExpr} }}");
             }
             comps.Add($"GodotScene {{ scene = {sceneId} }}");
+            if (spawnParent != null)
+            {
+                godotAddsUnder = true;
+                comps.Add($"GodotUnder {{ node = {spawnParent} }}");
+            }
             if (ownerExpr != null)
                 comps.Add($"Owner {{ player = {ownerExpr} }}");
             if (chunkExpr != null)
@@ -1144,7 +1229,8 @@ namespace PurrNet.Cheetah.CSharp
             {
                 foreach (var id in statements[k].Under<IdentifierNameSyntax>())
                 {
-                    if (id.Identifier.ValueText == local.Name && Same(model.GetSymbolInfo(id).Symbol, local))
+                    if (id.Identifier.ValueText == local.Name && Same(model.GetSymbolInfo(id).Symbol, local)
+                        && !(id.Parent is MemberAccessExpressionSyntax back && attachedBy != null && GodotMadeRead(back, local, model) != null))
                     {
                         usedAfter = true;
                         break;
@@ -1157,6 +1243,22 @@ namespace PurrNet.Cheetah.CSharp
                 Line(depth, $"{local.Name}.SetParent({spawnParent}, false);");
             return consumed;
         }
+
+        // A place and a turn in the world as what is put under another node has them, for `GlobalPosition` and `GlobalRotation`
+        // set once it's added. Before that they are its own, as Godot's are out of the tree
+        string GodotPlaceUnder() => Use("GodotPlaceUnder",
+            "// A place in the world as a node put under another has it\n" +
+            "float3 GodotPlaceUnder(World world, Entity above, float3 at)\n" +
+            "{\n" +
+            "    return world.Has<Transform>(above) ? Math.Transform(Math.Inverse(world.LocalToWorld(above)), at) : at;\n" +
+            "}\n");
+
+        string GodotTurnUnder() => Use("GodotTurnUnder",
+            "// A turn in the world as a node put under another has it\n" +
+            "quaternion GodotTurnUnder(World world, Entity above, quaternion turn)\n" +
+            "{\n" +
+            "    return world.Has<Transform>(above) ? Math.Mul(Math.Inverse(" + UnityRotationOf() + "(world.LocalToWorld(above))), turn) : turn;\n" +
+            "}\n");
 
         string GodotScenePose(int scene, string member, string type)
         {
@@ -1282,150 +1384,9 @@ namespace PurrNet.Cheetah.CSharp
                 $"{{\n    world.Edit<Box{d}D.Body>(other, body) {{ body.{(is2d ? "turn" : "angularImpulse")} += push; }}\n}}\n");
         }
 
-        // ---- Godot physics queries (IntersectRay, IntersectShape, Rewind3D/2D) ----
-
-        readonly HashSet<ISymbol> godotRewindSpaces = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
-        readonly Dictionary<ISymbol, (string kind, Dictionary<string, string> props)> godotShapeVars = new Dictionary<ISymbol, (string, Dictionary<string, string>)>(SymbolEqualityComparer.Default);
-        readonly Dictionary<ISymbol, (string pos, string rot, bool is2d)> godotTransformVars = new Dictionary<ISymbol, (string, string, bool)>(SymbolEqualityComparer.Default);
-        readonly Dictionary<ISymbol, string> godotShapeQueryShapes = new Dictionary<ISymbol, string>(SymbolEqualityComparer.Default);
-        readonly HashSet<ISymbol> godotOverlapLists = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
-        // A shape query whose `Exclude` is this body's own `GetRid()` alone: its cast passes the body by
-        readonly HashSet<ISymbol> godotShapeQueryExcludesSelf = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
-        // `var f = space.CastMotion(query);`: `f[0]` and `f[1]` are its fraction
-        readonly HashSet<ISymbol> godotCastMotions = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
-
-        // Whether a query is cast by `CastMotion` in the code: only then is its `Motion` a local
-        bool GodotCastsMotion(ISymbol query) =>
-            query != null && code?.Code != null && code.Code.Under<InvocationExpressionSyntax>().Any(c =>
-                c.ArgumentList.Arguments.Count == 1 && model.GetSymbolInfo(c).Symbol is IMethodSymbol m && IsGodot(m.ContainingType) && m.Name == "CastMotion"
-                && Same(model.GetSymbolInfo(Strip(c.ArgumentList.Arguments[0].Expression)).Symbol, query));
-
-        // `Exclude = new Godot.Collections.Array<Rid> { GetRid() }` (or `[GetRid()]`): this body's own, alone
-        bool GodotExcludesSelf(ExpressionSyntax value)
-        {
-            var given = Strip(value);
-            List<ExpressionSyntax> items = null;
-            if (given is BaseObjectCreationExpressionSyntax made && made.Initializer != null && (made.ArgumentList == null || made.ArgumentList.Arguments.Count == 0))
-                items = made.Initializer.Expressions.ToList();
-            // `[GetRid()]`, by its kind's name: the analyzer's Roslyn has no collection expressions
-            else if (given.GetType().Name == "CollectionExpressionSyntax")
-                items = given.ChildNodes().Select(element => element.ChildNodes().OfType<ExpressionSyntax>().FirstOrDefault()).ToList();
-            if (items != null && items.Any(i => i == null))
-                return false;
-            return items != null && items.Count == 1 && Strip(items[0]) is InvocationExpressionSyntax rid && rid.ArgumentList.Arguments.Count == 0
-                && model.GetSymbolInfo(rid).Symbol is IMethodSymbol m && m.Name == "GetRid" && SelfEntity(ReceiverOf(rid), code);
-        }
-
-        // `f[0]`, `f[1]` of a CastMotion's result: the fraction of the motion it makes before it meets something. Null
-        // for any other element read.
-        string GodotCastFraction(ElementAccessExpressionSyntax el)
-        {
-            if (!IsGodotHost || !(model.GetSymbolInfo(Strip(el.Expression)).Symbol is ISymbol cast) || !godotCastMotions.Contains(cast))
-                return null;
-            if (el.ArgumentList.Arguments.Count == 1 && model.GetConstantValue(el.ArgumentList.Arguments[0].Expression).Value is int i && (i == 0 || i == 1))
-                return cast.Name + "_fraction";
-            return Refused(el, $"A cast's result has two fractions: read `{cast.Name}[0]` (how far it moves safely) or `{cast.Name}[1]`.");
-        }
-
-        bool IsGodotRewindSpace(ExpressionSyntax expr)
-        {
-            var s = Strip(expr);
-            if (s is InvocationExpressionSyntax inv && model.GetSymbolInfo(inv).Symbol is IMethodSymbol m
-                && IsPurr(m.ContainingType, "Simulated") && m.Name is "Rewind3D" or "Rewind2D")
-                return true;
-            var sym = model.GetSymbolInfo(s).Symbol;
-            return sym != null && godotRewindSpaces.Contains(sym);
-        }
-
-        static string FormatGodotShape(string kind, Dictionary<string, string> props)
-        {
-            switch (kind)
-            {
-                case "SphereShape3D":
-                    return $"Box3D.Sphere {{ radius = {(props.TryGetValue("Radius", out var sr) ? sr : "0.5")} }}";
-                case "BoxShape3D":
-                    return $"Box3D.Box {{ size = {(props.TryGetValue("Size", out var bs) ? bs : "float3(1, 1, 1)")} }}";
-                case "CapsuleShape3D":
-                    return $"Box3D.Capsule {{ radius = {(props.TryGetValue("Radius", out var cr) ? cr : "0.5")}, height = {(props.TryGetValue("Height", out var ch) ? ch : "2.0")} }}";
-                case "CircleShape2D":
-                    return $"Box2D.Circle {{ radius = {(props.TryGetValue("Radius", out var c2r) ? c2r : "10.0")} }}";
-                case "RectangleShape2D":
-                    return $"Box2D.Box {{ size = {(props.TryGetValue("Size", out var r2s) ? r2s : "float2(20, 20)")} }}";
-                case "CapsuleShape2D":
-                    return $"Box2D.Capsule {{ radius = {(props.TryGetValue("Radius", out var cap2r) ? cap2r : "10.0")}, height = {(props.TryGetValue("Height", out var cap2h) ? cap2h : "30.0")} }}";
-            }
-            return null;
-        }
-
-        string GodotShapePurrExpr(ExpressionSyntax expr)
-        {
-            var s = Strip(expr);
-            var sym = model.GetSymbolInfo(s).Symbol;
-            if (sym != null && godotShapeVars.TryGetValue(sym, out var stored))
-                return FormatGodotShape(stored.kind, stored.props);
-            if (s is ObjectCreationExpressionSyntax obj && model.GetTypeInfo(obj).Type is INamedTypeSymbol st && IsGodot(st))
-            {
-                var props = new Dictionary<string, string>(StringComparer.Ordinal);
-                if (obj.Initializer != null)
-                {
-                    foreach (var item in obj.Initializer.Expressions.OfType<AssignmentExpressionSyntax>())
-                        props[item.Left.ToString()] = Expression(item.Right);
-                }
-                return FormatGodotShape(st.Name, props);
-            }
-            return null;
-        }
-
-        (string pos, string rot) GodotTransformParts(ExpressionSyntax expr, bool is2d)
-        {
-            var s = Strip(expr);
-            var sym = model.GetSymbolInfo(s).Symbol;
-            if (sym != null && godotTransformVars.TryGetValue(sym, out var tv))
-                return (tv.pos, tv.rot);
-            if (GodotTranslated(s) is InvocationExpressionSyntax moved)
-            {
-                var (from, turned) = GodotTransformParts(ReceiverOf(moved), is2d);
-                return ("(" + from + " + " + Expression(moved.ArgumentList.Arguments[0].Expression) + ")", turned);
-            }
-            // `GlobalTransform` (or `Transform`) of this node: its place and its turn, as GDScript's `global_transform`
-            if (sym is IPropertySymbol own && IsGodot(own.ContainingType) && own.Name is "GlobalTransform" or "Transform" && !own.IsStatic
-                && SelfEntity((s as MemberAccessExpressionSyntax)?.Expression, code)
-                && GodotOwnProperty(s, "GlobalPosition") is string place && GodotOwnProperty(s, is2d ? "Rotation" : "Quaternion") is string turn)
-                return (place, turn);
-            if (s is ObjectCreationExpressionSyntax obj)
-            {
-                if (obj.ArgumentList != null && obj.ArgumentList.Arguments.Count == 2)
-                {
-                    var args = obj.ArgumentList.Arguments;
-                    if (!is2d)
-                    {
-                        string rotExpr = Strip(args[0].Expression).ToString() == "Basis.Identity"
-                            ? "quaternion.identity" : $"quaternion({Expression(args[0].Expression)})";
-                        return (Expression(args[1].Expression), rotExpr);
-                    }
-                    return (Expression(args[1].Expression), Expression(args[0].Expression));
-                }
-                if (obj.Initializer != null)
-                {
-                    string pos = is2d ? "float2(0, 0)" : "float3(0, 0, 0)";
-                    string rot = is2d ? "0.0" : "quaternion.identity";
-                    foreach (var item in obj.Initializer.Expressions.OfType<AssignmentExpressionSyntax>())
-                    {
-                        string k = item.Left.ToString();
-                        if (k == "Origin") pos = Expression(item.Right);
-                        else if (k == "Basis" && !is2d)
-                            rot = Strip(item.Right).ToString() == "Basis.Identity" ? "quaternion.identity" : $"quaternion({Expression(item.Right)})";
-                    }
-                    return (pos, rot);
-                }
-            }
-            if (!is2d)
-                return ("float3(0, 0, 0)", "quaternion.identity");
-            return ("float2(0, 0)", "0.0");
-        }
-
         // A statement GodotWritten writes its own way, in an Edit or as several lines: another node's place,
-        // turn or velocity set, and a layer or a mask set. Alone after an `if` or a `foreach`, it is a block there.
+        // turn or velocity set, a layer or a mask set, and a query's setting or its count (Lowerer.Godot.Queries.cs). Alone
+        // after an `if` or a `foreach`, it is a block there.
         bool GodotWrites(StatementSyntax statement)
         {
             if (!IsGodotHost || code == null || !(statement is ExpressionStatementSyntax es))
@@ -1433,7 +1394,14 @@ namespace PurrNet.Cheetah.CSharp
             if (es.Expression is InvocationExpressionSyntax call)
                 return model.GetSymbolInfo(call).Symbol is IMethodSymbol m && IsGodot(m.ContainingType)
                     && m.Name is "SetCollisionLayerValue" or "SetCollisionMaskValue";
-            if (!(es.Expression is AssignmentExpressionSyntax set) || !(model.GetSymbolInfo(Strip(set.Left)).Symbol is IPropertySymbol p) || !IsGodot(p.ContainingType))
+            if (!(es.Expression is AssignmentExpressionSyntax set))
+                return false;
+            if (GodotSetsQuery(set) || GodotOverlapCounted(set.Right) != null)
+                return true;
+            var written = model.GetSymbolInfo(Strip(set.Left)).Symbol;
+            if (written is IFieldSymbol { Name: "Rewind" } && IsGodotNodeBase(written.ContainingType))
+                return Strip(set.Left) is MemberAccessExpressionSyntax body && !SelfEntity(body.Expression, code);
+            if (!(written is IPropertySymbol p) || !IsGodot(p.ContainingType))
                 return false;
             return p.Name is "CollisionLayer" or "CollisionMask"
                 || p.Name is "Position" or "GlobalPosition" or "Quaternion" or "Rotation" or "LinearVelocity" or "AngularVelocity"
@@ -1458,7 +1426,14 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // Godot exposes uint masks. A signed 32-bit value widened to long must not set our private filter bits.
-        string GodotLayerBits(ExpressionSyntax value) => $"long({Expression(value)}) & 0xFFFFFFFFL";
+        // `(uint)layers` is how C# gives them an int, whose bits these are.
+        string GodotLayerBits(ExpressionSyntax value)
+        {
+            while (Strip(value) is CastExpressionSyntax cast && model.GetTypeInfo(cast.Type).Type?.SpecialType == SpecialType.System_UInt32
+                && model.GetTypeInfo(cast.Expression).Type?.SpecialType is SpecialType.System_Int32 or SpecialType.System_Int64 or SpecialType.System_UInt32)
+                value = cast.Expression;
+            return $"long({Expression(value)}) & 0xFFFFFFFFL";
+        }
 
         // A query's. One that may leave layer 1 out needs every body's layer written (PurrLowerLayers.resolve)
         string GodotQueryMask(ExpressionSyntax value)
@@ -1495,6 +1470,18 @@ namespace PurrNet.Cheetah.CSharp
             if (!(e is AssignmentExpressionSyntax assign)) return false;
             // `CollisionLayer = expr;` / `this.CollisionLayer = expr;` / `other.CollisionLayer = expr;` (and `CollisionMask`)
             var assignLeftSym = model.GetSymbolInfo(Strip(assign.Left)).Symbol;
+            // Another body's `Rewind`
+            if (assignLeftSym != null && IsGodotNodeBase(assignLeftSym.ContainingType) && assignLeftSym.Name == "Rewind"
+                && Strip(assign.Left) is MemberAccessExpressionSyntax past && !SelfEntity(past.Expression, code))
+            {
+                string body = HasBody2D(model.GetTypeInfo(past.Expression).Type) ? "Box2D.Body" : "Box3D.Body";
+                if (ParallelEditRefused(assign, body))
+                    return true;
+                string of = EntityText(past.Expression), rewinds = Expression(assign.Right), edit = Fresh("purrEd");
+                From(at);
+                Line(depth, $"{TheWorld(assign)}.Edit<{body}>({of}, {edit}) {{ {edit}.rewind {assign.OperatorToken.Text} {rewinds}; }}");
+                return true;
+            }
             // Another entity's Godot transform/body property assignment (`other.Position = ...;`, `other.Quaternion = ...;`)
             if (assignLeftSym != null && IsGodot(assignLeftSym.ContainingType)
                 && assignLeftSym.Name is "Position" or "GlobalPosition" or "Quaternion" or "Rotation" or "LinearVelocity" or "AngularVelocity"
@@ -1581,412 +1568,6 @@ namespace PurrNet.Cheetah.CSharp
                 return true;
             }
             return false;
-        }
-
-        // Recognizes Godot physics query setup (`GetWorld3D().DirectSpaceState`, `Simulated.Rewind3D()`,
-        // `PhysicsRayQueryParameters3D/2D`, `PhysicsShapeQueryParameters3D/2D`, `SphereShape3D`/`BoxShape3D`/etc.,
-        // `Transform3D`/`Transform2D`, `IntersectRay`, `IntersectShape`) and lowers to Box3D/Box2D Raycast / Rewind / Overlap with QueryFilter.
-        int GodotPhysicsQueryStatement(IReadOnlyList<StatementSyntax> statements, int index, int depth)
-        {
-            if (!IsGodotHost || code == null) return 0;
-
-            if (statements[index] is ExpressionStatementSyntax written && GodotWritten(written.Expression, written, depth))
-                return 1;
-
-            // Property mutations on shape/transform/query objects (`sphere.Radius = ...; tr.Origin = ...; query.CollisionMask = ...;`)
-            if (statements[index] is ExpressionStatementSyntax es && es.Expression is AssignmentExpressionSyntax assign)
-            {
-                // `lhs = space.IntersectShape(query[, maxResults]).Count;`
-                if (Strip(assign.Right) is MemberAccessExpressionSyntax countMa && countMa.Name.Identifier.ValueText == "Count"
-                    && Strip(countMa.Expression) is InvocationExpressionSyntax shapeCountCall
-                    && model.GetSymbolInfo(shapeCountCall).Symbol is IMethodSymbol scm
-                    && IsGodot(scm.ContainingType) && scm.Name == "IntersectShape" && shapeCountCall.ArgumentList.Arguments.Count >= 1)
-                {
-                    EmitGodotIntersectShapeCount(statements[index], shapeCountCall, scm, $"{Expression(assign.Left)} = ", depth);
-                    return 1;
-                }
-            }
-            if (statements[index] is ExpressionStatementSyntax es2 && es2.Expression is AssignmentExpressionSyntax assign2
-                && assign2.Left is MemberAccessExpressionSyntax lhs)
-            {
-                var qSym = model.GetSymbolInfo(Strip(lhs.Expression)).Symbol;
-                var qType = model.GetTypeInfo(Strip(lhs.Expression)).Type as INamedTypeSymbol;
-                string prop = lhs.Name.Identifier.ValueText;
-
-                if (qSym != null && godotShapeVars.TryGetValue(qSym, out var sv))
-                {
-                    sv.props[prop] = Expression(assign2.Right);
-                    return 1;
-                }
-                if (qSym != null && godotTransformVars.TryGetValue(qSym, out var tv))
-                {
-                    string pos = tv.pos, rot = tv.rot;
-                    if (prop == "Origin") pos = Expression(assign2.Right);
-                    else if (prop == "Basis" && !tv.is2d)
-                        rot = Strip(assign2.Right).ToString() == "Basis.Identity" ? "quaternion.identity" : $"quaternion({Expression(assign2.Right)})";
-                    godotTransformVars[qSym] = (pos, rot, tv.is2d);
-                    return 1;
-                }
-                if (qType != null && IsGodot(qType)
-                    && qType.Name is "PhysicsRayQueryParameters3D" or "PhysicsRayQueryParameters2D"
-                        or "PhysicsShapeQueryParameters3D" or "PhysicsShapeQueryParameters2D")
-                {
-                    string qName = Strip(lhs.Expression).ToString();
-                    bool is2d = qType.Name.EndsWith("2D", StringComparison.Ordinal);
-                    From(statements[index]);
-                    switch (prop)
-                    {
-                        case "CollisionMask":
-                            Line(depth, $"{qName}_mask = {GodotQueryMask(assign2.Right)};");
-                            return 1;
-                        case "CollideWithAreas":
-                            Line(depth, $"{qName}_areas = {Expression(assign2.Right)};");
-                            return 1;
-                        case "From":
-                            Line(depth, $"{qName}_from = {Expression(assign2.Right)};");
-                            return 1;
-                        case "To":
-                            Line(depth, $"{qName}_to = {Expression(assign2.Right)};");
-                            return 1;
-                        case "Shape":
-                            if (qSym != null && GodotShapePurrExpr(assign2.Right) is string se)
-                                godotShapeQueryShapes[qSym] = se;
-                            return 1;
-                        case "Transform":
-                            var (p, r) = GodotTransformParts(assign2.Right, is2d);
-                            Line(depth, $"{qName}_pos = {p};");
-                            Line(depth, $"{qName}_rot = {r};");
-                            return 1;
-                        case "Motion" when GodotCastsMotion(qSym):
-                            Line(depth, $"{qName}_motion {assign2.OperatorToken.Text} {Expression(assign2.Right)};");
-                            return 1;
-                        case "Exclude":
-                            if (qSym != null && GodotExcludesSelf(assign2.Right))
-                                godotShapeQueryExcludesSelf.Add(qSym);
-                            else if (qSym != null)
-                                godotShapeQueryExcludesSelf.Remove(qSym);
-                            return 1;
-                    }
-                    return 1;
-                }
-                // `query.Transform.Origin = pos;`
-                if (prop == "Origin" && lhs.Expression is MemberAccessExpressionSyntax trAccess
-                    && trAccess.Name.Identifier.ValueText == "Transform")
-                {
-                    var qType2 = model.GetTypeInfo(Strip(trAccess.Expression)).Type as INamedTypeSymbol;
-                    if (qType2 != null && IsGodot(qType2) && qType2.Name is "PhysicsShapeQueryParameters3D" or "PhysicsShapeQueryParameters2D")
-                    {
-                        From(statements[index]);
-                        Line(depth, $"{Strip(trAccess.Expression)}_pos = {Expression(assign2.Right)};");
-                        return 1;
-                    }
-                }
-            }
-
-            if (statements[index] is LocalDeclarationStatementSyntax decl && decl.Declaration.Variables.Count == 1
-                && decl.Declaration.Variables[0].Initializer != null)
-            {
-                var varDecl = decl.Declaration.Variables[0];
-                var varSym = model.GetDeclaredSymbol(varDecl) as ILocalSymbol;
-                var init = Strip(varDecl.Initializer.Value);
-                var initType = model.GetTypeInfo(init).Type as INamedTypeSymbol;
-
-                // `var n = space.IntersectShape(query[, maxResults]).Count;`
-                if (init is MemberAccessExpressionSyntax declCountMa && declCountMa.Name.Identifier.ValueText == "Count"
-                    && Strip(declCountMa.Expression) is InvocationExpressionSyntax declShapeCountCall
-                    && model.GetSymbolInfo(declShapeCountCall).Symbol is IMethodSymbol dscm
-                    && IsGodot(dscm.ContainingType) && dscm.Name == "IntersectShape" && declShapeCountCall.ArgumentList.Arguments.Count >= 1)
-                {
-                    string vname = varDecl.Identifier.ValueText;
-                    code.Taken.Add(vname);
-                    EmitGodotIntersectShapeCount(statements[index], declShapeCountCall, dscm, $"int {vname} = ", depth);
-                    return 1;
-                }
-
-                // `var space = GetWorld3D().DirectSpaceState;` / `var space = Simulated.Rewind3D();`
-                if (initType != null && IsGodot(initType) && initType.Name is "PhysicsDirectSpaceState3D" or "PhysicsDirectSpaceState2D")
-                {
-                    if (varSym != null && IsGodotRewindSpace(init))
-                        godotRewindSpaces.Add(varSym);
-                    return 1; // consumed: Purr passes `physics` (or `physics.Rewind(...)`) directly
-                }
-
-                // `var tr = Transform3D.Identity;` / `var tr = new Transform3D(Basis.Identity, pos);`
-                if (initType != null && IsGodot(initType) && initType.Name is "Transform3D" or "Transform2D")
-                {
-                    bool is2d = initType.Name == "Transform2D";
-                    var (p, r) = GodotTransformParts(init, is2d);
-                    if (varSym != null)
-                        godotTransformVars[varSym] = (p, r, is2d);
-                    return 1;
-                }
-
-                if (GodotShapeLocal(varDecl) is string held)
-                {
-                    Line(depth, held);
-                    return 1;
-                }
-
-                // `var shape = new SphereShape3D { Radius = 2.5f };` / `var shape = new SphereShape3D();`
-                if (initType != null && IsGodot(initType)
-                    && initType.Name is "SphereShape3D" or "BoxShape3D" or "CapsuleShape3D"
-                        or "CircleShape2D" or "RectangleShape2D" or "CapsuleShape2D")
-                {
-                    var props = new Dictionary<string, string>(StringComparer.Ordinal);
-                    if (init is ObjectCreationExpressionSyntax obj && obj.Initializer != null)
-                    {
-                        foreach (var item in obj.Initializer.Expressions.OfType<AssignmentExpressionSyntax>())
-                            props[item.Left.ToString()] = Expression(item.Right);
-                    }
-                    if (varSym != null)
-                        godotShapeVars[varSym] = (initType.Name, props);
-                    return 1;
-                }
-
-                // `var query = PhysicsRayQueryParameters3D.Create(from, to[, mask]);`
-                if (initType != null && IsGodot(initType) && initType.Name is "PhysicsRayQueryParameters3D" or "PhysicsRayQueryParameters2D")
-                {
-                    string qName = varDecl.Identifier.ValueText;
-                    string vecType = initType.Name.EndsWith("2D", StringComparison.Ordinal) ? "float2" : "float3";
-                    From(statements[index]);
-                    if (init is InvocationExpressionSyntax createCall && createCall.ArgumentList.Arguments.Count >= 2)
-                    {
-                        Line(depth, $"mut {vecType} {qName}_from = {Expression(createCall.ArgumentList.Arguments[0].Expression)};");
-                        Line(depth, $"mut {vecType} {qName}_to = {Expression(createCall.ArgumentList.Arguments[1].Expression)};");
-                        string maskExpr = createCall.ArgumentList.Arguments.Count >= 3
-                            ? GodotQueryMask(createCall.ArgumentList.Arguments[2].Expression)
-                            : "0xFFFFFFFFL";
-                        Line(depth, $"mut long {qName}_mask = {maskExpr};");
-                        Line(depth, $"mut bool {qName}_areas = false;");
-                        return 1;
-                    }
-                    if (init is ObjectCreationExpressionSyntax objCreate)
-                    {
-                        string fromE = vecType == "float2" ? "float2(0, 0)" : "float3(0, 0, 0)";
-                        string toE = fromE, maskE = "0xFFFFFFFFL", areasE = "false";
-                        if (objCreate.Initializer != null)
-                        {
-                            foreach (var item in objCreate.Initializer.Expressions.OfType<AssignmentExpressionSyntax>())
-                            {
-                                switch (item.Left.ToString())
-                                {
-                                    case "From": fromE = Expression(item.Right); break;
-                                    case "To": toE = Expression(item.Right); break;
-                                    case "CollisionMask": maskE = GodotQueryMask(item.Right); break;
-                                    case "CollideWithAreas": areasE = Expression(item.Right); break;
-                                }
-                            }
-                        }
-                        Line(depth, $"mut {vecType} {qName}_from = {fromE};");
-                        Line(depth, $"mut {vecType} {qName}_to = {toE};");
-                        Line(depth, $"mut long {qName}_mask = {maskE};");
-                        Line(depth, $"mut bool {qName}_areas = {areasE};");
-                        return 1;
-                    }
-                }
-
-                // `var query = new PhysicsShapeQueryParameters3D { Shape = ..., Transform = ..., CollisionMask = ... };`
-                if (initType != null && IsGodot(initType) && initType.Name is "PhysicsShapeQueryParameters3D" or "PhysicsShapeQueryParameters2D")
-                {
-                    string qName = varDecl.Identifier.ValueText;
-                    bool is2d = initType.Name.EndsWith("2D", StringComparison.Ordinal);
-                    string posE = is2d ? "float2(0, 0)" : "float3(0, 0, 0)";
-                    string rotE = is2d ? "0.0" : "quaternion.identity";
-                    string maskE = "0xFFFFFFFFL";
-                    string areasE = "false";
-                    string motionE = null;
-                    if (init is ObjectCreationExpressionSyntax objCreate && objCreate.Initializer != null)
-                    {
-                        foreach (var item in objCreate.Initializer.Expressions.OfType<AssignmentExpressionSyntax>())
-                        {
-                            switch (item.Left.ToString())
-                            {
-                                case "Shape":
-                                    if (varSym != null && GodotShapePurrExpr(item.Right) is string se)
-                                        godotShapeQueryShapes[varSym] = se;
-                                    break;
-                                case "Transform":
-                                    (posE, rotE) = GodotTransformParts(item.Right, is2d);
-                                    break;
-                                case "CollisionMask":
-                                    maskE = GodotQueryMask(item.Right);
-                                    break;
-                                case "CollideWithAreas":
-                                    areasE = Expression(item.Right);
-                                    break;
-                                case "Motion":
-                                    motionE = Expression(item.Right);
-                                    break;
-                                case "Exclude":
-                                    if (varSym != null && GodotExcludesSelf(item.Right))
-                                        godotShapeQueryExcludesSelf.Add(varSym);
-                                    break;
-                            }
-                        }
-                    }
-                    From(statements[index]);
-                    Line(depth, $"mut {(is2d ? "float2" : "float3")} {qName}_pos = {posE};");
-                    Line(depth, $"mut {(is2d ? "float" : "quaternion")} {qName}_rot = {rotE};");
-                    Line(depth, $"mut long {qName}_mask = {maskE};");
-                    Line(depth, $"mut bool {qName}_areas = {areasE};");
-                    if (GodotCastsMotion(varSym))
-                        Line(depth, $"mut {(is2d ? "float2" : "float3")} {qName}_motion = {motionE ?? (is2d ? "float2(0, 0)" : "float3(0, 0, 0)")};");
-                    return 1;
-                }
-
-                // `var hit = space.IntersectRay(query);` (or `Simulated.Rewind3D().IntersectRay(query)`)
-                if (init is InvocationExpressionSyntax rayCall && model.GetSymbolInfo(rayCall).Symbol is IMethodSymbol rm
-                    && IsGodot(rm.ContainingType) && rm.Name == "IntersectRay" && rayCall.ArgumentList.Arguments.Count == 1)
-                {
-                    string hitName = varDecl.Identifier.ValueText;
-                    string qArg = Strip(rayCall.ArgumentList.Arguments[0].Expression).ToString();
-                    bool is2d = rm.ContainingType.Name.EndsWith("2D", StringComparison.Ordinal);
-                    string box = is2d ? "Box2D" : "Box3D";
-                    string phys = is2d ? code.Physics2DName : code.PhysicsName;
-                    bool isRewind = rayCall.Expression is MemberAccessExpressionSyntax ma && IsGodotRewindSpace(ma.Expression);
-                    bool hitIndexed = varSym != null && code.Code != null && code.Code.Under<ElementAccessExpressionSyntax>()
-                        .Any(el => Same(model.GetSymbolInfo(Strip(el.Expression)).Symbol, varSym));
-                    string filter = $"{box}.QueryFilter {{ category = -1, mask = {qArg}_mask }}";
-                    From(statements[index]);
-                    if (isRewind)
-                    {
-                        string rwVar = Fresh("purrRw");
-                        code.Taken.Add(rwVar);
-                        Line(depth, $"mut bool {hitName}_found = false;");
-                        if (hitIndexed)
-                            Line(depth, $"mut {box}.RayHit {hitName} = default;");
-                        Line(depth, $"if ({phys}.Rewind({code.ViewTimeName}, out var {rwVar}))");
-                        Line(depth + 1, $"{hitName}_found = {rwVar}.Raycast({qArg}_from, {qArg}_to, {(hitIndexed ? "out " + hitName : "out _")}, default, {qArg}_areas, {filter});");
-                    }
-                    else
-                    {
-                        Line(depth, $"bool {hitName}_found = {phys}.Raycast({qArg}_from, {qArg}_to, {(hitIndexed ? "out var " + hitName : "out _")}, default, {qArg}_areas, {filter});");
-                    }
-                    return 1;
-                }
-
-                // `var f = space.CastMotion(query);`: how far along its Motion the query's shape moves before it meets
-                // something, 1 for all the way; Godot's [safe, unsafe] are one fraction (as GDScript's cast_motion)
-                if (init is InvocationExpressionSyntax castCall && model.GetSymbolInfo(castCall).Symbol is IMethodSymbol cm
-                    && IsGodot(cm.ContainingType) && cm.Name == "CastMotion" && castCall.ArgumentList.Arguments.Count == 1)
-                {
-                    string castName = varDecl.Identifier.ValueText;
-                    var qExpr = Strip(castCall.ArgumentList.Arguments[0].Expression);
-                    var qSym = model.GetSymbolInfo(qExpr).Symbol;
-                    string qArg = qExpr.ToString();
-                    bool is2d = cm.ContainingType.Name.EndsWith("2D", StringComparison.Ordinal);
-                    string box = is2d ? "Box2D" : "Box3D";
-                    string phys = is2d ? code.Physics2DName : code.PhysicsName;
-                    if (!(qSym is ILocalSymbol ql) || !(ql.Type is INamedTypeSymbol qt && qt.Name.StartsWith("PhysicsShapeQueryParameters", StringComparison.Ordinal)))
-                    {
-                        From(statements[index]);
-                        Line(depth, Refused(castCall, $"`CastMotion` needs a query from a local: `var query = new {(is2d ? "PhysicsShapeQueryParameters2D" : "PhysicsShapeQueryParameters3D")} {{ Shape = ..., Transform = GlobalTransform, Motion = ... }};`.") + ";");
-                        return 1;
-                    }
-                    if (!godotShapeQueryShapes.TryGetValue(qSym, out var castShape))
-                    {
-                        From(statements[index]);
-                        Line(depth, Refused(castCall, $"Set the shape of `{qArg}` in this method first, e.g. `{qArg}.Shape = new {(is2d ? "CircleShape2D" : "SphereShape3D")} {{ Radius = 0.5f }};` ({(is2d ? "a rectangle, circle or capsule" : "a box, sphere or capsule")}).") + ";");
-                        return 1;
-                    }
-                    bool excludesSelf = godotShapeQueryExcludesSelf.Contains(qSym) && (is2d ? code.GodotBody2D : code.GodotBody3D) != Access.None;
-                    string filter = $"{box}.QueryFilter {{ category = -1, mask = {qArg}_mask }}";
-                    code.Taken.Add(castName + "_hit");
-                    code.Taken.Add(castName + "_cast");
-                    code.Taken.Add(castName + "_fraction");
-                    if (varSym != null)
-                        godotCastMotions.Add(varSym);
-                    string rest = $"{(excludesSelf ? "body" : "default")}, {qArg}_areas{(is2d ? "" : ", true")}, {filter}";
-                    From(statements[index]);
-                    if (castCall.Expression is MemberAccessExpressionSyntax castOn && IsGodotRewindSpace(castOn.Expression))
-                    {
-                        // At the owner's view time; where that is too long ago, it moves all the way
-                        string rwVar = Fresh("purrRw");
-                        code.Taken.Add(rwVar);
-                        Line(depth, $"mut bool {castName}_hit = false;");
-                        Line(depth, $"mut {box}.RayHit {castName}_cast = default;");
-                        Line(depth, $"if ({phys}.Rewind({code.ViewTimeName}, out var {rwVar}))");
-                        Line(depth + 1, $"{castName}_hit = {rwVar}.Cast({castShape}, {qArg}_pos, {qArg}_rot, {qArg}_pos + {qArg}_motion, out {castName}_cast, {rest});");
-                    }
-                    else
-                    {
-                        Line(depth, $"bool {castName}_hit = {phys}.Cast({castShape}, {qArg}_pos, {qArg}_rot, {qArg}_pos + {qArg}_motion, out var {castName}_cast, {rest});");
-                    }
-                    Line(depth, $"float {castName}_fraction = {castName}_hit ? {castName}_cast.fraction : 1.0;");
-                    return 1;
-                }
-
-                // `var hits = space.IntersectShape(query[, maxResults]);`
-                if (init is InvocationExpressionSyntax shapeCall && model.GetSymbolInfo(shapeCall).Symbol is IMethodSymbol sm
-                    && IsGodot(sm.ContainingType) && sm.Name == "IntersectShape" && shapeCall.ArgumentList.Arguments.Count >= 1)
-                {
-                    string hitsName = varDecl.Identifier.ValueText;
-                    var qExpr = Strip(shapeCall.ArgumentList.Arguments[0].Expression);
-                    var qSym = model.GetSymbolInfo(qExpr).Symbol;
-                    string qArg = qExpr.ToString();
-                    bool is2d = sm.ContainingType.Name.EndsWith("2D", StringComparison.Ordinal);
-                    string box = is2d ? "Box2D" : "Box3D";
-                    string phys = is2d ? code.Physics2DName : code.PhysicsName;
-                    bool isRewind = shapeCall.Expression is MemberAccessExpressionSyntax ma && IsGodotRewindSpace(ma.Expression);
-                    string shapePurr = (qSym != null && godotShapeQueryShapes.TryGetValue(qSym, out var foundShape))
-                        ? foundShape
-                        : (is2d ? "Box2D.Circle { radius = 10.0 }" : "Box3D.Sphere { radius = 0.5 }");
-                    string filter = $"{box}.QueryFilter {{ category = -1, mask = {qArg}_mask }}";
-                    if (varSym != null)
-                        godotOverlapLists.Add(varSym);
-                    From(statements[index]);
-                    if (isRewind)
-                    {
-                        string rwVar = Fresh("purrRw");
-                        code.Taken.Add(rwVar);
-                        Line(depth, $"mut List<Entity> {hitsName} = [];");
-                        Line(depth, $"if ({phys}.Rewind({code.ViewTimeName}, out var {rwVar}))");
-                        Line(depth + 1, $"{rwVar}.Overlap({shapePurr}, {qArg}_pos, {qArg}_rot, out {hitsName}, {qArg}_areas, {filter});");
-                    }
-                    else
-                    {
-                        Line(depth, $"{phys}.Overlap({shapePurr}, {qArg}_pos, {qArg}_rot, out {(qSym != null && godotShapeQueryExcludesSelf.Contains(qSym) ? "mut " : "")}var {hitsName}, {qArg}_areas, {filter});");
-                    }
-                    // `Exclude = [GetRid()]`: this body is passed by, as GDScript's `exclude = [self]`
-                    if (qSym != null && godotShapeQueryExcludesSelf.Contains(qSym))
-                        Line(depth, $"{hitsName}.Remove(this);");
-                    return 1;
-                }
-            }
-            return 0;
-        }
-
-        void EmitGodotIntersectShapeCount(StatementSyntax stmt, InvocationExpressionSyntax shapeCall, IMethodSymbol sm, string assignPrefix, int depth)
-        {
-            var qExpr = Strip(shapeCall.ArgumentList.Arguments[0].Expression);
-            var qSym = model.GetSymbolInfo(qExpr).Symbol;
-            string qArg = qExpr.ToString();
-            bool is2d = sm.ContainingType.Name.EndsWith("2D", StringComparison.Ordinal);
-            string box = is2d ? "Box2D" : "Box3D";
-            string phys = is2d ? code.Physics2DName : code.PhysicsName;
-            bool isRewind = shapeCall.Expression is MemberAccessExpressionSyntax ma && IsGodotRewindSpace(ma.Expression);
-            string shapePurr = (qSym != null && godotShapeQueryShapes.TryGetValue(qSym, out var foundShape))
-                ? foundShape
-                : (is2d ? "Box2D.Circle { radius = 10.0 }" : "Box3D.Sphere { radius = 0.5 }");
-            string filter = $"{box}.QueryFilter {{ category = -1, mask = {qArg}_mask }}";
-            string tmp = Fresh("purrOverlap");
-            code.Taken.Add(tmp);
-            From(stmt);
-            if (isRewind)
-            {
-                string rwVar = Fresh("purrRw");
-                code.Taken.Add(rwVar);
-                Line(depth, $"mut List<Entity> {tmp} = [];");
-                Line(depth, $"if ({phys}.Rewind({code.ViewTimeName}, out var {rwVar}))");
-                Line(depth + 1, $"{rwVar}.Overlap({shapePurr}, {qArg}_pos, {qArg}_rot, out {tmp}, {qArg}_areas, {filter});");
-            }
-            else
-            {
-                Line(depth, $"{phys}.Overlap({shapePurr}, {qArg}_pos, {qArg}_rot, out {(qSym != null && godotShapeQueryExcludesSelf.Contains(qSym) ? "mut " : "")}var {tmp}, {qArg}_areas, {filter});");
-            }
-            if (qSym != null && godotShapeQueryExcludesSelf.Contains(qSym))
-                Line(depth, $"{tmp}.Remove(this);");
-            Line(depth, $"{assignPrefix}{tmp}.count;");
         }
     }
 }

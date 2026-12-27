@@ -1,0 +1,160 @@
+settings
+{
+    title = "CSharpForms";
+    tickRate = 60;
+}
+
+component Forms
+{
+    List<string> Names = [];
+    string First = "";
+    string Text = "abc";
+    char Last;
+    Rect Area;
+    List<Rect> Areas = [default, default, default];
+    bool Done;
+}
+
+[Tick]
+system Forms_Read(mut Forms forms)
+{
+    mut bool firstTaken = false;
+    mut string firstKey = default;
+    mut string first = default;
+    foreach (var n in forms.Names)
+    {
+        var key = n;
+        if (!firstTaken || key.CompareTo(firstKey) < 0)
+        {
+            firstTaken = true;
+            firstKey = key;
+            first = n;
+        }
+    }
+    forms.First = first;
+    if (forms.Text.length > 0) forms.Last = forms.Text[forms.Text.length - 1];
+    forms.Text = forms.Names[0];
+    mut var built = "";
+    built += forms.First;
+    if (built.length > 0) forms.Last = built[built.length - 1];
+}
+
+[Tick]
+system Forms_Parts(mut Forms forms)
+{
+    RectSetPosition(forms.Area, float2(1.0, 2.0));
+    RectSetSize(forms.Area, forms.Area.size + float2(1.0, 0.0));
+    RectSetEnd(forms.Area, float2(1, 1));
+    forms.Areas[1] = RectWithPosition(forms.Areas[1], (forms.Area.position + forms.Area.size));
+    forms.Areas[1] = RectWithSize(forms.Areas[1], forms.Areas[1].size + float2(1, 1));
+}
+
+async event(Spawned) Forms_Waits(mut Forms forms)
+{
+    await Wait.Seconds(0.5);
+    forms.Done = true;
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup_Begin(with Main)
+{
+    Spawn(Forms);
+    Spawn(Turner, Transform);
+    Spawn(Spike, Box3D.Body);
+    Spawn(Wall, Box3D.Body);
+}
+
+component Spike
+{
+    Entity Last;
+    Entity Kept;
+    List<Entity> Met = [default, default, default, default];
+    int Next;
+}
+
+event(Box3D.Touched t) Spike_Hurt(mut World world, with Spike)
+{
+    if (IDamageable_has(t.other, world)) IDamageable_Damage_any(1) at t.other;
+}
+
+event(Box3D.Touched t) Spike_Changed(mut Spike spike, mut World world)
+{
+    Entity before = spike.Last;
+    if (IDamageable_has(before, world))
+    {
+        spike.Last = t.other;
+        IDamageable_Damage_any(2) at before;
+    }
+    mut var other = t.other;
+    Entity first = other;
+    if (IDamageable_has(first, world) && spike.Next < 4)
+    {
+        other = this;
+        IDamageable_Damage_any(3) at first;
+    }
+    Entity met = spike.Met[spike.Next++];
+    if (IDamageable_has(met, world)) IDamageable_Damage_any(4) at met;
+    mut Entity turned = t.other;
+    if (IDamageable_has(turned, world))
+    {
+        turned = spike.Met[0];
+        if (IDamageable_has(turned, world)) IDamageable_Damage_any(5) at turned;
+    }
+    if (spike.Next > 3) spike.Next = 0;
+    else if (IDamageable_has(spike.Kept, world)) IDamageable_Damage_any(6) at spike.Kept;
+}
+
+component Turner
+{
+    float3 Way;
+    float3 Target;
+    float3 Axis = float3(0, 1, 0);
+    float Angle;
+}
+
+[Tick]
+system Turner_Bases(mut Turner turner)
+{
+    turner.Way = Math.Rotate(quaternion.AxisAngle(float3(0, 1, 0), 1.0), float3(0, 0, -1));
+    var turn = float3x3(quaternion.AxisAngle(float3(0, 1, 0), turner.Way.x));
+    turner.Way += Math.Mul(turn, float3(1, 0, 0));
+}
+
+[Tick]
+system Turner_Turns(mut Transform transform, Turner turner)
+{
+    transform.localRotation = Godot.LookingAt(turner.Target - transform.localPosition, float3(0, 1, 0));
+    transform.localRotation = Math.Mul(quaternion.AxisAngle(turner.Axis, turner.Angle), transform.localRotation);
+    transform.localRotation *= quaternion.AxisAngle(turner.Axis, turner.Angle);
+    transform.localPosition += Math.Rotate(transform.localRotation, turner.Way);
+}
+
+component Wall
+{
+    int Hp;
+}
+
+void Wall_Damage(int n) given (mut Wall wall)
+{
+    wall.Hp -= n;
+}
+
+// `IDamageable.Damage` called for an entity: the body that runs for its class
+void IDamageable_Damage_any(int n) given (Entity self) = Wall: Wall_Damage;
+
+// Whether the entity is an `IDamageable`: whether it has the class that implements it
+bool IDamageable_has(Entity self, World world)
+{
+    return world.Has<Wall>(self);
+}
+
+void RectSetEnd(mut Rect rect, float2 to) { rect.width = to.x - rect.x; rect.height = to.y - rect.y; }
+
+void RectSetPosition(mut Rect rect, float2 to) { rect.x = to.x; rect.y = to.y; }
+
+void RectSetSize(mut Rect rect, float2 to) { rect.width = to.x; rect.height = to.y; }
+
+Rect RectWithPosition(Rect was, float2 to) { mut var rect = was; rect.x = to.x; rect.y = to.y; return rect; }
+
+Rect RectWithSize(Rect was, float2 to) { mut var rect = was; rect.width = to.x; rect.height = to.y; return rect; }

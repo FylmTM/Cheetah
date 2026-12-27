@@ -176,7 +176,11 @@ namespace PurrNet.Cheetah.CSharp
                         : "Math.Mul(" + Expression(b.Left) + ", " + Expression(b.Right) + ")";
                 case BinaryExpressionSyntax b when b.IsKind(SyntaxKind.MultiplyExpression) && model.GetSymbolInfo(b).Symbol is IMethodSymbol basisMul
                     && IsGodot(basisMul.ContainingType) && basisMul.ContainingType.Name == "Basis" && basisMul.Parameters.Length == 2 && basisMul.Parameters[1].Type.Name == "Vector3":
-                    return GodotBasisTimes(b.Left, b.Right) ?? "Math.Rotate(" + Expression(b.Left) + ", " + Expression(b.Right) + ")";
+                    return GodotBasisTimes(b.Left, b.Right)
+                        ?? (GodotBasisTurn(b.Left) is string turned ? "Math.Rotate(" + turned : "Math.Mul(" + Expression(b.Left)) + ", " + Expression(b.Right) + ")";
+                case BinaryExpressionSyntax b when b.IsKind(SyntaxKind.MultiplyExpression) && model.GetSymbolInfo(b).Symbol is IMethodSymbol bases
+                    && IsGodot(bases.ContainingType) && bases.ContainingType.Name == "Basis" && bases.Parameters.Length == 2 && bases.Parameters[1].Type.Name == "Basis":
+                    return "Math.Mul(" + Expression(b.Left) + ", " + Expression(b.Right) + ")";
                 case BinaryExpressionSyntax b when b.IsKind(SyntaxKind.MultiplyExpression) && model.GetSymbolInfo(b).Symbol is IMethodSymbol tint
                     && IsUnity(tint.ContainingType) && tint.ContainingType.Name == "Color" && tint.Parameters.Length == 2 && tint.Parameters[1].Type.Name == "Vector4":
                     return Refused(b, "`Color * Vector4` isn't supported in simulated code. Use `color * new Color(v.x, v.y, v.z, v.w)`.");
@@ -215,6 +219,8 @@ namespace PurrNet.Cheetah.CSharp
                     return CoalesceAssignment(a);
                 case AssignmentExpressionSyntax a when MaskPartSet(a) is string part:
                     return part;
+                case AssignmentExpressionSyntax a when RectPartSet(a) is string moved:
+                    return moved;
                 case AssignmentExpressionSyntax a when MaskJoined(a) is string joined:
                     return joined;
                 // `tag = "Dead"` (Identity.Tags)
@@ -336,7 +342,7 @@ namespace PurrNet.Cheetah.CSharp
                         if (!IsPlace(el.Expression) || !Calm(el.Expression))
                             return RefuseAt(el, "PCS0551", $"Store `{Short(el.Expression)}` in a local before reading it from the end with `{el.ArgumentList}`.");
                         string from = Listed(el.Expression);
-                        return from + "[" + from + ".count - " + (Strip(back.Operand) is LiteralExpressionSyntax || Strip(back.Operand) is IdentifierNameSyntax ? Expression(back.Operand) : "(" + Expression(back.Operand) + ")") + "]";
+                        return from + "[" + from + (model.GetTypeInfo(el.Expression).Type is var measured && (IsText(measured) || IsBuilder(measured)) ? ".length" : ".count") + " - " + (Strip(back.Operand) is LiteralExpressionSyntax || Strip(back.Operand) is IdentifierNameSyntax ? Expression(back.Operand) : "(" + Expression(back.Operand) + ")") + "]";
                     }
                     return Expression(el.Expression) + "[" + string.Join(", ", el.ArgumentList.Arguments.Select(a => Expression(a.Expression))) + "]";
                 case PredefinedTypeSyntax t:
@@ -1091,6 +1097,10 @@ namespace PurrNet.Cheetah.CSharp
             // refusal under a cast was said twice (`(float)(aim?.magnitude ?? 0f)`)
             var held = Expression(cast.Expression);
             if (to == null || IsPhysicsMaterial2D(to))
+                return held;
+            // `(int)CollisionLayer`: Godot's layers, a `uint` in C#, are written as the int whose bits they are (GodotOwnProperty)
+            if (IsGodotHost && from?.SpecialType == SpecialType.System_UInt32 && to.SpecialType == SpecialType.System_Int32
+                && model.GetSymbolInfo(Strip(cast.Expression)).Symbol is IPropertySymbol { Name: "CollisionLayer" or "CollisionMask" } layers && IsGodot(layers.ContainingType))
                 return held;
             // `(int[])costs.Clone()`: C# has the copy as an object, and the copy is the value
             if (to is IArrayTypeSymbol && Strip(cast.Expression) is InvocationExpressionSyntax cloned && model.GetSymbolInfo(cloned).Symbol is IMethodSymbol clone

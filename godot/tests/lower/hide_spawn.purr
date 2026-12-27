@@ -9,7 +9,7 @@ component HideArena
 }
 
 [Each]
-event(PlayerJoined e) HideArena__on_joined(with HideArena)
+event(PlayerJoined e) HideArena__on_joined(with HideArena, World world)
 {
     HideArena body = Godot.Scenes.HideArena(0, out var body__position, out var body__rotation);
     mut VisibilityGroup body__group = default;
@@ -17,9 +17,8 @@ event(PlayerJoined e) HideArena__on_joined(with HideArena)
     Audience audience = Audience.Only(e.player);
     body__group = Visibility.CreateGroup(audience);
     body__grouped = true;
-    var body__ent = Godot.Scenes.SpawnHideArena(0, body__position, body__rotation, body, false, default);
+    var body__ent = Godot.Scenes.SpawnHideArenaUnder(world, this, 0, body__position, body__rotation, body, false, default);
     if (body__grouped) body__ent.PatchVisibility(Visibility { group = body__group });
-    body__ent.SetParent(this, false);
     HideArena other = Godot.Scenes.HideArena(0, out var other__position, out var other__rotation);
     mut VisibilityGroup other__group = default;
     mut bool other__grouped = false;
@@ -29,9 +28,8 @@ event(PlayerJoined e) HideArena__on_joined(with HideArena)
         other__group = Visibility.CreateGroup(later);
         other__grouped = true;
     }
-    var other__ent = Godot.Scenes.SpawnHideArena(0, other__position, other__rotation, other, false, default);
+    var other__ent = Godot.Scenes.SpawnHideArenaUnder(world, this, 0, other__position, other__rotation, other, false, default);
     if (other__grouped) other__ent.PatchVisibility(Visibility { group = other__group });
-    other__ent.SetParent(this, false);
 }
 
 event(EarlySpawned) FillMain(with Main)
@@ -62,6 +60,17 @@ namespace Godot.Scenes
         }
         Debug.Log($"Purr: no scene with a HideArena at its root is number {scene}: set the PackedScene in the Inspector");
         return default;
+    }
+    // Under another node, where that has it
+    Entity SpawnHideArenaUnder(World world, Entity above, int scene, float3 position, quaternion rotation, HideArena value, bool owned, PlayerID owner)
+    {
+        if (scene == 0)
+        {
+            var node = SpawnHideArena(scene, position, rotation, value, owned, owner);
+            if (world.Has<Transform>(above)) node.SetParent(above, false);
+            return node;
+        }
+        return SpawnHideArena(scene, position, rotation, value, owned, owner);
     }
 }
 

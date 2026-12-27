@@ -17,12 +17,16 @@ var shared := Shared.new()
 var cs_build: PurrBuildCSharp
 ## Project Settings > Cheetah > Host Migration: a player takes the match over when its host leaves
 const HOST_MIGRATION := "cheetah/host_migration"
+## Project Settings > Cheetah > Propagate Ownership: giving a node an owner gives it to the simulated nodes under it too
+const PROPAGATE_OWNERSHIP := "cheetah/propagate_ownership"
 ## Project Settings > Cheetah > Max Players: how many players a match holds (PurrLower.DEFAULT_MAX_PLAYERS by default)
 const MAX_PLAYERS := "cheetah/max_players"
 ## Project Settings > Cheetah > Timeout: seconds a silent player stays in the match (PurrLower.DEFAULT_TIMEOUT by default)
 const TIMEOUT := "cheetah/timeout"
 ## Project Settings > Cheetah > Max Rewind: historical collider query window in seconds (0 disables history)
 const MAX_REWIND := "cheetah/max_rewind"
+## Project Settings > Cheetah > Prediction: how clients keep up with the match, one of PurrLower.PREDICTIONS
+const PREDICTION := "cheetah/prediction"
 ## The autoload that runs the game (PurrRunner), and its script
 const AUTOLOAD := "Purr"
 const RUNNER := "res://addons/purr/runtime/purr_runner.gd"
@@ -498,9 +502,11 @@ func lower_project() -> PurrLower:
 	lower.gravity_2d = (ProjectSettings.get_setting("physics/2d/default_gravity_vector", Vector2.DOWN) as Vector2) * \
 		float(ProjectSettings.get_setting("physics/2d/default_gravity", 980.0))
 	lower.host_migration = ProjectSettings.get_setting(PurrBuild.HOST_MIGRATION, false)
+	lower.propagate_ownership = ProjectSettings.get_setting(PurrBuild.PROPAGATE_OWNERSHIP, true)
 	lower.max_players = maxi(int(ProjectSettings.get_setting(PurrBuild.MAX_PLAYERS, PurrLower.DEFAULT_MAX_PLAYERS)), 1)
 	lower.timeout = int(ProjectSettings.get_setting(PurrBuild.TIMEOUT, PurrLower.DEFAULT_TIMEOUT))
 	lower.max_rewind = float(ProjectSettings.get_setting(PurrBuild.MAX_REWIND, 0.0))
+	lower.prediction = int(ProjectSettings.get_setting(PurrBuild.PREDICTION, 0))
 	lower.events_scripts = _events_scripts(all)
 	if not _debug_inputs.is_empty():
 		for script in scripts + lower.events_scripts:
@@ -1319,6 +1325,8 @@ static func _body(node: Node) -> Dictionary:
 		var cb := node as CharacterBody3D
 		b = {
 			"type": "Character",
+			# Whether its script is a SimulatedCharacterBody3D, whose code moves it (its `rewind` is on no other CharacterBody3D)
+			"moved": (node.get("rewind") != null or node.get("Rewind") != null) and (node.get_script() as Script).get_instance_base_type() == &"CharacterBody3D",
 			"character": {
 				"velocity": cb.velocity,
 				"up": cb.up_direction.normalized() if cb.up_direction.length_squared() > 0.0 else Vector3.UP,

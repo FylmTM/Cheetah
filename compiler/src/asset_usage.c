@@ -734,6 +734,7 @@ bool program_simulation_digests(const program *prog, uint8_t out[32], const bool
     memcpy(&rewind, &prog->max_rewind, sizeof rewind);
     number(&w, rewind);
     number(&w, prog->host_migration);
+    number(&w, prog->owners_alone);
     number(&w, prog->delay_prediction);
     number(&w, prog->visibility_state != NULL);
     if (prog->visibility_state) { recipient_state_schema(&w); listener_wire(&w); }

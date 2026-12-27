@@ -1,0 +1,18 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Rig", "class": "Rig", "file": "Rig.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Rig_FixedUpdate", "method": "FixedUpdate", "kind": "simulate", "line": 12 }],
+      "commands": [],
+      "views": [{ "method": "Loosen", "kind": "view", "takes": [], "line": 15 }] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 8, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 11 }], "commands": [] }
+  ] }

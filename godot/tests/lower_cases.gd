@@ -140,7 +140,7 @@ func _join(player: int) -> void:
 		var rot := "0.5" if flat else "quaternion(0.0, 1.0, 0.0, 0.0)"
 		if not spawn.text.contains("position = %s;" % pos) or not spawn.text.contains("rotation = %s;" % rot) \
 				or not spawn.text.contains("out mut var room__position, out var room__rotation") \
-				or not spawn.text.contains("SpawnRoom(0, room__position, room__rotation,") or not spawn.text.contains("room__ent.SetParent(this, false)"):
+				or not spawn.text.contains("SpawnRoomUnder(world, this, 0, room__position, room__rotation,"):
 			failed += 1
 			printerr("FAIL packed root pose (%s): %s %s" % [pos, spawn.errors, spawn.text.left(1200)])
 	cases += 1
@@ -159,6 +159,17 @@ func _join(player: int) -> void:
 			% on.text.get_slice("\n", 1))
 	else:
 		print("ok   host migration, on and off")
+	# So is whether an owner is its children's too (Propagate Ownership, cheetah/propagate_ownership), on by default
+	var alone := PurrLower.new()
+	alone.set("propagate_ownership", false)
+	alone.lower(stick, [], actions, "Test")
+	cases += 1
+	if "propagateOwnership" in off.text or not "propagateOwnership = false;" in alone.text.get_slice("\n", 1):
+		failed += 1
+		printerr("FAIL propagate ownership: the game's settings should say propagateOwnership = false only when it's off: off, '%s'"
+			% alone.text.get_slice("\n", 1))
+	else:
+		print("ok   propagate ownership, on and off")
 	# The inherited tick still runs on the base system when no override or copy is needed.
 	var ordered := PurrLower.new()
 	ordered.lower([{"path": "res://skater.gd", "text": """class_name Skater
@@ -258,6 +269,19 @@ func make_car() -> void:
 			% rw.text.get_slice("\n", 1))
 	else:
 		print("ok   max rewind, on and off")
+	# Prediction (Project Settings > Cheetah > Prediction, cheetah/prediction) is the game's setting
+	var modes := PackedStringArray()
+	for which in 3:
+		var keeps := PurrLower.new()
+		keeps.set("prediction", which)
+		keeps.lower(stick, [], actions, "Test")
+		modes.append(keeps.text.get_slice("\n", 1))
+	cases += 1
+	if "prediction" in modes[0] or not " prediction = Prediction.Delay;" in modes[1] or not " prediction = Prediction.Owned;" in modes[2]:
+		failed += 1
+		printerr("FAIL prediction: the game's settings should say it only when it isn't Rollback: '%s'" % "', '".join(modes))
+	else:
+		print("ok   prediction, the default and the others")
 	# Timeout (Project Settings > Cheetah > Timeout, cheetah/timeout) is the game's setting
 	var waits := PurrLower.new()
 	waits.set("timeout", 12)

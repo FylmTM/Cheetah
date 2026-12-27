@@ -1226,6 +1226,14 @@ static partial class Program
         run++;
         if (!BehaviorTreeViews(GodotReferences())) failed++;
         run++;
+        string kept = GodotKeptLines(GodotReferences());
+        Console.WriteLine((kept == null ? "ok     " : "FAILED ") + "godot-kept-lines");
+        if (kept != null)
+        {
+            Console.Error.WriteLine("  " + kept);
+            failed++;
+        }
+        run++;
         string body = GodotBodyEdit();
         Console.WriteLine((body == null ? "ok     " : "FAILED ") + "godot-body-edit");
         if (body != null)
@@ -1348,6 +1356,48 @@ public partial class DispatchUnit : SimulatedIdentity
         if ((int)type.GetField("Flashes").GetValue(unit) != 111) return fail("expected each callback once");
         Console.WriteLine("ok     behavior-tree-views");
         return true;
+    }
+
+    // An event only plain C# hears, raised with a field outside an `if` (a health bar's): its line follows the field, and
+    // the part that has it is compiled with Godot's API and asked as Godot's runner asks (PurrGodotBridge.ShowKept)
+    static string GodotKeptLines(IEnumerable<MetadataReference> references)
+    {
+        const string source = @"using System;
+using PurrNet.Cheetah;
+public partial class Fighter : SimulatedIdentity
+{
+    public event Action<int> HpChanged;
+    public int Hp = 3;
+    [Simulate] void Heal() { Hp++; HpChanged?.Invoke(Hp); }
+}
+public class Bar
+{
+    public int Shown, Times;
+    public Bar(Fighter fighter) => fighter.HpChanged += hp => { Shown = hp; Times++; };
+}";
+        Compilation game = CSharpCompilation.Create("Kept", new[] { CSharpSyntaxTree.ParseText(source, path: "Fighter.cs") },
+            references, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        CSharpGeneratorDriver.Create(new Generator().AsSourceGenerator()).RunGeneratorsAndUpdateCompilation(game, out game, out _);
+        using var bytes = new MemoryStream();
+        var emitted = game.Emit(bytes);
+        if (!emitted.Success) return string.Join("\n", emitted.Diagnostics);
+        var result = Lowerer.Lower(game);
+        if (result.Failed) return string.Join("\n", result.Diagnostics.Select(d => d.Message));
+        var assembly = System.Reflection.Assembly.Load(bytes.ToArray());
+        var type = assembly.GetType("Fighter");
+        var fighter = Activator.CreateInstance(type);
+        var bar = Activator.CreateInstance(assembly.GetType("Bar"), fighter);
+        var show = type.GetInterface("PurrNet.Cheetah.IShownKept")?.GetMethod("PurrShow");
+        if (show == null) return "Fighter has no lines that follow its fields";
+        int read(string field) => (int)assembly.GetType("Bar").GetField(field).GetValue(bar);
+        void frame(bool first) => show.Invoke(fighter, new object[] { first });
+        frame(true);
+        if (read("Times") != 1 || read("Shown") != 3) return "The first frame didn't show Hp";
+        frame(false);
+        if (read("Times") != 1) return "A frame that changed nothing raised the event";
+        type.GetField("Hp").SetValue(fighter, 5);
+        frame(false);
+        return read("Times") == 2 && read("Shown") == 5 ? null : "A changed Hp didn't raise the event";
     }
 
     // A FindAll row has Ball, and the call is for its entity: the function is given the body alone, whose Edit is purrc's

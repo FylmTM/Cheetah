@@ -35,6 +35,13 @@ PCS0553 `Instantiate(prefab)` spawns a simulated prefab (`Target` is a simulated
 PCS0553 `Instantiate(spawned)` spawns a simulated prefab (simulated code spawns `spawned`), which a [View] can't do >> [Simulate]
 PCS0553 `Instantiate(gameObject)` spawns a simulated prefab (`gameObject` is a simulated object), which an [On<T>, Local] method can't do >> [Simulate]
 
+# The match's object destroyed
+PCS0553 `Destroy(gameObject)` destroys this entity, which a [View] can't do >> [Simulate]
+PCS0553 `Destroy(other.gameObject)` destroys `other`'s entity, which a [View] can't do >> [Simulate]
+PCS0553 `Destroy(this)` destroys this `Lamp`, which an [On<T>, Local] method can't do >> [Simulate]
+PCS0553 `Destroy(gameObject, 1f)` destroys this entity, which an [OnChanged, Local] method can't do >> [Simulate]
+PCS0506 `Gone` destroys a simulated object (`Destroy(gameObject)`, Lamp.cs line >> which a [View] can't do
+
 # A write through a reference names the field written, not the reference
 PCS0506 `hp` is simulation state, and a [View] can't change it. Change it in a [Simulate], [On<T>] or [Command] method. If `hp` is only for display, mark it [Local].
 

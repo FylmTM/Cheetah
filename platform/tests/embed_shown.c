@@ -547,6 +547,45 @@ PURR_TEST(embed_shown_among_many_others)
     for (uint32_t game = 21; game <= 28; game++) PURR_REQUIRE(play(game, 700, game % 2 ? PURR_SHOWN_PLACES | PURR_SHOWN_LOCAL : 0));
 }
 
+// A game with nothing a program shows (its match is data alone) follows no class: no entity comes, and nothing fails.
+// Following some later shows them
+PURR_TEST(embed_shown_follows_nothing)
+{
+    PURR_REQUIRE(begin(31, 40));
+    purr_shown *s = purr_shown_new();
+    purr_packet raw = {0};
+    purr_view_packet packet;
+    purr_shown_changes now;
+    purr_shown_class classes[8];
+    write_packet(&raw, &builds[0], 0);
+    PURR_REQUIRE(purr_shown_open(s, &packet, raw.bytes, raw.size, NULL, 0));
+    PURR_REQUIRE(!purr_shown_changes_of(s, builds[0].schema, &packet, &now)); // Nothing was said of what to follow
+    PURR_REQUIRE(purr_shown_follow(s, builds[0].schema, NULL, 0, PURR_SHOWN_LOCAL));
+    for (uint32_t frame = 1; frame < 20; frame++) {
+        step(20);
+        write_packet(&raw, &builds[0], frame);
+        PURR_REQUIRE(purr_shown_open(s, &packet, raw.bytes, raw.size, NULL, 0));
+        PURR_REQUIRE(purr_shown_changes_of(s, builds[0].schema, &packet, &now));
+        PURR_REQUIRE(!now.came_count && !now.gone_count && !now.moved_count && !now.owned_count && !now.parented_count);
+    }
+    purr_shown_follow(s, builds[0].schema, classes, follow(&builds[0], classes, false), PURR_SHOWN_LOCAL);
+    write_packet(&raw, &builds[0], 20);
+    PURR_REQUIRE(purr_shown_open(s, &packet, raw.bytes, raw.size, NULL, 0));
+    PURR_REQUIRE(purr_shown_changes_of(s, builds[0].schema, &packet, &now));
+    PURR_REQUIRE(now.came_count > 0);
+    // And none again, as a hot reload that takes out the last of them says: what was shown goes, by no class
+    const uint32_t came = now.came_count;
+    for (uint32_t i = 0; i < came; i++) purr_shown_hold(s, now.came[i]);
+    PURR_REQUIRE(purr_shown_follow(s, builds[0].schema, NULL, 0, PURR_SHOWN_LOCAL));
+    write_packet(&raw, &builds[0], 21);
+    PURR_REQUIRE(purr_shown_open(s, &packet, raw.bytes, raw.size, NULL, 0));
+    PURR_REQUIRE(purr_shown_changes_of(s, builds[0].schema, &packet, &now));
+    PURR_REQUIRE(now.gone_count == came && !now.came_count);
+    for (uint32_t i = 0; i < now.gone_count; i++) PURR_REQUIRE(now.shown[now.gone[i]].class_index == PURR_PACKET_NONE);
+    purr_shown_free(s);
+    end(&raw);
+}
+
 // ---------------------------------------------------------------------------
 // The same as one block of bytes, to a program that reads nothing else. It places an entity by its body, else by its
 // Transform, of which it wants two of the three numbers

@@ -1,0 +1,44 @@
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using PurrNet.Cheetah;
+
+// Ordinary C# a game writes: the last character of a text, a part of a Rect2, a list's first by an order
+public partial class Forms : SimulatedIdentity
+{
+    public List<string> Names = new List<string>();
+    public string First = "";
+    public string Text = "abc";
+    public char Last;
+    public Rect2 Area;
+    public Rect2[] Areas = new Rect2[3];
+    public bool Done;
+
+    [Simulate]
+    void Read()
+    {
+        First = Names.OrderBy(n => n).FirstOrDefault() ?? "";
+        if (Text.Length > 0) Last = Text[^1];
+        Text = Names.FirstOrDefault() ?? string.Empty;
+        var built = new System.Text.StringBuilder();
+        built.Append(First);
+        if (built.Length > 0) Last = built[^1];
+    }
+
+    [Simulate]
+    void Parts()
+    {
+        Area.Position = new Vector2(1f, 2f);
+        Area.Size += new Vector2(1f, 0f);
+        Area.End = Vector2.One;
+        Areas[1].Position = Area.End;
+        Areas[1].Size += Vector2.One;
+    }
+
+    [On<Events.Spawned>]
+    async void Waits()
+    {
+        await ToSignal(GetTree().CreateTimer(0.5), SceneTreeTimer.SignalName.Timeout);
+        Done = true;
+    }
+}

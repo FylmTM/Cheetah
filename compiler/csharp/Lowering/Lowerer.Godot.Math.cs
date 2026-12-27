@@ -287,13 +287,8 @@ namespace PurrNet.Cheetah.CSharp
             if (type == "Vector2" && method.IsStatic && name == "FromAngle")
                 return "Godot.FromAngle(" + Expression(call.ArgumentList.Arguments[0].Expression) + ")";
 
-            if (type == "Basis" && method.IsStatic && name == "LookingAt")
-            {
-                var args = call.ArgumentList.Arguments.Select(a => Expression(a.Expression)).ToList();
-                string dir = args[0];
-                string up = args.Count >= 2 ? args[1] : "float3(0, 1, 0)";
-                return "Godot.LookingAt(" + dir + ", " + up + ")";
-            }
+            if (type == "Basis" && GodotBasisTurn(call) is string looking)
+                return "float3x3(" + looking + ")";
 
             if (!method.IsStatic && call.Expression is MemberAccessExpressionSyntax ma)
             {
@@ -346,7 +341,7 @@ namespace PurrNet.Cheetah.CSharp
                         break;
                     case "Basis":
                         if (name == "GetRotationQuaternion")
-                            return recv;
+                            return GodotBasisQuaternion(ma.Expression);
                         break;
                     case "Rect2":
                         if (name == "GetCenter")
@@ -368,8 +363,55 @@ namespace PurrNet.Cheetah.CSharp
             if (name == "AddSibling" || name == "AddChild")
                 return GodotUnfinishedSpawn(call, name);
 
+            if (type is "Node3D" or "Node2D" && GodotMoveAdvice(name, type == "Node2D") is string instead)
+                return Refused(call, $"`{name}` isn't supported in simulated code. Write `{instead}` instead.");
             return Refused(call, $"`Godot.{type}.{name}()` isn't supported in simulated code. Use `PurrNet.Cheetah.Math`, or move this to `[View]` or `View(() => ...)`.");
         }
+
+        // What simulated code sets where Godot's own code calls a method that moves or turns a node. Null for any other method
+        static string GodotMoveAdvice(string name, bool flat) => name switch
+        {
+            "LookAt" => flat ? "Rotation = Mathf.Atan2(target.Y - Position.Y, target.X - Position.X);" : "Quaternion = new Quaternion(Basis.LookingAt(target - Position));",
+            "LookAtFromPosition" => "Position = from; Quaternion = new Quaternion(Basis.LookingAt(target - from));",
+            "Rotate" when flat => "Rotation += angle;",
+            "Rotate" or "GlobalRotate" => "Quaternion = new Quaternion(axis, angle) * Quaternion;",
+            "RotateObjectLocal" => "Quaternion *= new Quaternion(axis, angle);",
+            "RotateX" => "Quaternion = new Quaternion(Vector3.Right, angle) * Quaternion;",
+            "RotateY" => "Quaternion = new Quaternion(Vector3.Up, angle) * Quaternion;",
+            "RotateZ" => "Quaternion = new Quaternion(Vector3.Back, angle) * Quaternion;",
+            "Translate" when flat => "Position += offset;",
+            "Translate" or "TranslateObjectLocal" => "Position += Quaternion * offset;",
+            "GlobalTranslate" => "GlobalPosition += offset;",
+            _ => null,
+        };
+
+        // The rotation of a basis made where it is used (`new Basis(axis, angle)`, `new Basis(turn)`, `Basis.LookingAt(way)`), whose
+        // three columns nothing then needs. Null for any other: a kept one, or one of three axes, is its columns
+        string GodotBasisTurn(ExpressionSyntax basis)
+        {
+            var made = Strip(basis);
+            if (!(model.GetTypeInfo(made).Type is INamedTypeSymbol type) || !IsGodot(type) || type.Name != "Basis")
+                return null;
+            switch (made)
+            {
+                case BaseObjectCreationExpressionSyntax creation when creation.ArgumentList?.Arguments.Count == 1:
+                    return Expression(creation.ArgumentList.Arguments[0].Expression);
+                case BaseObjectCreationExpressionSyntax creation when creation.ArgumentList?.Arguments.Count == 2:
+                    return "quaternion.AxisAngle(" + Expression(creation.ArgumentList.Arguments[0].Expression) + ", " + Expression(creation.ArgumentList.Arguments[1].Expression) + ")";
+                case InvocationExpressionSyntax call when model.GetSymbolInfo(call).Symbol is IMethodSymbol { Name: "LookingAt", IsStatic: true }:
+                    var given = call.ArgumentList.Arguments;
+                    return "Godot.LookingAt(" + Expression(given[0].Expression) + ", " + (given.Count >= 2 ? Expression(given[1].Expression) : "float3(0, 1, 0)") + ")";
+                case MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "Identity" } } }:
+                    return "quaternion.identity";
+            }
+            return null;
+        }
+
+        // Any basis as a rotation: one made there, a node's own, or one a field or a local has, by its columns
+        string GodotBasisQuaternion(ExpressionSyntax basis) =>
+            GodotBasisTurn(basis)
+            ?? (GodotBasisOf(basis, out var node, out bool global) ? (global ? GodotWorldRotationExpr(node, basis) : GodotRotationExpr(node, basis)) : null)
+            ?? "quaternion(" + Expression(basis) + ")";
 
         string GodotCreation(BaseObjectCreationExpressionSyntax creation, INamedTypeSymbol type)
         {
@@ -394,15 +436,15 @@ namespace PurrNet.Cheetah.CSharp
                 case "Quaternion":
                     // `new Quaternion(Basis.LookingAt(dir))` -> Godot.LookingAt(dir, up)
                     if (args.Count == 1 && model.GetTypeInfo(args[0].Expression).Type is INamedTypeSymbol b && b.Name == "Basis" && IsGodot(b))
-                        return given[0];
+                        return GodotBasisQuaternion(args[0].Expression);
                     if (args.Count == 2)
                         return "quaternion.AxisAngle(" + given[0] + ", " + given[1] + ")";
                     if (args.Count == 4)
                         return "quaternion(" + string.Join(", ", given) + ")";
                     return "quaternion.identity";
                 case "Basis":
-                    if (args.Count == 1)
-                        return given[0];
+                    if (GodotBasisTurn(creation) is string turn)
+                        return "float3x3(" + turn + ")";
                     return "float3x3(" + string.Join(", ", given) + ")";
             }
             return null;

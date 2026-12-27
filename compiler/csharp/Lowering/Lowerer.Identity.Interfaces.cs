@@ -326,10 +326,72 @@ namespace PurrNet.Cheetah.CSharp
             return IsIdentity(tested) ? "Entity<" + ComponentName(tested) + ">(" + entity + ")" : entity;
         }
 
-        // A test from an interface to a class or another interface, or from a class to an interface.
+        // What `named` of `e is IDamageable named` stands for wherever it's used: `entity`, where that names the same node for
+        // the rest of the method. Where it may not (`other = this;` after it, a field a call may set, `units[next++]`), or
+        // `named` is set itself, a local of its own, made before the `if` that tests it first. Refused elsewhere
+        string TestedKept(SyntaxNode at, ExpressionSyntax e, INamedTypeSymbol tested, ILocalSymbol named, string entity)
+        {
+            bool set = IsSetIn(at, named);
+            if (!set && StaysTheSame(e))
+                return entity;
+            // ...or a field nothing here sets, where the name is used once
+            if (!set && Strip(e) is ExpressionSyntax place && model.GetSymbolInfo(place).Symbol is IFieldSymbol field && Calm(place) && !IsSetIn(at, field)
+                && at.Ancestors().OfType<MemberDeclarationSyntax>().First().Under<IdentifierNameSyntax>().Count(id => Same(model.GetSymbolInfo(id).Symbol, named)) < 2)
+                return entity;
+            if (aheadIn is ExpressionSyntax condition && condition.Parent is IfStatementSyntax first && first.Parent is not ElseClauseSyntax && ComesFirst(at, condition))
+            {
+                string name = IsLanguages(named.Name) ? Fresh(named.Name) : named.Name;
+                code.Taken.Add(name);
+                testedKept.Add(named);
+                ahead.Add((set ? "mut Entity " : "Entity ") + name + " = " + entity + ";");
+                return name;
+            }
+            return RefuseAt(at, "PCS0534", set
+                ? $"`{named.Name}` is another name for `{Short(e)}` here, so it can't be set. Copy it to a local first: `var target = {named.Name};`."
+                : $"`{Short(e)}` may be another node by the time `{named.Name}` is used. Keep it in a local that isn't changed: `var tested = {Short(e)};`, then `tested is {tested.Name} {named.Name}`.");
+        }
+
+        // The names that have a local of their own
+        readonly HashSet<ISymbol> testedKept = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
+
+        // Whether `at` is what `condition` works out first, whatever the rest of it is
+        static bool ComesFirst(SyntaxNode at, SyntaxNode condition)
+        {
+            for (; at != condition; at = at.Parent)
+                if (!(at.Parent is ParenthesizedExpressionSyntax || at.Parent is BinaryExpressionSyntax both && both.Left == at || at.Parent is PrefixUnaryExpressionSyntax not && not.IsKind(SyntaxKind.LogicalNotExpression)))
+                    return false;
+            return true;
+        }
+
+        // Whether an expression names the same node for the rest of the method: a local or a parameter nothing sets, or what
+        // the event a handler is given says (`touched.Other`), which can't change
+        bool StaysTheSame(ExpressionSyntax e)
+        {
+            e = Strip(e);
+            if (e is ThisExpressionSyntax)
+                return true;
+            if (e is MemberAccessExpressionSyntax m && model.GetSymbolInfo(m).Symbol is IFieldSymbol && model.GetSymbolInfo(Strip(m.Expression)).Symbol is IParameterSymbol given && IsEvent(given.Type))
+                return !IsSetIn(e, given);
+            var holder = model.GetSymbolInfo(e).Symbol;
+            if (!(e is IdentifierNameSyntax) || !(holder is ILocalSymbol { IsRef: false } or IParameterSymbol { RefKind: RefKind.None or RefKind.In }) || IsSetIn(e, holder))
+                return false;
+            // A name for something else is as steady as that is: `var o` of a `case`, and what another test named
+            return testedKept.Contains(holder) || (code.Given.TryGetValue(holder, out var named) ? StaysTheSame(named) : !borrows.ContainsKey(holder));
+        }
+
+        // Whether the member `at` is in sets `holder` (`target = null;`, `other.Target = this;`), or takes a `ref` to it
+        bool IsSetIn(SyntaxNode at, ISymbol holder)
+        {
+            var member = at.Ancestors().OfType<MemberDeclarationSyntax>().First();
+            return Writes(member).Concat(member.Under<RefExpressionSyntax>().Select(taken => taken.Expression))
+                .Any(place => Same(model.GetSymbolInfo(Strip(place)).Symbol, holder));
+        }
+
+        // A test from an interface to a class or another interface, or from a class to an interface. Godot's own node
+        // (`touched.Other`, a `Node3D`) is an entity of any class, as a value of an interface is
         bool Between(ITypeSymbol from, INamedTypeSymbol tested, out bool fromInterface)
         {
-            fromInterface = IsSimulatedInterface(from);
+            fromInterface = IsSimulatedInterface(from) || IsGodotEntityNode(from) && IsSimulatedInterface(tested);
             return fromInterface && (IsIdentity(tested) || IsSimulatedInterface(tested)) || IsSimulatedInterface(tested) && IsIdentity(from);
         }
 
@@ -353,7 +415,10 @@ namespace PurrNet.Cheetah.CSharp
             string entity = EntityText(e);
             bool toInterface = IsSimulatedInterface(tested);
             if (named != null)
+            {
+                entity = TestedKept(at, e, tested, named, entity);
                 borrows[named] = toInterface ? entity : "Entity<" + ComponentName(tested) + ">(" + entity + ")";
+            }
             // A class that implements the interface: whether there is one
             if (!fromInterface && from.AllInterfaces.Any(i => Same(i.OriginalDefinition, tested.OriginalDefinition)))
                 return IsThere(e, !negated);
@@ -373,6 +438,8 @@ namespace PurrNet.Cheetah.CSharp
                 return RefuseAt(call, "PCS0513", $"`{member.Name}` needs {An(type.Name)} to call it on, like `target.{member.Name}(...)`.");
             if (ImplementationRefused(call, type, member) is string refused)
                 return refused;
+            if (JustMade(new Held { Kind = Hold.Reference, Entity = receiver }, call))
+                return "default";
             var d = InterfaceDispatcherOf(member);
             MovedThrough(call, d, member.Name, receiver, false);
             return CalledAt(Dispatched(d) + "(" + string.Join(", ", CallArguments(call, method, d)) + ")", EntityText(receiver), call);
@@ -388,6 +455,8 @@ namespace PurrNet.Cheetah.CSharp
                 return RefuseAt(m, "PCS0522", $"`{member.Name}` can't be read, because it has no `get`. Add one.");
             if (ImplementationRefused(m, type, member) is string refused)
                 return refused;
+            if (JustMade(new Held { Kind = Hold.Reference, Entity = m.Expression }, m))
+                return "default";
             var d = InterfacePropertyOf(member);
             var of = SpaceOf(member);
             return "(" + DispatchedRead(d) + " at " + EntityText(m.Expression) + ")";

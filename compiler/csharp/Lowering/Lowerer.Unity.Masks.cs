@@ -274,6 +274,47 @@ namespace PurrNet.Cheetah.CSharp
             return target + " = " + JoinFunction(join, a.OperatorToken.Text.Substring(0, 1), n) + "(" + target + ", " + Expression(a.Right) + ")";
         }
 
+        // `area.position = corner;`, `Area.Size += step;`: a Rect's numbers are its x, y, width and height, so a part of it that
+        // is two of them is written by a function. Null for any other assignment
+        string RectPartSet(AssignmentExpressionSyntax a)
+        {
+            if (!(Strip(a.Left) is MemberAccessExpressionSyntax part) || !(model.GetTypeInfo(part.Expression).Type is INamedTypeSymbol type)
+                || !(IsUnity(type) && type.Name == "Rect" || IsGodot(type) && type.Name == "Rect2"))
+                return null;
+            string name = part.Name.Identifier.ValueText.ToLowerInvariant(), set = name switch
+            {
+                "position" => "rect.x = to.x; rect.y = to.y;",
+                "size" => "rect.width = to.x; rect.height = to.y;",
+                "center" => "rect.x = to.x - rect.width * 0.5; rect.y = to.y - rect.height * 0.5;",
+                "end" => "rect.width = to.x - rect.x; rect.height = to.y - rect.y;",
+                _ => null,
+            };
+            if (set == null)
+                return null;
+            if (!AsStatement(a))
+                return Refused(a, $"Set `{part}` on its own line, then read it.");
+            bool whole = a.IsKind(SyntaxKind.SimpleAssignmentExpression);
+            if (!whole && !Calm(part.Expression))
+                return RefuseAt(part.Expression, "PCS0551", $"Store `{Short(part.Expression)}` in a local before changing its `{part.Name}`.");
+            // An array's element is put back whole, so it's written twice, and read before the value is worked out
+            bool element = part.Expression.DescendantNodesAndSelf().Any(at => at is ElementAccessExpressionSyntax);
+            if (element && !Calm(part.Expression))
+                return RefuseAt(part.Expression, "PCS0551", $"Store `{Short(part.Expression)}` in a local before changing its `{part.Name}`.");
+            if (element && !Calm(a.Right))
+                return RefuseAt(a.Right, "PCS0551", $"Store `{Short(a.Right)}` in a local before setting `{Short(part)}` to it.");
+            string rect = Expression(part.Expression), to = Expression(a.Right);
+            Changes(a.Left, rect);
+            if (!whole)
+                to = Expression(part) + " " + a.OperatorToken.Text.TrimEnd('=') + " " + Operand(a.Right, to);
+            if (element)
+            {
+                string with = "RectWith" + Capitalize(name);
+                return rect + " = " + Use(with, $"Rect {with}(Rect was, float2 to) {{ mut var rect = was; {set} return rect; }}\n") + "(" + rect + ", " + to + ")";
+            }
+            string helper = "RectSet" + Capitalize(name);
+            return Use(helper, $"void {helper}(mut Rect rect, float2 to) {{ {set} }}\n") + "(" + rect + ", " + to + ")";
+        }
+
         // `mask.x = hit;`: a part set, 1 or 0. `&=`, `|=` and `^=` of a part are the ints'.
         string MaskPartSet(AssignmentExpressionSyntax a)
         {

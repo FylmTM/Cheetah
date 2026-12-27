@@ -1,0 +1,3 @@
+// expect: propagateOwnership must be true or false
+settings { propagateOwnership = !false; }
+scene Main { }

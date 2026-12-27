@@ -1,0 +1,120 @@
+// An owner given to an entity is its children's too, at any depth, and taken from them with it. Each entity's owner is
+// written down as a number: 0 for none, and otherwise the player's index and one.
+
+component Body { }
+component Part { int id; }
+component Tool { int id; } // Only ever on its own: it is under nothing
+
+singleton Step { int at; }
+
+singleton Tree
+{
+    Entity player;
+    Entity rack;
+    Entity before; // Put under the rack before it's given an owner
+    Entity after;  // ...and after
+    Entity tool;
+    int born;       // The owners the player's parts had as they were spawned, a digit each
+    int bornBelow;  // What the root saw its first child have
+}
+
+singleton Seen
+{
+    int player;
+    int hand;
+    int grip;
+    int model;
+    int tip;
+    int lent;
+    int rack;
+    int shelf;
+    int box;
+    int frame;
+    int before;
+    int after;
+}
+
+scene Main { }
+
+int Whose(World world, Entity e)
+{
+    if (!world.Has<Owner>(e)) return 0;
+    for (int i = 0; i < 8; i++)
+    {
+        if (world.Get<Owner>(e).player == PlayerID(i)) return i + 1;
+    }
+    return 9; // An Owner, of no player
+}
+
+event(EarlySpawned) Setup(with Main, mut Tree tree)
+{
+    tree.player = Spawn(Player, Owner { player = PlayerID(1) });
+    tree.rack = Spawn(Rack);
+    tree.before = Spawn(Part { id = 7 });
+    tree.before.SetParent(tree.rack, false);
+    tree.after = Spawn(Part { id = 8 });
+    tree.tool = Spawn(Tool, Owner { player = PlayerID(1) });
+}
+
+event(EarlySpawned) RootBorn(with Body, mut Tree tree, World world)
+{
+    for (var child = world.FirstChild(this); child != default; child = world.NextSibling(child))
+    {
+        if (world.Has<Part>(child) && world.Get<Part>(child).id == 1 && tree.bornBelow == 0) tree.bornBelow = Whose(world, child);
+    }
+}
+
+event(EarlySpawned) PartBorn(Part part, mut Tree tree, World world)
+{
+    if (part.id <= 4) tree.born = tree.born * 10 + Whose(world, this);
+}
+
+system Change(Step step, Tree tree, World world)
+{
+    switch (step.at)
+    {
+        case 1: tree.rack.Add(Owner { player = PlayerID(0) }); break;
+        case 2: tree.after.SetParent(tree.rack, false); break;
+        case 3: tree.rack.Add(Owner { player = PlayerID(2) }); break; // Another's: everything under it with it
+        case 4:
+            for (var child = world.FirstChild(tree.rack); child != default; child = world.NextSibling(child))
+            {
+                if (world.Has<Part>(child) && world.Get<Part>(child).id == 1) child.Add(Owner { player = PlayerID(3) });
+            }
+            break;
+        case 5: tree.rack.Remove(Owner); break; // Those that are another player's stay so
+        case 6: tree.player.Remove(Owner); break;
+    }
+}
+
+system Look(Tree tree, mut Seen seen, World world)
+{
+    seen.player = Whose(world, tree.player);
+    seen.rack = Whose(world, tree.rack);
+    seen.before = Whose(world, tree.before);
+    seen.after = Whose(world, tree.after);
+    for (var child = world.FirstChild(tree.player); child != default; child = world.NextSibling(child))
+    {
+        var has = Whose(world, child);
+        if (!world.Has<Part>(child))
+        {
+            seen.model = has;
+            for (var tip = world.FirstChild(child); tip != default; tip = world.NextSibling(tip)) seen.tip = Whose(world, tip);
+        }
+        else if (world.Get<Part>(child).id == 4) seen.lent = has;
+        else
+        {
+            seen.hand = has;
+            for (var grip = world.FirstChild(child); grip != default; grip = world.NextSibling(grip)) seen.grip = Whose(world, grip);
+        }
+    }
+    for (var child = world.FirstChild(tree.rack); child != default; child = world.NextSibling(child))
+    {
+        if (!world.Has<Part>(child)) seen.frame = Whose(world, child);
+        else if (world.Get<Part>(child).id == 1)
+        {
+            seen.shelf = Whose(world, child);
+            for (var box = world.FirstChild(child); box != default; box = world.NextSibling(box)) seen.box = Whose(world, box);
+        }
+    }
+}

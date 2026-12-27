@@ -1,0 +1,88 @@
+// An owner is its children's too in a game near the limit of 1024 combinations of components: the children's owners
+// would take it past that, so Owner is a presence bit in the row instead (derive_archetypes). One child's only component
+// of the game's own is [Sparse] itself.
+
+component Body { }
+component Part { int id; }
+component Foot { int id; }
+[Sparse]
+component Glow { int id; }
+
+component Extra0 { int value; }
+component Extra1 { int value; }
+component Extra2 { int value; }
+component Extra3 { int value; }
+component Extra4 { int value; }
+component Extra5 { int value; }
+component Extra6 { int value; }
+
+singleton Step { int at; }
+singleton Tree { Entity spawned; Entity later; }
+singleton Seen { int spawned; int spawnedHand; int spawnedLamp; int later; int laterHand; int laterLamp; int unowned; }
+
+prefab Rig
+{
+    Body;
+    entity Hand { Part { id = 1 }; }
+    entity Lamp { Glow { id = 2 }; }
+    entity Leg { Foot { id = 3 }; }
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Tree tree)
+{
+    tree.spawned = Spawn(Rig, Owner { player = PlayerID(1) });
+    tree.later = Spawn(Rig);
+}
+
+// On an entity from a field: any of the match's, so each doubles the combinations
+system Extras(Step step, Tree tree)
+{
+    if (step.at != 9) return;
+    tree.later.Add(Extra0 { value = 0 });
+    tree.later.Add(Extra1 { value = 1 });
+    tree.later.Add(Extra2 { value = 2 });
+    tree.later.Add(Extra3 { value = 3 });
+    tree.later.Add(Extra4 { value = 4 });
+    tree.later.Add(Extra5 { value = 5 });
+    tree.later.Add(Extra6 { value = 6 });
+}
+
+system Give(Step step, with Body, without Owner)
+{
+    if (step.at == 1) this.Add(Owner { player = PlayerID(2) });
+}
+
+system Take(Step step, with Body, with Owner)
+{
+    if (step.at == 2) this.Add(Owner { player = PlayerID(0) });
+    if (step.at == 3) this.Remove(Owner);
+}
+
+int Whose(World world, Entity e)
+{
+    if (!world.Has<Owner>(e)) return 0;
+    for (int i = 0; i < 8; i++)
+    {
+        if (world.Get<Owner>(e).player == PlayerID(i)) return i + 1;
+    }
+    return 9;
+}
+
+system Look(Tree tree, mut Seen seen, World world)
+{
+    seen.spawned = Whose(world, tree.spawned);
+    seen.spawnedHand = Whose(world, world.FirstChild(tree.spawned));
+    seen.spawnedLamp = Whose(world, world.NextSibling(world.FirstChild(tree.spawned)));
+    seen.later = Whose(world, tree.later);
+    seen.laterHand = Whose(world, world.FirstChild(tree.later));
+    seen.laterLamp = Whose(world, world.NextSibling(world.FirstChild(tree.later)));
+    seen.unowned = 0;
+}
+
+[After(Look)]
+system Count(with Part, without Owner, mut Seen seen)
+{
+    seen.unowned += 1;
+}

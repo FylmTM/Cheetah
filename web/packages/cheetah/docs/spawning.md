@@ -112,6 +112,22 @@ export class Round extends Simulated {
   including in an instance `@local` event handler with or without `@verified`. In the simulation,
   compare `this.owner` with the command sender to check who may act.
 
+### Its children get the owner too
+
+An owner given to an object is given to the simulated objects under it as well, at any depth: a player's hands, their
+weapon, the turret on their tank. It's the same whether you give it as you spawn the object or later. So a child's own
+simulated code reads that player's input too, with nothing to write.
+
+- Giving the parent another owner gives it to every child, also to one you had given to somebody else. To have one
+  child differ, give it its own owner after the parent's.
+- Taking the parent's owner away takes it from the children of that same player. A child of another player keeps theirs.
+- What you put under an owned object **later** keeps the owner it has, or none, also when you spawn it there. Give it
+  one when you do, as when a player picks up a weapon.
+- A child gets an owner if it has simulated code of its own. One that is only a model or a collider needs none.
+
+To give each child its own owner instead, set `purr({ propagateOwnership: false })` in `vite.config.ts`
+([A game's settings](settings.md)).
+
 A player takes or hands back an object by sending a command: see [Commands](commands.md).
 
 ## Finding objects, and other objects' fields

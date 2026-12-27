@@ -522,7 +522,7 @@ func _scaled_root() -> void:
 	for path: String in texts:
 		scripts.append({"path": path, "text": texts[path]})
 	_case("a node under the scaled root of a scene code instantiates is as far from it as it's shown", _lower(_root([builder]), scripts),
-		["localPosition = position + rotation * float3(2.0, 6.0, 0.0)"])
+		["localScale = float3(2.0, 2.0, 2.0) }, value", "Transform { localPosition = float3(1.0, 3.0, 0.0), ", "part_0.SetParent(root, false);"])
 
 
 # A node mirrored by a negative scale has its shapes where they're shown: under a scaled node, and as a scene's root, which
