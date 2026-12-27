@@ -380,6 +380,24 @@ static void gen_held_rows_put(gen *g, const stmt *s)
     }
 }
 
+// The copy of `comp` a loop in a system's own body can change: what holds it is known there, so its row takes the lanes
+// from it by one test of the entity. (A call would have it kept in memory, written and read again at every row.) NULL
+// where something else may hold one too, or change it: found by purr_bindings then
+static const param *held_rows_param(gen *g, const decl *comp)
+{
+    const decl *sys = g->code;
+    if (g->routine || g->task || g->direct_lanes || !sys || sys->kind != DECL_SYSTEM || sys->is_async || comp_lanes(comp) > LANE_MASK_MOST
+        || stmt_writes_component(sys->body, comp)) return NULL;
+    const param *held = NULL;
+    for (int i = 0; i < sys->params.count; i++) {
+        const param *p = &sys->params.items[i];
+        if (p->type.kind != TY_COMPONENT || p->type.decl != comp || p->mode != PARAM_MUT) continue;
+        if (held || !p->rows_put) return NULL;
+        held = p;
+    }
+    return held;
+}
+
 // As a loop gets to a row, and after a statement of its steps that changes the copy: the row's, if it's the entity's own
 static void gen_held_row_own(gen *g, const stmt *s, const char *name, const unsigned which)
 {
@@ -391,14 +409,22 @@ static void gen_held_row_own(gen *g, const stmt *s, const char *name, const unsi
         const field *value = &row->fields.items[f++];
         const decl *d = p->type.decl;
         if (!(s->rows_own & which & 1u << i) || !comp_stored_count(g, d->index)) continue;
-        const lane_mask reads = loop_row_lanes(s, i);
-        line(g, &g->c, "if (purr_rows_own(purr_bindings, %s, %s.%s, %du)) { // The row of what the code runs for: as it is now", w, name,
+        lane_mask reads = loop_row_lanes(s, i);
+        const param *held = held_rows_param(g, d);
+        if (held) { // Those it writes: the others are the row's, as the loop read them
+            const lane_mask writes = written_lanes(g, g->code, d->index);
+            for (int k = 0; k < LANE_MASK_WORDS; k++) reads.w[k] &= writes.w[k];
+            line(g, &g->c, "if (purr_entity_equal(%s.%s, purr_this)) { // The row of what the code runs for: as it is now", name,
+                 field_cname(&row->fields.items[0]));
+        } else line(g, &g->c, "if (purr_rows_own(purr_bindings, %s, %s.%s, %du)) { // The row of what the code runs for: as it is now", w, name,
              field_cname(&row->fields.items[0]), d->index);
         const int lanes = comp_lanes(d), width = comp_width(d);
         for (int k = 0, run; k < lanes; k += run) {
             const bool read = lanes > LANE_MASK_MOST || lane_has(&reads, k);
             for (run = 1; k + run < lanes && (lanes > LANE_MASK_MOST || lane_has(&reads, k + run)) == read;) run++;
-            if (read) line(g, &g->c, "    purr_rows_take(%s, %s.%s, purr_comp_col_%s, %du, %du, %du, (uint8_t *)&%s.%s + %d);", w, name,
+            if (read && held) line(g, &g->c, "    memcpy((uint8_t *)&%s.%s + %d, (const uint8_t *)%s + %d, %d);", name, field_cname(value), k * width,
+                                   local_cname(g, held->name), k * width, run * width);
+            else if (read) line(g, &g->c, "    purr_rows_take(%s, %s.%s, purr_comp_col_%s, %du, %du, %du, (uint8_t *)&%s.%s + %d);", w, name,
                            field_cname(&row->fields.items[0]), type_cname(d), k, run, width, name, field_cname(value), k * width);
         }
         line(g, &g->c, "}");
