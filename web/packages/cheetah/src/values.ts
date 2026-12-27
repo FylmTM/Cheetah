@@ -299,6 +299,14 @@ function plainOf(read: FieldReader): Plain {
 }
 type RecordReader = (packet: FramePacket, view: DataView, at: number) => Record<string, unknown>;
 
+/** The plain classes the match keeps objects of, by their names in the game: what one read on the page is made from. */
+const plainClasses = new Map<string, object>();
+
+/** @internal What @purrnet/vite's build adds after a class whose objects the match keeps (`brain = new Machine()`): the page's have its methods. */
+export function bindPlain(type: { readonly prototype: object }, name: string): void {
+    plainClasses.set(name, type.prototype);
+}
+
 /** @internal The game's values, read and written by the schema. */
 export class Values {
     private readonly flags: ReadonlySet<string>;
@@ -384,14 +392,15 @@ export class Values {
         return offset ? (packet, view, at) => read(packet, view, at + offset) : read;
     }
 
-    /** What a record of `type` is made from, where it has fields the page isn't given; else null. */
+    /** What a record of `type` is made from, where it has fields the page isn't given or is a class's object; else null. */
     private holderOf(type: number): object | null {
         const { name, fields } = this.types[type]!;
         const unshown = fields.filter(f => !this.shown(f.shape));
-        if (!unshown.length) return null;
+        const plain = this.simulated ? plainClasses.get(name) : undefined;
+        if (!unshown.length) return plain ?? null;
         let holder = this.holders.get(type);
         if (!holder) {
-            this.holders.set(type, holder = Object.create(Object.prototype) as object);
+            this.holders.set(type, holder = Object.create(plain ?? Object.prototype) as object);
             for (const f of unshown) {
                 Object.defineProperty(holder, f.name, { get() { throw notGiven(name, f); } });
             }

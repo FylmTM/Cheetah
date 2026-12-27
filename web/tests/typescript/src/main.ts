@@ -7,6 +7,7 @@ import { Input, PurrError, Session, Vec2, Workers } from "@purrnet/cheetah";
 import { Simulation } from "@purrnet/three";
 import { game } from "./game/game.js";
 import { Aim, Ball, Board, Hit, overlay, Seat, seen, Spark, Stride } from "./ball.js";
+import { Thinker, thoughts } from "./thinker.js";
 import { Cat, Dog, Pet, petSeen, Puppy } from "./pets.js";
 
 declare const __TEST_DEV__: boolean;
@@ -62,6 +63,7 @@ sim.correctionSmoothing = 1;
 check("independent result survives starting a match", await pending === 14.25);
 const models: Group[] = [];
 let given: unknown = null;
+sim.models(Thinker, () => new Group());
 sim.models(Ball, (ball) => {
     given = ball;
     const model = new Group();
@@ -83,6 +85,15 @@ async function frames(what: string, until: () => boolean, most = 600) {
 try {
     await frames("the ball is spawned", () => sim.entities(Ball).length === 1);
     const ball = sim.entities(Ball)[0]!;
+    const thinker = sim.entities(Thinker)[0]!;
+    await frames("the match changed the objects of a plain class it keeps", () => thinker.ticks === 9 && thoughts.sent.length === 1);
+    check("a plain class's objects in the match: two fields, a list's and a Map's", thinker.swings === 5
+        && thinker.left.changes === 2 && thinker.right.changes === 1 && thinker.more[0]!.changes === 2 && thinker.named.get("gone")!.changes === 3,
+        JSON.stringify([thinker.swings, thinker.left, thinker.right, thinker.more, [...thinker.named]]));
+    check("the page reads them with their methods", thinker.left.said() === "left is calm after 2" && !thinker.right.cross
+        && thinker.more[0]!.said() === "first is calm after 2" && thinker.named.get("gone")!.said() === "kept is calm after 3", thinker.left.said());
+    check("so do a @view and a View(() => ...)", thoughts.shown === "left is calm after 2, right is calm after 1"
+        && thoughts.sent[0] === "left is calm after 2", JSON.stringify(thoughts));
     function press(code: string, extra: KeyboardEventInit = {}) {
         window.dispatchEvent(new KeyboardEvent("keydown", { code, key: code, bubbles: true, ...extra }));
     }
