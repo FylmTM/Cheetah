@@ -1,0 +1,495 @@
+settings
+{
+    title = "The names tests give, run";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    for (int form = 1; form <= Yard_Forms; form++)
+    {
+        var first = Spawn(Truck { load = form == 23 ? 23 : 0 }, Unit);
+        var second = Spawn(Truck, Unit);
+        Spawn(Yard { form = form, last = first, spare = second, first = first, second = second });
+    }
+}
+
+component Truck
+{
+    int load;
+    int hauls;
+    Entity<Unit> next;
+}
+
+[Tick]
+system Truck_Haul(mut Truck ownTruck, mut World world)
+{
+    if (ownTruck.hauls == 0) return;
+    var truck = Entity<Truck>(ownTruck.next);
+    if (world.Has<Truck>(truck))
+    {
+        ownTruck.next = default;
+        world.Edit<Truck>(truck, otherTruck)
+        {
+            otherTruck.load = ownTruck.hauls;
+        }
+    }
+    ownTruck.hauls = 0;
+}
+
+component Unit
+{
+    int health;
+}
+
+component Yard
+{
+    Entity<Unit> last;
+    Entity<Unit> spare;
+    Entity<Truck> first;
+    Entity<Truck> second;
+    List<Entity<Unit>> all = [];
+    int form;
+    int at;
+    int asked;
+    int ticks;
+}
+
+[Tick]
+system Yard_Play(mut Yard yard, mut World world)
+{
+    if (++yard.ticks != 3) return;
+    yard.all.Add(Entity<Unit>(yard.first));
+    yard.all.Add(Entity<Unit>(yard.second));
+    switch (yard.form)
+    {
+        case 1:
+            Yard_Field();
+            break;
+        case 2:
+            Yard_Local();
+            break;
+        case 3:
+            Yard_Called();
+            break;
+        case 4:
+            Yard_Left();
+            break;
+        case 5:
+            Yard_Later();
+            break;
+        case 6:
+            Yard_Otherwise();
+            break;
+        case 7:
+            Yard_Loop();
+            break;
+        case 8:
+            Yard_Steps();
+            break;
+        case 9:
+            Yard_Element();
+            break;
+        case 10:
+            Yard_Works();
+            break;
+        case 11:
+            Yard_Tried();
+            break;
+        case 12:
+            Yard_TriedFirst();
+            break;
+        case 13:
+            Yard_Whichever();
+            break;
+        case 14:
+            Yard_Paid();
+            break;
+        case 15:
+            Yard_PaidLater();
+            break;
+        case 16:
+            Yard_Within();
+            break;
+        case 17:
+            Yard_Answers();
+            break;
+        case 18:
+            Yard_Again();
+            break;
+        case 19:
+            Yard_Set();
+            break;
+        case 20:
+            Yard_SetInLoop();
+            break;
+        case 21:
+            Yard_PaidSet();
+            break;
+        case 22:
+            Yard_Hauls();
+            break;
+        case 23:
+            Yard_Before();
+            break;
+    }
+}
+
+const int Yard_Forms = 23;
+
+void Yard_Field() given (mut Yard yard, mut World world)
+{
+    var truck = Entity<Truck>(yard.last);
+    if (world.Has<Truck>(truck))
+    {
+        yard.last = yard.spare;
+        world.Edit<Truck>(truck, otherTruck)
+        {
+            otherTruck.load = yard.form;
+        }
+    }
+}
+
+void Yard_Local() given (mut Yard yard, mut World world)
+{
+    mut var other = yard.last;
+    var truck = Entity<Truck>(other);
+    if (world.Has<Truck>(truck))
+    {
+        other = yard.spare;
+        world.Edit<Truck>(truck, otherTruck)
+        {
+            otherTruck.load = yard.form;
+        }
+    }
+    if (other != yard.spare) yard.at = -1;
+}
+
+void Yard_Called() given (mut Yard yard, mut World world)
+{
+    var truck = Entity<Truck>(yard.last);
+    if (world.Has<Truck>(truck))
+    {
+        Yard_Swap();
+        world.Edit<Truck>(truck, otherTruck)
+        {
+            otherTruck.load = yard.form;
+        }
+    }
+}
+
+void Yard_Left() given (mut Yard yard, mut World world)
+{
+    var truck = Entity<Truck>(yard.last);
+    if (!world.Has<Truck>(truck)) return;
+    yard.last = yard.spare;
+    world.Edit<Truck>(truck, otherTruck)
+    {
+        otherTruck.load = yard.form;
+    }
+}
+
+void Yard_Later() given (mut Yard yard, mut World world)
+{
+    if (yard.form > 3 && UnityKept(Entity<Truck>(yard.last), out var truck) && world.Has<Truck>(truck))
+    {
+        yard.last = yard.spare;
+        world.Edit<Truck>(truck, otherTruck)
+        {
+            otherTruck.load = yard.form;
+        }
+    }
+}
+
+void Yard_Otherwise() given (mut Yard yard, mut World world)
+{
+    if (yard.form < 3) yard.at = -1;
+    else if (UnityKept(Entity<Truck>(yard.last), out var truck) && world.Has<Truck>(truck))
+    {
+        yard.last = yard.spare;
+        world.Edit<Truck>(truck, otherTruck)
+        {
+            otherTruck.load = yard.form;
+        }
+    }
+}
+
+void Yard_Loop() given (mut Yard yard, mut World world)
+{
+    while (UnityKept(Entity<Truck>(yard.last), out var truck) && world.Has<Truck>(truck))
+    {
+        yard.last = world.Get<Truck>(truck).next;
+        world.Edit<Truck>(truck, otherTruck)
+        {
+            otherTruck.load += yard.form;
+        }
+    }
+}
+
+void Yard_Steps() given (mut Yard yard, mut World world)
+{
+    var truck = Entity<Truck>(yard.all[yard.at++]);
+    if (world.Has<Truck>(truck))
+    {
+        world.Edit<Truck>(truck, otherTruck)
+        {
+            otherTruck.load = yard.form - 1;
+            otherTruck.load += yard.at;
+        }
+    }
+}
+
+void Yard_Element() given (mut Yard yard, mut World world)
+{
+    var truck = Entity<Truck>(yard.all[yard.at]);
+    if (world.Has<Truck>(truck))
+    {
+        yard.at++;
+        world.Edit<Truck>(truck, otherTruck)
+        {
+            otherTruck.load = yard.form;
+        }
+    }
+}
+
+void Yard_Works() given (mut Yard yard, mut World world)
+{
+    var truck = Entity<Truck>(Yard_Asks());
+    if (world.Has<Truck>(truck))
+    {
+        yard.last = yard.spare;
+        world.Edit<Truck>(truck, otherTruck)
+        {
+            otherTruck.load = yard.form - 1;
+            otherTruck.load += yard.asked;
+        }
+    }
+}
+
+void Yard_Tried() given (mut Yard yard, mut World world)
+{
+    var truck = Entity<Truck>(yard.last);
+    if (world.Has<Truck>(truck))
+    {
+        yard.last = yard.spare;
+        world.Edit<Truck>(truck, otherTruck)
+        {
+            otherTruck.load = yard.form;
+        }
+    }
+}
+
+void Yard_TriedFirst() given (mut Yard yard, mut World world)
+{
+    var truck = Entity<Truck>(yard.last);
+    yard.last = yard.spare;
+    world.Edit<Truck>(Maybe(truck), otherTruck)
+    {
+        otherTruck.load = yard.form;
+    }
+}
+
+void Yard_Whichever() given (mut Yard yard, mut World world)
+{
+    var unit = yard.last;
+    if (world.Has<Unit>(unit))
+    {
+        yard.last = yard.spare;
+        world.Edit<Unit>(unit, otherUnit)
+        {
+            otherUnit.health = yard.form;
+        }
+        var unitHealth = world.Get<Unit>(unit).health;
+        world.Edit<Truck>(yard.first, first)
+        {
+            if (unit == yard.first) first.load = unitHealth;
+        }
+    }
+}
+
+void Yard_Paid() given (mut Yard yard, mut World world)
+{
+    Entity paid = yard.last;
+    if (IPaid_has(paid, world))
+    {
+        Yard_Swap();
+        IPaid_Pay_any(yard.form) at paid;
+    }
+}
+
+void Yard_PaidLater() given (mut Yard yard, mut World world)
+{
+    if (yard.form > 3 && UnityKept<Entity>(yard.last, out var paid) && IPaid_has(paid, world))
+    {
+        yard.last = yard.spare;
+        IPaid_Pay_any(yard.form) at paid;
+    }
+}
+
+void Yard_Within() given (mut Yard yard, mut World world)
+{
+    var truck = Entity<Truck>(yard.last);
+    if (world.Has<Truck>(truck))
+    {
+        yard.last = yard.spare;
+        world.Edit<Truck>(truck, otherTruck)
+        {
+            Yard_Within_Loads(otherTruck);
+        }
+    }
+}
+
+void Yard_Answers() given (mut Yard yard, mut World world)
+{
+    if (Yard_Ready())
+    {
+        world.Edit<Truck>(yard.first, first)
+        {
+            first.load = yard.form;
+        }
+    }
+}
+
+void Yard_Again() given (mut Yard yard, mut World world)
+{
+    if (yard.form > 3)
+    {
+        var truck = Entity<Truck>(yard.last);
+        if (world.Has<Truck>(truck))
+        {
+            yard.last = yard.spare;
+            world.Edit<Truck>(truck, otherTruck)
+            {
+                otherTruck.load = yard.form - 1;
+            }
+        }
+    }
+    yard.last = Entity<Unit>(yard.first);
+    if (yard.form > 4)
+    {
+        var truck = Entity<Truck>(yard.last);
+        if (world.Has<Truck>(truck))
+        {
+            yard.last = yard.spare;
+            world.Edit<Truck>(truck, otherTruck)
+            {
+                otherTruck.load += 1;
+            }
+        }
+    }
+}
+
+void Yard_Set() given (Yard yard, mut World world)
+{
+    mut var truck = Entity<Truck>(yard.last);
+    if (world.Has<Truck>(truck))
+    {
+        truck = yard.second;
+        world.Edit<Truck>(truck, otherTruck)
+        {
+            otherTruck.load = yard.form;
+        }
+    }
+}
+
+void Yard_SetInLoop() given (mut Yard yard, mut World world)
+{
+    while (UnityKept(Entity<Truck>(yard.last), out mut var truck) && world.Has<Truck>(truck))
+    {
+        if (yard.at == 0) truck = yard.second;
+        world.Edit<Truck>(truck, otherTruck)
+        {
+            otherTruck.load += yard.form;
+        }
+        yard.last = default;
+        yard.at++;
+    }
+}
+
+void Yard_PaidSet() given (Yard yard, mut World world)
+{
+    if (yard.form > 3 && UnityKept<Entity>(yard.last, out mut var paid) && IPaid_has(paid, world))
+    {
+        paid = yard.spare;
+        if (IPaid_has(paid, world)) IPaid_Pay_any(yard.form) at paid;
+    }
+}
+
+void Yard_Hauls() given (Yard yard, mut World world)
+{
+    world.Edit<Truck>(yard.second, second)
+    {
+        second.next = Entity<Unit>(yard.first);
+        second.hauls = yard.form;
+    }
+}
+
+void Yard_Before() given (mut Yard yard, mut World world)
+{
+    world.Edit<Truck>(yard.first, first)
+    {
+        first.load = 0;
+    }
+    var truck = Entity<Truck>(yard.last);
+    if (world.HasPrevious<Truck>(truck))
+    {
+        yard.last = yard.spare;
+        var truckLoad = world.GetPrevious<Truck>(truck).load;
+        world.Edit<Truck>(yard.first, first)
+        {
+            first.load = truckLoad;
+        }
+    }
+}
+
+void Yard_Swap() given (mut Yard yard)
+{
+    yard.last = yard.spare;
+}
+
+Entity<Unit> Yard_Asks() given (mut Yard yard)
+{
+    yard.asked++;
+    return yard.last;
+}
+
+void Truck_Pay(int by) given (mut Truck truck)
+{
+    truck.load += by;
+}
+
+void Yard_Within_Loads(mut Truck truck)
+{
+    truck.load = 16;
+}
+
+bool Yard_Ready() given (mut Yard yard, World world)
+{
+    var truck = Entity<Truck>(yard.last);
+    return world.Has<Truck>(truck) && Yard_Swaps(Entity<Unit>(truck)) && truck == yard.first;
+}
+
+bool Yard_Swaps(Entity<Unit> unit) given (mut Yard yard, World world)
+{
+    yard.last = yard.spare;
+    return world.Has<Unit>(unit);
+}
+
+// `IPaid.Pay` called for an entity: the body that runs for its class
+void IPaid_Pay_any(int by) given (Entity self) = Truck: Truck_Pay;
+
+// Whether the entity is an `IPaid`: whether it has the class that implements it
+bool IPaid_has(Entity self, World world)
+{
+    return world.Has<Truck>(self);
+}
+
+// A value, named: what is asked of it and read of it is of the one it was worked out as.
+bool UnityKept<T>(T value, out T kept)
+{
+    kept = value;
+    return true;
+}

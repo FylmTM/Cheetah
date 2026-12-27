@@ -1481,20 +1481,24 @@ namespace PurrNet.Cheetah.CSharp
                 return null;
             if (held.Kind == Hold.Own || held.Kind == Hold.Lookup)
                 return OwnClassTest(at, tested);
-            // The name stands for what was tested wherever it's used: something worked out would be worked out again
-            if (named != null && Strip(e).DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>().Any(c => ApiOf(model.GetSymbolInfo(c).Symbol as IMethodSymbol) != Api.GetComponent && ApiOf(model.GetSymbolInfo(c).Symbol as IMethodSymbol) != Api.Previous))
-                return RefuseAt(at, "PCS0534", $"Keep `{e}` in a local before testing it: `var other = {e};`, then `other is {tested.Name} {named.Name}`.");
             string entity = EntityOf(held, e);
+            (string First, string Name)? kept = null;
             if (named != null)
-                borrows[named] = SaidToBe(e, tested, entity);
+            {
+                string said = SaidToBe(e, tested, entity);
+                kept = NameKept(at, e, named, said);
+                if (kept == null)
+                    borrows[named] = said;
+            }
             // A class at or above the reference's own is had by every entity it names: whether there is one
-            if (Same(tested, over) || IsAbove(tested, over))
+            bool there = Same(tested, over) || IsAbove(tested, over);
+            if (there && kept == null)
                 return IsThere(e, !negated);
             var asked = new Held { Kind = Hold.Reference, Type = tested, Variable = held.Variable, Entity = held.Entity, Previous = held.Previous };
             if (!held.Previous)
                 ReadsWhatItChanges(at, asked, true);
-            string has = TheWorld(at) + (held.Previous ? ".HasPrevious<" : ".Has<") + ComponentName(tested) + ">(" + entity + ")";
-            return negated ? "!" + has : has;
+            string has = TheWorld(at) + (held.Previous ? ".HasPrevious<" : ".Has<") + ComponentName(there ? over : tested) + ">(" + (kept?.Name ?? entity) + ")";
+            return KeptTest(kept, has, negated, at);
         }
 
         // ---- Properties a class under overrides ----

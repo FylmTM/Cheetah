@@ -35,7 +35,8 @@ system Rack_Counts(mut Rack rack, World world)
     {
         rack.first = world.LocalToWorld(world.Child(this, 0)).c3.xyz;
         rack.holds = world.Child(this, 0) == world.Child(this, world.ChildCount(this) - 1);
-        if (world.Has<Slot>(world.Child(this, 0))) rack.filled = world.Get<Slot>(world.Child(this, 0)).items;
+        var slot = Entity<Slot>(world.Child(this, 0));
+        if (world.Has<Slot>(slot)) rack.filled = world.Get<Slot>(slot).items;
         rack.same = world.Parent(world.Child(this, 0)) == this;
     }
     rack.deep = world.Child(world.Child(this, 0), 0) == default ? 0 : 1;

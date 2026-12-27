@@ -146,7 +146,7 @@ namespace PurrNet.Cheetah.CSharp
                 var type = (held?.Type ?? model.GetTypeInfo(on).Type).Name;
                 name = Fresh(char.ToLowerInvariant(type[0]) + type.Substring(1));
                 code.Taken.Add(name);
-                string first = Use("UnityKept", "// A value, named: what is asked of it and read of it is of the one it was worked out as.\nbool UnityKept<T>(T value, out T kept)\n{\n    kept = value;\n    return true;\n}\n") + "(" + value + ", out var " + name + ") && ";
+                string first = Keeps() + "(" + value + ", out var " + name + ") && ";
                 keptByTest[names] = (first, name, code);
             }
             string there = keptByTest[names].First + (held == null ? ObjectThere(on, name, true) : TheWorld(on) + (held.Previous ? ".HasPrevious<" : ".Has<") + TypeText(held) + ">(" + name + ")");

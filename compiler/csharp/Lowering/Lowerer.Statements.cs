@@ -473,6 +473,8 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (e is AssignmentExpressionSyntax assignment)
                 SharesCollection(assignment);
+            if (OnlyNames(e)) // (Identity.TestedNames)
+                return null;
             // `sb.Append(a).AppendLine(b);`: text that grows (Lowerer.Text.cs)
             if (BuilderLine(e) is string grown)
                 return grown;
