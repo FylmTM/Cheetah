@@ -249,6 +249,8 @@ static void settle_reaches(program *prog)
     }
 }
 
+#include "held_reads.inc"
+
 // The components some code holds a changed copy of while it, or what it calls, reads that component of any entity
 // through the World: a `mut` parameter of a system's or a handler's, or an Edit's block
 static void find_world_held(const program *prog)
@@ -259,13 +261,16 @@ static void find_world_held(const program *prog)
             const decl *code = k < 0 ? d : d->methods.items[k];
             for (int j = 0; j < code->world_uses.count; j++) {
                 const world_use *u = &code->world_uses.items[j];
-                if (!u->through_world || !u->takes_value || u->component->world_held) continue;
+                if (!u->through_world || !u->takes_value) continue;
                 if (u->component->above_read && !u->others && code->kind == DECL_SYSTEM && !u->writes) continue; // (Its own entity's position alone)
                 bool held = u->writes && u->component->world_edit_used;
-                for (int n = 0; n < code->params.count && !held; n++) {
-                    const param *p = &code->params.items[n];
-                    held = (code->kind == DECL_SYSTEM || code->is_async) && p->type.kind == TY_COMPONENT && p->mode == PARAM_MUT
-                        && p->type.decl == u->component && !world_use_apart(u);
+                for (int n = 0; n < code->params.count; n++) {
+                    param *p = &code->params.items[n];
+                    if (p->type.kind != TY_COMPONENT || p->mode != PARAM_MUT || p->type.decl != u->component || world_use_apart(u)) continue;
+                    if (code->kind == DECL_SYSTEM && !code->is_async) {
+                        p->held_late = reads_after_change(code, u->component);
+                        held = held || p->held_late;
+                    } else held = held || code->is_async;
                 }
                 if (held) u->component->world_held = true;
             }

@@ -8612,7 +8612,7 @@ static void note_value_taken(const checker *c, const decl *component)
 }
 
 // ...and one that walks up from an entity, taking the Transforms on its way: a changed copy the code around it holds of
-// one is put in its row first (codegen.c, purr_flush_<Component>)
+// one is what it takes there (hierarchy_codegen.inc, transform_chain_held)
 static void note_above_taken(const checker *c, decl *transform)
 {
     note_value_taken(c, transform);
@@ -8642,7 +8642,7 @@ static void note_above_use(const checker *c, decl *transform, const loc at, cons
 // other entity's Transform otherwise. So to the rules for position (settle_position_roots, settle_position_above)
 // such a call is position of the code's own entity, read.
 // Not world.LocalToWorld(this), which reads the entity's own Transform through the World too, from its table
-// (what the code has changed of it is put there first: purr_flush_<Component>): a read of a row of the code's own, for which the rules have no
+// (or from the copy the code has changed: transform_chain_held): a read of a row of the code's own, for which the rules have no
 // access narrower than any entity's.
 static unsigned above_call(const checker *c, const expr *e)
 {

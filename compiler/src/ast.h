@@ -378,6 +378,7 @@ typedef struct param {
     bool owner_context; // Entity identity borrowed from an attached component argument.
     bool owner_world;   // Its owning world is needed too; no stored component metadata.
     param_mode mode;
+    bool held_late; // A system's or a handler's: its code reads this component through the World after it may have changed its copy (held_reads.inc)
     str type_name;
     const type_ref *type_ref; // The type as written; NULL for `ownership` and the parameters the checker makes
     str name; // Empty for with/without, and for a trigger without a name: `event(EarlySpawned)`.
@@ -917,7 +918,7 @@ typedef struct decl {
     bool tried;           // Components: some code calls world.TryGet of it, so generated C has its helper
     bool world_set_used;  // Components: World.Set needs the owned-value/active-binding helper
     bool world_held;      // Components: read through the World by what code that holds a changed copy runs (parallel.c, find_world_held)
-    bool above_read;      // Transform: some code reads where an entity is by the walk up from it, which reads each one's stored row
+    bool above_read;      // Transform: some code reads where an entity is by the walk up from it, which takes each one's (hierarchy_codegen.inc)
     bool world_edit_used; // Components: world.Edit needs its helper, which finds an active binding or loads the row
 
     // Events
@@ -1587,6 +1588,8 @@ typedef struct given_call {
                                 // changes something: they're worked out after the others, as the function's own reads are
 } given_call;
 
+enum { HELD_READ_FIRST = 1, HELD_READ_LATE = 2 };
+
 struct expr {
     // What every walk of the tree reads, together: the struct is many cache lines long, and most of it is of a few kinds
     expr_kind kind;
@@ -1755,6 +1758,9 @@ struct expr {
     bool given_known; // ...in the case of a dispatch that asked whether it is one: nothing asks again
     bool given_whose; // The entity of a World call which elaborating a call `at` it made: nobody wrote the pair (through_use.given)
     bool given_edit; // world.Edit, made for a call at an entity (given.inc)
+    // A World read (held_reads.inc): HELD_READ_FIRST where the system's own code gets to it before it can have changed
+    // the copy it holds, HELD_READ_LATE where it may have. 0 in code nothing was worked out of: as LATE
+    unsigned char held_read;
     bool world_previous;  // CALL_WORLD: world.GetPrevious, TryGetPrevious, HasPrevious: `name` is Get, TryGet or Has, of the tick's start (previous_codegen.inc)
     bool local_world;     // CALL_SPAWN, CALL_ADD, CALL_REMOVE, CALL_DESTROY and CALL_SEND: in the local world
     // A World call's or an entity method's entity is an Entity<T> whose entity isn't known to have T: the T, which

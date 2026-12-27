@@ -5612,6 +5612,18 @@ static bool bindings_here(const gen *g)
     return own_routine(g) || !g->code || g->code->kind != DECL_SYSTEM || takes_world_bindings(g->code);
 }
 
+static bool world_sets_component(const decl *code, const decl *component);
+static bool world_reads_held(const decl *code, const decl *component);
+
+// Whether a World read looks for a copy the code holds: not in a system or a handler that holds none, nor where it
+// can't have changed one yet (held_reads.inc)
+static bool read_looks(const gen *g, const expr *e)
+{
+    const decl *d = e->type_decl;
+    if (!d->world_held || own_routine(g) || !g->code || g->code->kind != DECL_SYSTEM || g->code->is_async) return d->world_held;
+    return e->held_read != HELD_READ_FIRST && (world_sets_component(g->code, d) || world_reads_held(g->code, d));
+}
+
 // Whether a call to `m` could change the lists of a read-only value of type `t`
 // it's handed while it runs: a Set through the world of a component one of the
 // two could hold the other in, or a mut argument or receiver holding lists
@@ -6709,26 +6721,20 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
             }
             sb_put(o, ")");
         } else if (e->call == CALL_TRANSFORM) {
-            const bool flushed = e->type_decl->world_held && e->type_decl->above_read && !str_eq_c(e->name, "Parent")
+            const bool held = e->type_decl->above_read && read_looks(g, e) && !str_eq_c(e->name, "Parent")
                 && (e->local_world || !view_reads(g));
-            if (flushed) {
-                const bool above = !str_eq_c(e->name, "LocalToWorld") && e->args.items[0]->kind == E_THIS;
-                sb_printf(o, "(purr_flush_%s(purr_bindings, %s, ", type_cname(e->type_decl), e->local_world ? "purr_l" : "purr_w");
-                if (above) gen_entity_through(g, o, e->args.items[0], NULL);
-                else sb_put(o, "(purr_entity){0}");
-                sb_put(o, "), ");
-            }
-            sb_printf(o, "%s%s(%s, ", e->local_world ? world_prefix(true) : view_reads(g) ? "purr_view_" : world_prefix(false),
+            sb_printf(o, "%s%s%s(%s, ", e->local_world ? world_prefix(true) : view_reads(g) ? "purr_view_" : world_prefix(false),
                       str_eq_c(e->name, "Parent") ? "parent_of"
                       : str_eq_c(e->name, "ParentPoint") ? "parent_point" // Transform.position's (hierarchy_codegen.inc)
                       : str_eq_c(e->name, "ParentToWorld") ? "parent_to_world" : "local_to_world",
-                      e->local_world ? "purr_l" : "purr_w");
+                      held ? "_held" : "", e->local_world ? "purr_l" : "purr_w"); // (hierarchy_codegen.inc, transform_chain_held)
+            if (held) sb_put(o, "purr_bindings, ");
             gen_entity_through(g, o, e->args.items[0], e->through);
             for (int i = 1; i < e->args.count; i++) {
                 sb_put(o, ", ");
                 gen_as(g, o, e->args.items[i], (type){TY_FLOAT3, NULL});
             }
-            sb_put(o, flushed ? "))" : ")");
+            sb_put(o, ")");
         } else if (e->call == CALL_PARENT) {
             // (An Entity<T>'s child or parent that has no T now: no entity, so nothing is recorded)
             const bool through = e->through || e->through_parent;
@@ -6779,7 +6785,7 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
             const expr *value = e->args.items[1];
             const bool viewed = !e->type_decl->is_local && view_reads(g);
             sb_printf(o, "purr_%stryget_%s(%s, ", viewed ? "view_" : "", type_cname(e->type_decl), e->type_decl->is_local ? "purr_l" : "purr_w");
-            if (e->type_decl->world_held && !viewed) sb_put(o, "purr_bindings, ");
+            if (e->type_decl->world_held && !viewed) sb_put(o, read_looks(g, e) ? "purr_bindings, " : "NULL, ");
             gen_entity_through(g, o, e->args.items[0], through_tested(g, e));
             sb_put(o, ", &(");
             gen_expr(g, o, value);
@@ -6807,14 +6813,14 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
                     const char *place = made_up(g, "expected_at");
                     sb_printf(o, "const purr_location %s = purr_entity_location(&%s->entities, %s); if (!(purr_at_%s(%s, %s) && ",
                               place, world, at, type_cname(e->through), world, place);
-                    if (e->type_decl->world_held) {
+                    if (read_looks(g, e)) {
                         sb_printf(o, "(purr_bound_load_%s(purr_bindings, %s, %s, &%s) || purr_load_%s_at(%s, %s, &%s))", name, world, at, v,
                                   name, world, place, v);
                     } else sb_printf(o, "purr_load_%s_at(%s, %s, &%s)", name, world, place, v);
                     sb_put(o, ")) ");
                 } else {
                     sb_put(o, "if (!");
-                    if (e->type_decl->world_held) {
+                    if (read_looks(g, e)) {
                         sb_printf(o, "(purr_bound_load_%s(purr_bindings, %s, %s, &%s) || purr_load_%s(%s, %s, &%s))", name, world, at, v,
                                   name, world, at, v);
                     } else sb_printf(o, "purr_load_%s(%s, %s, &%s)", name, world, at, v);
@@ -6827,12 +6833,12 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
             // (A Set the C# didn't test says where it had none: its helper says whether it was there)
             const bool said = set && e->expected.len;
             const bool viewed = !set && !e->type_decl->is_local && view_reads(g);
-            const bool held = str_eq_c(e->name, "Get") && e->type_decl->world_held && !viewed; // From the code's own copy, where it's changed (reads_held)
+            const bool held = str_eq_c(e->name, "Get") && !viewed && (own ? e->type_decl->world_held : read_looks(g, e)); // From the code's own copy, where it's changed (reads_held)
             sb_printf(o, "%spurr_%s%s_%s", said ? "(void)(" : set ? "(void)" : "", viewed ? "view_" : "",
                       set ? "world_set" : str_eq_c(e->name, "Has") ? "has" : held ? "world_get" : "get", type_cname(e->type_decl));
             if (own) sb_printf(o, "_through_%s", type_cname(e->through));
             sb_printf(o, "(%s, ", e->type_decl->is_local ? "purr_l" : "purr_w");
-            if (set || held) sb_put(o, "purr_bindings, ");
+            if (set || held) sb_put(o, set || read_looks(g, e) ? "purr_bindings, " : "NULL, ");
             gen_entity_through(g, o, e->args.items[0], own ? NULL : through_tested(g, e));
             if (set) {
                 sb_put(o, ", ");
@@ -16093,18 +16099,6 @@ static void gen_component_access(gen *g)
                          "    %s v;\n    if (purr_bound_load_%s(bindings, w, e, &v)) return v;\n    return purr_get_%s(w, e);\n}\n\n",
                       name, name, w, name, name, name);
         }
-        if (d->world_held && d->above_read) {
-            // Before a walk up from an entity, which reads the stored rows: the copies code that runs holds, put in
-            // theirs where they differ. (Put before a loop's rows are shared out, they're only looked at by its tasks.)
-            // `under`: the entity a walk starts above, whose own row it doesn't read
-            sb_printf(o, "PURR_HELPER void purr_flush_%s(const purr_component_binding *bindings, const %s *w, const purr_entity under)\n{\n"
-                         "    for (; bindings; bindings = bindings->previous) {\n"
-                         "        if (bindings->world != w || bindings->component != %du || purr_entity_equal(bindings->entity, under)) continue;\n"
-                         "        %s stored;\n"
-                         "        if (purr_load_%s(w, bindings->entity, &stored) && memcmp(&stored, bindings->value, sizeof stored) != 0)\n"
-                         "            (void)purr_store_%s((%s *)(uintptr_t)w, bindings->entity, bindings->value);\n    }\n}\n\n",
-                      name, w, c, name, name, name, w);
-        }
         if (d->world_set_used) {
             // Whether the entity had one, for a Set the C# didn't test (expr.expected): another shard's has
             sb_printf(o, "PURR_HELPER bool purr_world_set_%s(%s *w, const purr_component_binding *bindings,\n"
@@ -19847,18 +19841,6 @@ static void gen_sort_functions(gen *g, const decl *code, const decl *routine)
     g->routine = outer_routine;
 }
 
-// Before rows, steps or a list's order are shared out among threads: what `code` holds of a component the walk up reads,
-// put in its row, so no task has it to put there (purr_flush_<Component>)
-static void gen_flush_held(gen *g, const decl *code)
-{
-    if (!takes_world_bindings(code)) return;
-    for (int i = 0; i < code->world_uses.count; i++) {
-        const world_use *u = &code->world_uses.items[i];
-        if (!reads_held(u) || !u->component->above_read || (!u->component->is_local && view_reads(g))) continue;
-        line(g, &g->c, "purr_flush_%s(purr_bindings, %s, (purr_entity){0});", type_cname(u->component), u->component->is_local ? "purr_l" : "purr_w");
-    }
-}
-
 // items.Sort(a, b) { ... } where it is: its captures, then the sort.
 static void gen_sort_call(gen *g, const expr *sort)
 {
@@ -19868,7 +19850,6 @@ static void gen_sort_call(gen *g, const expr *sort)
     const capture_list caps = sort_captures(g, sort);
     line(g, o, "{");
     g->indent++;
-    gen_flush_held(g, g->routine ? g->routine : g->code);
     indent(g, o);
     sb_printf(o, "const %s_ctx purr_cx = {0", name);
     for (int k = 0; k < caps.count; k++) sb_printf(o, ", %s", caps.items[k].name);
@@ -20293,7 +20274,6 @@ static void gen_row_loop_tasks(gen *g, const stmt *s, const int index)
     sb *o = &g->c;
     const char *name = g->par_names.items[index];
     const capture_list caps = par_captures(g, rows_code_of(g), s);
-    gen_flush_held(g, rows_code_of(g));
     const bool sends = row_loop_records(s) || s->rows_breaks; // (What says which task ended the loop is with the queues)
     const char *tasks = s->rows_breaks ? "purr_runs" : "purr_tasks";
     if (sends) line(g, o, "purr_loop_sends *const purr_sends = purr_loop_sends_begin(%s);", tasks);
@@ -20533,7 +20513,6 @@ static void gen_parallel_call_at(gen *g, const stmt *s)
     const uint64_t cost = step_cost(s->then_stmt);
     // The work purr_parallel_for is told of: none for steps that stay on this thread
     const uint64_t shared = par_stays(g, code, s) ? 0u : cost < 1000000u ? cost : 1000000u;
-    gen_flush_held(g, code);
     if (s->query) {
         gen_parallel_query_call(g, s, name, caps, cost, par_stays(g, code, s));
         return;
@@ -21282,7 +21261,11 @@ static bool world_reads_held(const decl *code, const decl *component)
         if (u->component != component || !reads_held(u) || world_use_apart(u)) continue;
         // (Where its own entity is, by its own Transform and what is above it, reads no row the code has a copy of)
         if (component->above_read && !u->others && !u->writes && code->kind == DECL_SYSTEM) continue;
-        return true;
+        if (code->kind != DECL_SYSTEM || code->is_async) return true;
+        for (int k = 0; k < code->params.count; k++) {
+            const param *p = &code->params.items[k];
+            if (p->held_late && p->type.kind == TY_COMPONENT && p->type.decl == component) return true;
+        }
     }
     return false;
 }

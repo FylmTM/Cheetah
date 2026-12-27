@@ -43,7 +43,7 @@ foreach(required IN ITEMS
     "mover->at = transform->localPosition;"
     "transform->localRotation = purr_mul_q(purr_inverse_q(purr_function_RotationOf(purr_row_above(purr_above, purr_w, purr_this))), facing);"
     # ...and their handler asks as before
-    "gunner->heard = purr_add_f3(purr_transform_f4x4((purr_flush_Transform(purr_bindings, purr_w, purr_this), purr_parent_to_world(purr_w, purr_this)), transform->localPosition), ping->push);"
+    "gunner->heard = purr_add_f3(purr_transform_f4x4(purr_parent_to_world(purr_w, purr_this), transform->localPosition), ping->push);"
     # ...and so do the links', one under another, and the riders', under piers
     "link->at = purr_transform_f4x4(purr_row_above(purr_above, purr_w, purr_this), transform->localPosition);"
     "const purr_float4x4 ownParents = purr_row_above(purr_above, purr_w, purr_this);"
@@ -84,7 +84,7 @@ foreach(absent IN ITEMS "purr_function_RotationOf(purr_identity_f4x4()), transfo
 endforeach()
 foreach(required IN ITEMS
     "walker->at = purr_transform_f4x4(purr_row_above(purr_above, purr_w, purr_this), transform->localPosition);"
-    "walker->heard = purr_add_f3(purr_transform_f4x4((purr_flush_Transform(purr_bindings, purr_w, purr_this), purr_parent_to_world(purr_w, purr_this)), transform->localPosition), ping->push);")
+    "walker->heard = purr_add_f3(purr_transform_f4x4(purr_parent_to_world(purr_w, purr_this), transform->localPosition), ping->push);")
     string(FIND "${towed}" "${required}" found)
     if(found EQUAL -1)
         message(FATAL_ERROR "position_own with TOWED is missing: ${required}")
@@ -98,9 +98,9 @@ if(DEFINED TYPED_C)
     calls_as_written(typed)
     foreach(required IN ITEMS
         # Where another entity is: the matrix once, and its column
-        "tower->at = purr_column_xyz((purr_flush_Transform(purr_bindings, purr_w, (purr_entity){0}), purr_local_to_world(purr_w, purr_through_Enemy(purr_w, tower->target))).c3);"
-        "tower->above = purr_column_xyz((purr_flush_Transform(purr_bindings, purr_w, (purr_entity){0}), purr_parent_to_world(purr_w, purr_through_Enemy(purr_w, tower->target))).c3);"
-        "hunter->saw = purr_column_xyz((purr_flush_Transform(purr_bindings, purr_w, (purr_entity){0}), purr_local_to_world(purr_w, purr_through_Enemy(purr_w, hunter->target))).c3);"
+        "tower->at = purr_column_xyz(purr_local_to_world(purr_w, purr_through_Enemy(purr_w, tower->target)).c3);"
+        "tower->above = purr_column_xyz(purr_parent_to_world(purr_w, purr_through_Enemy(purr_w, tower->target)).c3);"
+        "hunter->saw = purr_column_xyz(purr_local_to_world(purr_w, purr_through_Enemy(purr_w, hunter->target)).c3);"
         # A hunter's own position is by its row's walk, beside the place of its target
         "hunter->at = purr_property_Transform_get_rowPosition(purr_w, (*transform), purr_this, purr_above);"
         # A leaf moves the branch above it through its World between two asks: each walks up

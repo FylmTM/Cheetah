@@ -150,6 +150,87 @@ system Shared(mut Lone lone, mut Transform transform, query (with Row) rows, mut
     transform.position = float3(0, 0, 0);
 }
 
+// A read before the code changes its copy is of the row, and one that can come after a change is of the copy
+// (held_reads.inc): each on its own, so no other read of the system asks for the copy
+[Tick]
+system FirstThenLate(mut Lone lone, mut Results results, World world)
+{
+    var before = world.Get<Lone>(this).value;
+    Check(before, lone.value, results);
+    lone.value = 40;
+    Check(world.Get<Lone>(this).value, 40, results);
+    lone.value = 0;
+}
+
+[Tick]
+system Rounds(mut Lone lone, mut Results results, World world)
+{
+    for (int i = 0; i < 4; i++)
+    {
+        Check(world.Get<Lone>(this).value, i, results); // After the change of the step before
+        lone.value++;
+    }
+    lone.value = 0;
+}
+
+[Tick]
+system Leaves(mut Lone lone, mut Results results, World world, Time time)
+{
+    if (time.tick % 2 == 0) { lone.seen = 5; }
+    if (time.tick < 0) { lone.seen = 9; return; }
+    Check(world.Get<Lone>(this).seen, time.tick % 2 == 0 ? 5 : 0, results);
+    lone.seen = 0;
+}
+
+[Tick]
+system Breaks(mut Lone lone, mut Results results, World world, Time time)
+{
+    switch (time.tick % 2)
+    {
+        case 0:
+            lone.seen = 6;
+            if (time.tick >= 0) break;
+            return;
+        default:
+            Check(world.TryGet<Lone>(this, out Lone at) ? at.seen : -1, 0, results);
+            break;
+    }
+    Check(world.Get<Lone>(this).seen, time.tick % 2 == 0 ? 6 : 0, results);
+    lone.seen = 0;
+}
+
+int Raise(mut Lone lone, Entity e, World world)
+{
+    lone.value += 3;
+    return world.Get<Lone>(e).value;
+}
+
+[Tick]
+system Handed(mut Lone lone, mut Results results, World world)
+{
+    Check(Raise(lone, this, world), 3, results);
+    lone.value = 0;
+}
+
+// Moved between reads of where it is: each is of where it is then, in one statement or many
+[Tick]
+system Moves(with Lone, mut Transform transform, mut Results results, World world)
+{
+    var first = int(world.LocalToWorld(this).c3.x);
+    Check(first, 0, results);
+    transform.localPosition.x = 4;
+    var twice = int(world.LocalToWorld(this).c3.x + world.LocalToWorld(this).c3.x);
+    Check(twice, 8, results);
+    Check(PlaceOf(this, world), 4, results);
+    transform.localPosition.x = 5;
+    var there = results.checks < 0 ? 0 : int(world.LocalToWorld(this).c3.x);
+    Check(there, 5, results);
+    transform.localPosition.x = 6;
+    var never = results.checks < 0 ? int(world.LocalToWorld(this).c3.x) : 1;
+    Check(int(world.LocalToWorld(this).c3.x) * never, 6, results);
+    transform.localPosition.x = 0;
+}
+
 event(EarlySpawned) Place(with Lone) { this.Add(Transform); }
 
 [Tick]
