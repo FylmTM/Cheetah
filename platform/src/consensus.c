@@ -618,8 +618,8 @@ static void refused(lay_room *r, const int32_t status)
     case 428:
         fail(r, r->named ? "This build isn't registered for Consensus. Play it once in a Unity Editor signed in as a member of the "
                            "project, or build the game there again. Either registers it."
-              : "This build isn't registered for Consensus. Signed in as a member of the project, open a room once from the "
-                "editor or the dev server, or build the game there again. Either registers it.");
+              : "This build isn't registered for Consensus. As a member of the project, open a room once from the editor or the dev "
+                "server, or build the game there again. In an engine of your own, build it with purr's --release --project <public key>.");
         return;
     case 429:
         if (unlinked) {
