@@ -67,6 +67,11 @@ func _enter_tree() -> void:
 	ProjectSettings.set_initial_value(PurrBuild.MAX_REWIND, 0.0)
 	ProjectSettings.set_as_basic(PurrBuild.MAX_REWIND, true)
 	ProjectSettings.add_property_info({"name": PurrBuild.MAX_REWIND, "type": TYPE_FLOAT, "hint": PROPERTY_HINT_RANGE, "hint_string": "0.0,2.0,0.01,or_greater"})
+	if not ProjectSettings.has_setting(PurrBuild.PREDICTION):
+		ProjectSettings.set_setting(PurrBuild.PREDICTION, 0)
+	ProjectSettings.set_initial_value(PurrBuild.PREDICTION, 0)
+	ProjectSettings.set_as_basic(PurrBuild.PREDICTION, true)
+	ProjectSettings.add_property_info({"name": PurrBuild.PREDICTION, "type": TYPE_INT, "hint": PROPERTY_HINT_ENUM, "hint_string": ",".join(PurrLower.PREDICTIONS)})
 	if not ProjectSettings.has_setting(PurrRunner.CORRECTION_SMOOTHING_SETTING):
 		ProjectSettings.set_setting(PurrRunner.CORRECTION_SMOOTHING_SETTING, 1.0)
 	ProjectSettings.set_initial_value(PurrRunner.CORRECTION_SMOOTHING_SETTING, 1.0)

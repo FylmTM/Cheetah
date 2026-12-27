@@ -258,6 +258,19 @@ func make_car() -> void:
 			% rw.text.get_slice("\n", 1))
 	else:
 		print("ok   max rewind, on and off")
+	# Prediction (Project Settings > Cheetah > Prediction, cheetah/prediction) is the game's setting
+	var modes := PackedStringArray()
+	for which in 3:
+		var keeps := PurrLower.new()
+		keeps.set("prediction", which)
+		keeps.lower(stick, [], actions, "Test")
+		modes.append(keeps.text.get_slice("\n", 1))
+	cases += 1
+	if "prediction" in modes[0] or not " prediction = Prediction.Delay;" in modes[1] or not " prediction = Prediction.Owned;" in modes[2]:
+		failed += 1
+		printerr("FAIL prediction: the game's settings should say it only when it isn't Rollback: '%s'" % "', '".join(modes))
+	else:
+		print("ok   prediction, the default and the others")
 	# Timeout (Project Settings > Cheetah > Timeout, cheetah/timeout) is the game's setting
 	var waits := PurrLower.new()
 	waits.set("timeout", 12)

@@ -627,9 +627,11 @@ namespace PurrNet.Cheetah.CSharp
             return IsWritten(e) && !(e.Parent is AssignmentExpressionSyntax set && set.Left == e && set.Parent is ExpressionStatementSyntax line && IsFoldedLine(line, m));
         }
 
-        // The facts' line that says so, to the bake (Identity, the assembly's facts)
+        // The facts' line that says so, to the bake (Identity, the assembly's facts). Unity's numbers of a spring or a drive
+        // are asked for where the match's code declares what holds them: one that a plain script or a [View] alone reaches
+        // declares none, and the bake would give the joints a component that isn't there
         string JointFacts() => (JointsMeasured() ? ",\n  \"jointsMeasured\": true" : "") + (JointsReconnected() ? ",\n  \"jointsReconnected\": true" : "")
-            + (JointsSprung() ? ",\n  \"jointsSprung\": true" : "") + (JointsDriven() ? ",\n  \"jointsDriven\": true" : "");
+            + (helpers.ContainsKey("UnityJointSprung") ? ",\n  \"jointsSprung\": true" : "") + (helpers.ContainsKey("UnityJointDriven") ? ",\n  \"jointsDriven\": true" : "");
 
         // ---- A joint kept in a field ----
 
