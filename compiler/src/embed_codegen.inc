@@ -2785,12 +2785,32 @@ static void gen_embed(gen *g)
         }
         sb_put(o, "}; // What this machine sends\n");
     }
+    // Who is in the match, for the host to tell the other program who joined it and left (purr_embed_session_next)
+    const decl *players = NULL;
+    for (int i = 0; i < prog->singletons.count; i++) {
+        if (str_eq_c(prog->singletons.items[i]->qualified, "PurrEmbedPlayers")) players = prog->singletons.items[i];
+    }
+    if (players) {
+        const field *present = &players->fields.items[1];
+        const decl *set = present->type.decl;
+        sb_printf(o, "\nstatic void purr_embed_present(const void *world, purr_player_set *out)\n{\n"
+                     "    const purr_world *w = world;\n"
+                     "    purr_heaps *const was[2] = {purr_world_heaps[PURR_IN_MATCH], purr_world_heaps[PURR_IN_LOCAL]};\n"
+                     "    purr_text_use((purr_heaps *)(uintptr_t)&w->heap, NULL);\n"
+                     "    const purr_map m = w->%s.%s;\n    const int32_t count = purr_map_count(m);\n"
+                     "    int64_t order = 0;\n    int32_t next = 0, n = 0;\n"
+                     "    for (int32_t i; n < count && (i = purr_map_next(m, &purr_map%d_kind, &order, &next)) >= 0; n++) {\n"
+                     "        const purr_map%d_entry *entry = purr_map_entry(m, i, &purr_map%d_kind);\n"
+                     "        purr_players_add(out, (uint32_t)purr_player_index(entry->%s));\n    }\n"
+                     "    purr_text_use(was[PURR_IN_MATCH], was[PURR_IN_LOCAL]);\n}\n",
+                  type_cname(players), field_cname(present), set->index, set->index, set->index, field_cname(&set->fields.items[0]));
+    }
     sb_printf(o, "\nconst purr_embed_game purr_game_embed = {\n"
                  "    %d, %s, %s, %s,\n    %d, %s, %s,\n    %d, %s,\n    %d, %s,\n    %d, %s,\n    %s,\n    %d, %s, %s,\n"
                  "    purr_embed_view, purr_embed_command, purr_embed_start, purr_embed_schema, purr_embed_defaults,\n"
                  "    %d, %s,\n    purr_embed_set_local,\n    purr_embed_write_local,\n    purr_embed_write_local_field,\n    purr_embed_read_local_field,\n    %d, %s, %s,\n    %s,\n"
                  "    purr_embed_write_match_field,\n    %s,\n    %d,\n    %d,\n    %s, %du,\n    %d, %s, %s, %s, %s, %s, %s,\n    %s,\n    %s,\n"
-                 "    %du, // The front end's words (purr_front)\n    %d, %s,\n};\n",
+                 "    %du, // The front end's words (purr_front)\n    %d, %s,\n    %s,\n};\n",
               components, components ? "purr_embed_components" : "NULL", components ? "purr_embed_component_locals" : "NULL",
               components ? "purr_embed_component_scenes" : "NULL",
               singletons, singletons ? "purr_embed_singletons" : "NULL", singletons ? "purr_embed_singleton_locals" : "NULL",
@@ -2808,5 +2828,6 @@ static void gen_embed(gen *g)
               workers ? "purr_embed_work_take" : "NULL", workers ? "purr_embed_work_forget" : "NULL",
               workers ? "purr_embed_work_priority" : "NULL", workers ? "purr_embed_work_frame" : "NULL",
               events ? "purr_embed_taken" : "NULL", events ? "purr_embed_hear_again" : "NULL", (unsigned)embed_front(),
-              !prog->input ? 0 : several_inputs(prog) ? prog->inputs.count : 1, prog->input ? "purr_embed_inputs" : "NULL");
+              !prog->input ? 0 : several_inputs(prog) ? prog->inputs.count : 1, prog->input ? "purr_embed_inputs" : "NULL",
+              players ? "purr_embed_present" : "NULL");
 }

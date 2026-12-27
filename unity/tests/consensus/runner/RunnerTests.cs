@@ -11,7 +11,7 @@ using UnityEngine.TestTools;
 using Object = UnityEngine.Object;
 using Session = PurrNet.Cheetah.Session;
 
-public class RunnerTests
+public partial class RunnerTests
 {
     GameObject holder;
     PurrRunner runner;

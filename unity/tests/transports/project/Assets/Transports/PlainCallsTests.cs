@@ -141,6 +141,27 @@ namespace MatchTransportTests
         }
 
         [UnityTest]
+        public IEnumerator AnAwaitedCallSaysHowItWentOnATransportToo()
+        {
+            ushort port = FreePort(), nobody = FreePort();
+            LogAssert.ignoreFailingMessages = true;
+            yield return Play(() => Loopback(port));
+            var opened = Session.OpenAsync();
+            Assert.IsFalse(opened.IsCompleted);
+            yield return Until(() => opened.IsCompleted, 30, "the match to be open");
+            Assert.IsTrue(opened.Result.ok, opened.Result.message);
+            Assert.AreEqual($"127.0.0.1:{port}", opened.Result.room, "what others join it by");
+            Assert.AreEqual(1, Session.players.Count);
+            var asked = Session.ConnectAsync($"127.0.0.1:{nobody}");
+            yield return Until(() => asked.IsCompleted, 45, "to hear that nobody answered");
+            Assert.IsFalse(asked.Result.ok);
+            Assert.AreEqual((int)runner.status.reason, (int)asked.Result.reason);
+            Assert.AreEqual(runner.message, asked.Result.message);
+            StringAssert.Contains($"127.0.0.1:{nobody}", asked.Result.message);
+            Assert.AreEqual(0, Session.players.Count);
+        }
+
+        [UnityTest]
         public IEnumerator ACallOnAnotherThreadOrWithNoGameIsRefusedInWords()
         {
             // No game runs yet: the scene has no runner. (Open and Join wait for the level a menu loads)

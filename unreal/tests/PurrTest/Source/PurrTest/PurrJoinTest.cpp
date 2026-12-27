@@ -59,6 +59,38 @@ void UWordAuthenticator::ValidateClientPayload_Implementation(const FString& Pay
 	});
 }
 
+void UPurrLobby::Follow(UPurrMatch* InMatch)
+{
+	Match = InMatch;
+	InMatch->OnConnected.AddDynamic(this, &UPurrLobby::Connected);
+	InMatch->OnDisconnected.AddDynamic(this, &UPurrLobby::Gone);
+	InMatch->OnRoomChanged.AddDynamic(this, &UPurrLobby::Room);
+	InMatch->OnPlayerJoined.AddDynamic(this, &UPurrLobby::Joined);
+	InMatch->OnPlayerLeft.AddDynamic(this, &UPurrLobby::Left);
+	InMatch->OnHostChanged.AddDynamic(this, &UPurrLobby::Host);
+}
+
+FPurrSessionDone UPurrLobby::Awaits()
+{
+	Result.Reset();
+	return FPurrSessionDone::CreateWeakLambda(this, [this](const FPurrSessionResult& Its)
+	{
+		Result = Its;
+		Say(Its.bOk ? TEXT("in ") + Its.Room : FString::Printf(TEXT("failed %d: %s"), int32(Its.Reason), *Its.Message));
+	});
+}
+
+void UPurrLobby::Connected()
+{
+	Say(FString::Printf(TEXT("connected with %d"), Match->GetPlayers().Num()));
+}
+
+void UPurrLobby::Say(const FString& Line)
+{
+	UE_LOG(LogTemp, Display, TEXT("PURR_TEST      lobby: %s"), *Line);
+	Said.Add(Line);
+}
+
 void UPurrListener::Hear(EPurrDisconnectReason Reason, const FString& Message)
 {
 	UE_LOG(LogTemp, Display, TEXT("PURR_TEST      left: %d \"%s\""), int32(Reason), *Message);
@@ -98,19 +130,27 @@ static FPlayerID Guest(UPurrMatch* Match)
 
 void CheckHost(UPurrMatch* Match, const FString& Folder, const FString& RoomFile)
 {
-	Check(Match->Start(Folder) && Match->Open(), TEXT("a match opens for another Unreal"));
-	if (!Until(Match, 30, [&] { return !Match->GetRoom().IsEmpty(); }))
+	TStrongObjectPtr<UPurrLobby> Lobby(NewObject<UPurrLobby>());
+	Lobby->Follow(Match);
+	Check(Match->Start(Folder), TEXT("a match opens for another Unreal"));
+	Match->Open(Lobby->Awaits());
+	if (!Until(Match, 30, [&] { return Lobby->Result.IsSet(); }) || !Lobby->Result->bOk)
 	{
 		Check(false, TEXT("in a room"));
 		return;
 	}
+	Check(Lobby->Result->Room == Match->GetRoom() && Match->GetRoom().Len() == 6 && Lobby->Has(TEXT("connected with 1")) && Lobby->Has(TEXT("room ") + Match->GetRoom()),
+		TEXT("Open says how it went, once there's a room to join by"));
 	const int32 Before = UWordAuthenticator::Not;
 	FFileHelper::SaveStringToFile(Match->GetRoom(), *RoomFile);
 	Check(Until(Match, 120, [&] { return Hands(Match) == 2; }), TEXT("the one whose word is right is let in"));
 	Check(UWordAuthenticator::Not == Before + 1, TEXT("after the wrong one was turned away, and the one with none never asked"));
 	Until(Match, 2, [] { return false; }); // It sees its ticks confirmed first
+	Check(Match->GetPlayers().Num() == 2 && Lobby->Has(FString::Printf(TEXT("joined %d"), Guest(Match).Number)), TEXT("who came is told of, and among the match's players"));
+	const FString Left = FString::Printf(TEXT("left %d"), Guest(Match).Number);
 	Check(!Match->KickPlayer(FPlayerID{ 1 }, TEXT("Me?")) && Hands(Match) == 2, TEXT("the player who runs the match isn't sent out of it"));
 	Check(Match->KickPlayer(Guest(Match), TEXT("Take a break.")) && Until(Match, 30, [&] { return Hands(Match) == 1; }), TEXT("a player is kicked"));
+	Check(Until(Match, 10, [&] { return Lobby->Has(Left); }) && Match->GetPlayers().Num() == 1, TEXT("and told of as it goes"));
 	Check(Until(Match, 60, [&] { return Hands(Match) == 2; }), TEXT("and may come back"));
 	Until(Match, 2, [] { return false; }); // It sees that it's in first
 	const FPlayerID Out = Guest(Match);
@@ -167,21 +207,23 @@ void CheckJoin(UPurrMatch* Match, const FString& Folder, const FString& RoomFile
 	Check(Match->Start(Folder), TEXT("the second Unreal's match starts"));
 	FString Room;
 	Until(Match, 200, [&] { return FFileHelper::LoadFileToString(Room, *RoomFile, FFileHelper::EHashOptions::None, FILEREAD_Silent) && Room.Len() == 6; });
+	TStrongObjectPtr<UPurrLobby> Lobby(NewObject<UPurrLobby>());
+	Lobby->Follow(Match);
 	auto Told = [&](const TCHAR* Word, const TCHAR* Words)
 	{
 		UWordAuthenticator::Word = Word;
 		Listener->Heard.Reset();
-		Match->Join(Room);
-		return Until(Match, 30, [&]
-		{
-			return Listener->Heard.ContainsByPredicate([&](const TPair<EPurrDisconnectReason, FString>& One)
-				{ return One.Key == EPurrDisconnectReason::Denied && One.Value == Words; });
-		});
+		Match->Join(Room, Lobby->Awaits());
+		return Until(Match, 30, [&] { return Lobby->Result.IsSet(); }) && !Lobby->Result->bOk && Lobby->Result->Reason == EPurrDisconnectReason::Denied && Lobby->Result->Message == Words
+			&& Listener->Heard.ContainsByPredicate([&](const TPair<EPurrDisconnectReason, FString>& One) { return One.Key == EPurrDisconnectReason::Denied && One.Value == Words; });
 	};
 	Check(Told(TEXT(""), TEXT("Say a word, then join.")), TEXT("a player with nothing to send reads why"));
 	Check(Told(TEXT("wrong"), TEXT("wrong isn't the word. Schönen Tag!")), TEXT("and one turned away reads what the host said"));
 	UWordAuthenticator::Word = TEXT("sesame");
-	Match->Join(Room);
+	Lobby->Said.Reset();
+	Match->Join(Room, Lobby->Awaits());
+	Check(Until(Match, 30, [&] { return Lobby->Result.IsSet(); }) && Lobby->Result->bOk && Lobby->Result->Room == Room && Match->GetPlayers().Num() == 2
+		&& Lobby->Said == TArray<FString>{ TEXT("connected with 2"), TEXT("room ") + Room, TEXT("in ") + Room }, TEXT("Join says that it went well, with both players there as it connects"));
 	auto In = [&] { return Match->GetState() == EPurrSessionState::Connected && !Match->IsServer() && Hands(Match) == 2; };
 	Check(Until(Match, 30, In), TEXT("with the right word it's in the other's match"));
 	Check(!Match->EndMatch() && !Match->KickAll(TEXT("Mine now.")) && In(), TEXT("which isn't its own to end, or to send others out of"));

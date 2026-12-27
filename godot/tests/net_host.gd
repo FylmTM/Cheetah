@@ -29,6 +29,7 @@ var client_moved := 0.0
 var joined := []            # Simulated.player_joined, as this machine ran the tick
 var joined_verified := []   # ...and its verified copy
 var left := []              # Simulated.player_left
+var told := []              # what Session's events said
 var result := {}            # the client's, once it said it was done: then it's stopped, and the host waits for it to leave
 var left_by := 0
 var relay := []             # relay mode: [node, relay_local.mjs, relay.mjs, port]
@@ -57,6 +58,9 @@ func _initialize() -> void:
 	Simulated.local(Simulated.player_joined, func(p: int) -> void: joined.append(p))
 	Simulated.verified(Simulated.player_joined, func(p: int) -> void: joined_verified.append(p))
 	Simulated.local(Simulated.player_left, func(p: int) -> void: left.append(p))
+	Session.player_joined.connect(func(p: int) -> void: told.append("joined %d of %d" % [p, Session.players.size()]))
+	Session.player_left.connect(func(p: int) -> void: told.append("left %d of %d" % [p, Session.players.size()]))
+	Session.room_changed.connect(func(room: String) -> void: told.append("room " + room))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(RESULT))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(READY))
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
@@ -133,7 +137,7 @@ func _process(_delta: float) -> bool:
 			return _finish(["the client said nothing in %d ms (the host %s)" % [LIMIT_MS, "left" if left_match else "never left: the client never said it was playing"]])
 		return false
 	if not result.is_empty():
-		if not left.is_empty() or Time.get_ticks_msec() > left_by:
+		if (not left.is_empty() and told.size() > 2) or Time.get_ticks_msec() > left_by:
 			return _check(runner, result)
 		return false
 	if FileAccess.file_exists(RESULT):
@@ -166,6 +170,10 @@ func _check(runner: PurrRunner, r: Dictionary) -> bool:
 		failures.append("host: Simulated.player_joined named %s and its verified copy %s, and two players joined, the host's %d among them" % [str(joined), str(joined_verified), me])
 	elif left.size() != 1 or left[0] == me or not left[0] in joined:
 		failures.append("host: the client was stopped, and Simulated.player_left named %s in 40 s (joined: %s)" % [str(left), str(joined)])
+	else:
+		var should := ["room " + str(runner.status.get("room", "")), "joined %d of 2" % left[0], "left %d of 1" % left[0]]
+		if told != should:
+			failures.append("host: Session's events said %s, and should have said %s" % [told, should])
 	if bodies[0] != 2:
 		failures.append("host: the match has %d bodies, and two players are in it" % bodies[0])
 	if bodies[1] != 1:

@@ -112,6 +112,25 @@ test('two players meet, a third comes late, and each hears the others', { region
     check(lay.asked.filter(x => !x.path.startsWith('/consensus/')).every(x => !('project_key' in x.headers)), 'a ping had the project key');
 });
 
+// What a program with a menu hears of the session: the open asked for ends with its code and not before, a join with the
+// match it got into, and who is there is whole from the first and then one at a time
+test('an open and a join say how they went, and who comes and goes', {}, async (lay, player) => {
+    const told = p => p.lines.filter(l => l.startsWith('told: ')).map(l => l.slice(6)).join('; ');
+    const a = player('opener', mode, ['ticks:10', 'open', 'in', 'players:2', 'players:1', 'wait:1000', 'leave']);
+    const [, code] = await a.line(/^told: asked \d+: ok (\w{6})$/);
+    const b = player('joiner', mode, ['ticks:10', 'join:' + code, 'in', 'players:2', 'wait:300', 'leave']);
+    await b.line(/^did leave/);
+    await a.line(/^told: left 2$/);
+    await Promise.all([a.done(), b.done()]);
+    check(new RegExp(`^connected 1; connected 1; room ${code}; asked \\d+: ok ${code}; joined 2; left 2; gone Left: ; room $`).test(told(a)), `the opener was told: ${told(a)}`);
+    check(new RegExp(`^connected 1; connected 2; room ${code}; asked \\d+: ok ${code}; gone Left: ; room $`).test(told(b)), `the joiner was told: ${told(b)}`);
+    check(b.lines.includes('there: 1 2'), 'who was there as the joiner came wasn\'t told whole');
+    // One that fails: nobody has the code
+    const c = player('lost', mode, ['ticks:10', 'join:ABCDEF', 'gone']);
+    await c.done();
+    check(/^connected 1; gone \w+: (.+); asked \d+: \w+: \1$/.test(told(c)), `the lost one was told: ${told(c)}`);
+});
+
 // No machine runs the match, and each still has the latest ticks to look at: kept without a gap from the first it had,
 // and one of them held while the match goes on
 test('time travel keeps the ticks of a room and pauses on one', {}, async (lay, player) => {

@@ -492,6 +492,8 @@ typedef struct purr_simulation {
     void *native_library;
     char **argv; // Borrowed by the embed until destroy, including on a restart or checkpoint load.
     purr_embed_input input;
+    purr_embed_session_event told; // What became of the session that session_next() gives next, while has_told
+    bool has_told;
     char *error; // What last went wrong, as last_error() says it
 #if PURR_GODOT_GETS
     purr_get *get; // The addon's own purr, in the one of these the editor's PurrToolchain has
@@ -1053,21 +1055,36 @@ static void m_error_at(purr_simulation *self, const void *const *args, void *ret
     gd.variant_new_nil(ret);
 }
 
-// The next match this machine left, was sent out of or failed to join, as [its reason, its message]; empty for no more
-static void m_next_disconnect(purr_simulation *self, const void *const *args, void *ret)
+static bool session_told(purr_simulation *self)
+{
+    if (!self->has_told) self->has_told = self->embed && process.api.session_next(self->embed, &self->told);
+    return self->has_told;
+}
+
+// The next thing that became of this machine's session (purr_embed_session_next), as [what it was, its number, its text,
+// the request it answers, whether that went well, its room]; empty for no more. view_step's [23] says whether there's one
+static void m_session_next(purr_simulation *self, const void *const *args, void *ret)
 {
     (void)args;
     gd_ref out;
     gd.new_array(&out, NULL);
-    uint32_t reason = 0;
-    const char *message = self->embed ? process.api.disconnect_next(self->embed, &reason) : NULL;
-    if (message) {
-        array_resize_to(&out, 2);
+    if (session_told(self)) {
+        const purr_embed_session_event *told = &self->told;
+        array_resize_to(&out, 6);
         gd_variant v;
-        set_int(&v, reason);
+        set_int(&v, told->kind);
         array_put(&out, 0, &v);
-        set_text(&v, message, strlen(message));
+        set_int(&v, told->number);
         array_put(&out, 1, &v);
+        set_text(&v, told->text, strlen(told->text));
+        array_put(&out, 2, &v);
+        set_int(&v, told->request);
+        array_put(&out, 3, &v);
+        set_bool(&v, told->ok != 0);
+        array_put(&out, 4, &v);
+        set_text(&v, told->room, strlen(told->room));
+        array_put(&out, 5, &v);
+        self->has_told = false;
     }
     gd.from_type[GDEXTENSION_VARIANT_TYPE_ARRAY](ret, &out);
     gd.destroy[GDEXTENSION_VARIANT_TYPE_ARRAY](&out);
@@ -3828,7 +3845,7 @@ static bool emit_anim_row(purr_simulation *self, const purr_view_packet *cpkt, c
 //   [20] singleton_changes (Array stride 3|null: [type_name, field_name, value]),
 //   [21] animator_poses (Array stride 3|null: [slot, bone_names, floats]),
 //   [22] parent_changes (PackedInt32Array stride 2|null: [child_slot, parent_slot (-1 if none)]),
-//   [23] disconnects (int: purr_embed_status.disconnects),
+//   [23] whether something became of the session since (bool: session_next has it),
 //   [25] wheel_slots (PackedInt32Array|null), [26] wheel_vals (PackedFloat32Array stride 7|null: a VehicleWheel3D's
 //        position and rotation on its body)
 // With _show_here on, [10] to [15] and the changed fields the extension keeps are nil: _place and _write_fields have them.
@@ -3856,9 +3873,9 @@ static void m_view_step(purr_simulation *self, const void *const *args, void *re
 
     purr_embed_status st = {0};
     process.api.status_of(self->embed, &st);
-    gd_variant gone_matches;
-    set_int(&gone_matches, (int64_t)st.disconnects);
-    array_put(&out, 23, &gone_matches);
+    gd_variant news;
+    set_bool(&news, session_told(self));
+    array_put(&out, 23, &news);
     gd_variant guest;
     set_bool(&guest, st.state != 0 && !st.server);
     array_put(&out, 24, &guest);
@@ -4720,21 +4737,22 @@ static void m_work_priority(purr_simulation *self, const void *const *args, void
     gd.variant_new_nil(ret);
 }
 
-// One that does nothing is said by the embed, in the game's words, among what take_log gives; last_error() has it too
+// The request's number, which session_next() says how it went by; 0 for one that does nothing. That is said by the embed, in
+// the game's words, among what take_log gives; last_error() has it too
 static void m_request(purr_simulation *self, const void *const *args, void *ret)
 {
     if (!running(self, "request()")) {
-        set_bool(ret, false);
+        set_int(ret, 0);
         return;
     }
     const int64_t kind = variant_int(args[0]);
     char *text = variant_text(args[1]);
     const int64_t number = variant_int(args[2]);
-    const bool ok = process.api.request(self->embed, (purr_session_request_kind)kind, text && text[0] ? text : NULL,
-                                        (uint32_t)number);
-    if (!ok) say(self, "Purr: %s", process.api.refused(self->embed));
+    const uint32_t request = process.api.request(self->embed, (purr_session_request_kind)kind, text && text[0] ? text : NULL,
+                                                 (uint32_t)number);
+    if (!request) say(self, "Purr: %s", process.api.refused(self->embed));
     free(text);
-    set_bool(ret, ok);
+    set_int(ret, request);
 }
 
 static void m_command(purr_simulation *self, const void *const *args, void *ret)
@@ -4827,6 +4845,12 @@ static void m_player_camera(purr_simulation *self, const void *const *args, void
 {
     if (self->embed) process.api.player_camera(self->embed, variant_float(args[0]), variant_float(args[1]), variant_float(args[2]), variant_float(args[3]), variant_float(args[4]), variant_float(args[5]), (float)variant_float(args[6]), (float)variant_float(args[7]), (float)variant_float(args[8]), (float)variant_float(args[9]), (float)variant_float(args[10]), variant_bool(args[11]));
     gd.variant_new_nil(ret);
+}
+
+static void m_player_at(purr_simulation *self, const void *const *args, void *ret)
+{
+    const int64_t place = variant_int(args[0]);
+    set_int(ret, self->embed && place >= 0 && place <= UINT32_MAX ? (int64_t)process.api.player_at(self->embed, (uint32_t)place) : 0);
 }
 
 static void m_travel_keep(purr_simulation *self, const void *const *args, void *ret)
@@ -5552,6 +5576,7 @@ typedef struct method {
 static const method methods[] = {
     // <embed_api methods>
     {"player_camera", m_player_camera, T(NIL), 12, {T(FLOAT), T(FLOAT), T(FLOAT), T(FLOAT), T(FLOAT), T(FLOAT), T(FLOAT), T(FLOAT), T(FLOAT), T(FLOAT), T(FLOAT), T(BOOL)}, {"x", "y", "z", "pitch", "yaw", "roll", "field_of_view", "aspect", "near_clip", "far_clip", "half_height", "orthographic"}},
+    {"player_at", m_player_at, T(INT), 1, {T(INT)}, {"place"}},
     {"travel_keep", m_travel_keep, T(NIL), 1, {T(FLOAT)}, {"seconds"}},
     {"pause", m_pause, T(BOOL), 1, {T(BOOL)}, {"paused"}},
     {"step_tick", m_step_tick, T(BOOL), 0, {0}, {0}},
@@ -5614,8 +5639,8 @@ static const method methods[] = {
     {"schema", m_schema, T(STRING), 0, {0}, {0}},
     {"take_log", m_take_log, T(ARRAY), 0, {0}, {0}},
     {"_error_at", m_error_at, T(NIL), 3, {T(STRING), T(STRING), T(INT)}, {"text", "file", "line"}},
-    {"next_disconnect", m_next_disconnect, T(ARRAY), 0, {0}, {0}},
-    {"request", m_request, T(BOOL), 3, {T(INT), T(STRING), T(INT)}, {"kind", "text", "number"}},
+    {"session_next", m_session_next, T(ARRAY), 0, {0}, {0}},
+    {"request", m_request, T(INT), 3, {T(INT), T(STRING), T(INT)}, {"kind", "text", "number"}},
     {"command", m_command, T(BOOL), 4, {T(INT), T(INT), T(INT), T(PACKED_BYTE_ARRAY)}, {"type", "birth", "lineage", "value"}},
     {"send_command", m_send_command, T(BOOL), 4, {T(STRING), T(INT), T(INT), T(ARRAY)},
      {"name", "birth", "lineage", "values"}},

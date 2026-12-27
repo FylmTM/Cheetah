@@ -359,6 +359,7 @@ try {
             const [entityBefore] = sim.entities(RunnerV1);
             assert.equal(runtimeV1.embed.tick, 10);
             assert.deepEqual(sim.get(entityBefore, RunnerV1), { speed: 4, score: 30 });
+            assert.equal(sim.get(entityBefore, RunnerV1, 'score'), 30);
 
             // Perform live reload into v2 build with different typesHash & gameHash
             const restored = await sim.reload(gameV2, runtimeV2.page);
@@ -384,6 +385,7 @@ try {
             assert.deepEqual(sim.get(entityAfter, RunnerV2), { speed: 4, boost: 1.5, score: 31 });
             // Existing v1 component descriptor from same game also still resolves against the migrated schema
             assert.deepEqual(sim.get(entityAfter, RunnerV1), { speed: 4, boost: 1.5, score: 31 });
+            assert.equal(sim.get(entityAfter, RunnerV1, 'score'), 31, 'a field read by its name is where the new build has it');
 
             // Schema typesHash mismatch is rejected with PWB0007
             const badGame = { ...gameV2, typesHash: 'hash-mismatch' };

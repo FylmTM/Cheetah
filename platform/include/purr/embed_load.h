@@ -18,8 +18,8 @@
     X(log_next) X(problems) X(built_by) X(reload_check) X(edits_next) X(edits_take) X(carry) X(carried) X(input_kept) \
     X(input_again) X(command) X(refused) X(opening) X(local_object) X(local_value) X(local_field) X(read_local_field) \
     X(workers_create) X(workers_frame) X(work) X(work_again) X(work_result) X(work_next) X(work_end) X(work_priority) \
-    X(request) X(disconnect_next) X(words) X(travel_of) X(travel_keep) X(pause) X(step) X(show) X(match_field) \
-    X(recording) X(replay) X(replay_end) X(checkpoint_save) X(checkpoint_go) X(checkpoint_save_bytes) \
+    X(request) X(session_next) X(player_at) X(words) X(travel_of) X(travel_keep) X(pause) X(step) X(show) \
+    X(match_field) X(recording) X(replay) X(replay_end) X(checkpoint_save) X(checkpoint_go) X(checkpoint_save_bytes) \
     X(checkpoint_load_bytes) X(background) X(profile) X(profile_window) X(profile_clear) X(profile_of) X(desync_check) \
     X(correction_smoothing) X(network_supply) X(tick_rate) X(timeout) X(network_says_lost) X(consensus_room) \
     X(consensus_roster) X(consensus_registers) X(consensus_unregistered) X(consensus_registered) X(consensus_refusal) \

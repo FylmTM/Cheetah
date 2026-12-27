@@ -84,7 +84,7 @@ if (steps.includes("account")) {
 mkdirSync(join(copy, "Assets/Game"), { recursive: true });
 mkdirSync(join(copy, "Assets/Tests"), { recursive: true });
 for (const file of ["Lobby.cs", "Placed.cs", "RunnerPlayer.cs"]) cpSync(join(here, file), join(copy, "Assets/Game", file));
-cpSync(join(here, "RunnerTests.cs"), join(copy, "Assets/Tests/RunnerTests.cs"));
+for (const file of ["RunnerTests.cs", "RunnerTests.Session.cs"]) cpSync(join(here, file), join(copy, "Assets/Tests", file));
 if (options.purrnet) cpSync(join(here, "ManagerTests.cs"), join(copy, "Assets/Tests/ManagerTests.cs"));
 const consensus = join(import.meta.dirname, "project/Assets");
 cpSync(join(consensus, "csc.rsp"), join(copy, "Assets/csc.rsp"));

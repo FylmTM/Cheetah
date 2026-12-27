@@ -273,6 +273,7 @@ const CSHARP_STRUCTS = {
     purr_embed_said: { hidden: true, fields: { weight: { type: "PurrSaidWeight" }, kind: { type: "PurrLogKind" }, text: { type: "byte*" }, file: { type: "byte*" } } },
     purr_embed_checkpoint: { hidden: true, fields: { lost: { name: "lostBytes" }, said: { name: "saidBytes" } } },
     purr_embed_check: { fields: { proof: { type: "byte*" } } },
+    purr_embed_session_event: { hidden: true }, // PurrRunner tells each as C#'s own
 };
 // An array as long as one of these says so in C# too, by this name
 const CSHARP_ROOM = {
@@ -459,7 +460,8 @@ Object.assign(parts, {
     godotEnums: (header) => gdscriptEnums(header, [
         ["purr_embed_log_kind", "Log", "What a frame's game said (purr_embed_log_kind)"],
         ["purr_embed_weight", "_Weight", "...and how it's shown (purr_embed_weight)"],
-        ["purr_session_request_kind", "Request", "purr_session_request_kind"]]),
+        ["purr_session_request_kind", "Request", "purr_session_request_kind"],
+        ["purr_embed_session_kind", "_Told", "What became of this machine's session (purr_embed_session_kind)"]]),
     godotTravel: (header) => gdscriptEnums(header, [
         ["purr_embed_travel_state", "State", "purr_embed_travel_state, as `travel().state` is"],
         ["PURR_TRAVEL_CAN_", "Can", "...and PURR_TRAVEL_CAN_*, as `travel().can` holds: what each call would do something of now"]]),
@@ -481,6 +483,7 @@ const CSHARP = {
     "void *": "void*", "uint32_t *": "uint*", "uint64_t *": "ulong*", "bool *": "byte*", "purr_entity *": "PurrEntityId*",
     "purr_embed_desc *": "PurrEmbedDesc*", "purr_embed_input *": "PurrEmbedInput*", "purr_embed_status *": "PurrEmbedStatus*",
     "purr_embed_travel *": "PurrTravel*", "purr_embed_network *": "PurrEmbedNetwork*", "purr_embed_check *": "PurrEmbedCheck*",
+    "purr_embed_session_event *": "PurrEmbedSessionEvent*",
     "purr_embed_said *": "PurrEmbedSaid*", "purr_embed_checkpoint *": "PurrEmbedCheckpoint*",
     "purr_embed_profile_totals *": "PurrEmbedProfileTotals*",
 };

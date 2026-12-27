@@ -638,6 +638,8 @@ typedef struct purr_embed_game {
     // The layout's input is then a type of the compiler's, with a field of each. NULL, and 0, for a game with none.
     uint32_t input_count;
     const int32_t *inputs;
+    // Adds who is in the match in `world` to `out`: the PurrEmbedPlayers every game built for another program has
+    void (*players)(const void *world, purr_player_set *out);
 } purr_embed_game;
 
 // The schema another program binds a game by, as JSON: the layout's types with their fields' offsets, what each

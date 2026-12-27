@@ -12,6 +12,8 @@
 
 #include "game.h"
 #include "purr/embed.h"
+
+#include "embed_told.h"
 #include "purr/gate.h"
 #include "purr/platform.h"
 #include "purr/run.h"
@@ -1561,37 +1563,188 @@ PURR_TEST(embed_network_a_host_is_told_who_it_cannot_kick)
     bench_end();
 }
 
-// Every match that ended is said with its own reason and words, however many ended before a frame; the ones nobody
-// asked about are the oldest
+// Every match that ended is said with its own reason and words, however many ended before a frame or the next asking
 PURR_TEST(embed_network_each_disconnect_has_its_own_reason)
 {
     char *argv[] = {program};
     bench_start(1, argv, 0.0, 0.0, 0.0);
     PURR_REQUIRE(bench.e != NULL);
     run(0.1);
-    uint32_t why = 99u;
-    PURR_CHECK(purr_embed_disconnect_next(bench.e, &why) == NULL);
+    PURR_CHECK(strcmp(told(bench.e), "connected 1\n") == 0);
     const uint32_t before = status().disconnects;
     PURR_CHECK(purr_embed_request(bench.e, PURR_REQUEST_END, NULL, 0u)); // Ended...
     PURR_CHECK(purr_embed_request(bench.e, PURR_REQUEST_START, NULL, 0u));
     PURR_CHECK(purr_embed_request(bench.e, PURR_REQUEST_LEAVE, NULL, 0u)); // ...and left, before a frame
     step();
     PURR_CHECK(status().disconnects == before + 2u);
-    const char *message = purr_embed_disconnect_next(bench.e, &why);
-    PURR_CHECK(message && message[0] == '\0' && why == PURR_DISCONNECT_ENDED);
-    PURR_CHECK(purr_embed_disconnect_next(bench.e, &why) && why == PURR_DISCONNECT_LEFT);
-    PURR_CHECK(purr_embed_disconnect_next(bench.e, &why) == NULL);
-    // Many more than are kept, unheard: the last ones, each once
-    for (uint32_t i = 0; i < PURR_EMBED_DISCONNECTS + 3u; i++) {
+    PURR_CHECK(strcmp(told(bench.e), "gone Ended: \ngone Left: \n") == 0);
+    PURR_CHECK(told(bench.e)[0] == '\0' && told_players(bench.e)[0] == '\0');
+    for (uint32_t i = 0; i < 20u; i++) {
         PURR_CHECK(purr_embed_request(bench.e, PURR_REQUEST_START, NULL, 0u));
         PURR_CHECK(purr_embed_request(bench.e, i % 2u ? PURR_REQUEST_LEAVE : PURR_REQUEST_END, NULL, 0u));
     }
-    uint32_t heard_of = 0;
-    while (purr_embed_disconnect_next(bench.e, &why)) {
-        PURR_CHECK(why == ((heard_of + 3u) % 2u ? PURR_DISCONNECT_LEFT : PURR_DISCONNECT_ENDED));
-        heard_of++;
+    const char *at = told(bench.e);
+    for (uint32_t i = 0; i < 20u; i++) {
+        const char *want = i % 2u ? "gone Left: \n" : "gone Ended: \n";
+        PURR_REQUIRE(strncmp(at, want, strlen(want)) == 0);
+        at += strlen(want);
     }
-    PURR_CHECK(heard_of == PURR_EMBED_DISCONNECTS);
+    PURR_CHECK(at[0] == '\0');
+    bench_end();
+}
+
+// How each join asked for went, by the number it was given: one that failed says why, one that another call of Session's
+// went in the place of says that, and one that got in says the room. Nothing before it's known.
+PURR_TEST(embed_network_says_how_each_join_went)
+{
+    char network[] = "--network", bytes[] = "0";
+    char *argv[] = {program, network, bytes};
+    char want[600];
+    bench_start(3, argv, 0.0, 0.0, 0.0);
+    PURR_REQUIRE(bench.e != NULL);
+    run(0.1);
+    PURR_CHECK(strcmp(told(bench.e), "connected 1\n") == 0 && strcmp(told_players(bench.e), "1") == 0);
+
+    const uint32_t first = purr_embed_request(bench.e, PURR_REQUEST_JOIN, "nowhere", 0u);
+    PURR_CHECK(first != 0u);
+    run(0.2);
+    PURR_CHECK(told(bench.e)[0] == '\0' && told_players(bench.e)[0] == '\0'); // On its way, and in no match meanwhile
+    PURR_CHECK(purr_embed_network_failed(bench.e, bench.state.serial, PURR_DISCONNECT_FAILED, "Nobody answers at nowhere."));
+    run(0.1);
+    snprintf(want, sizeof want, "gone Failed: Nobody answers at nowhere.\nasked %u: Failed: Nobody answers at nowhere.\n", (unsigned)first);
+    PURR_CHECK(strcmp(told(bench.e), want) == 0);
+
+    // A refused call is none: the one on its way goes on, and another join goes in its place. A leave ends that one
+    const uint32_t second = purr_embed_request(bench.e, PURR_REQUEST_JOIN, "slow", 0u);
+    run(0.1);
+    PURR_CHECK(!purr_embed_request(bench.e, PURR_REQUEST_END, NULL, 0u) && !purr_embed_request(bench.e, PURR_REQUEST_JOIN, "", 0u));
+    run(0.1);
+    PURR_CHECK(told(bench.e)[0] == '\0');
+    const uint32_t third = purr_embed_request(bench.e, PURR_REQUEST_JOIN, "slower", 0u);
+    PURR_CHECK(second > first && third > second);
+    snprintf(want, sizeof want, "asked %u: Left: Another call took its place.\n", (unsigned)second);
+    PURR_CHECK(strcmp(told(bench.e), want) == 0);
+    run(0.1);
+    PURR_CHECK(purr_embed_request(bench.e, PURR_REQUEST_LEAVE, NULL, 0u));
+    snprintf(want, sizeof want, "asked %u: Left: Another call took its place.\ngone Left: \n", (unsigned)third);
+    PURR_CHECK(strcmp(told(bench.e), want) == 0);
+
+    bench.server = purr_server_create(&(purr_server_desc){.game = &purr_game_api, .tick_rate = 60,
+                                                          .transports = {end_transport(SERVER_END, 0u)}},
+                                      carrier.now);
+    PURR_REQUIRE(bench.server != NULL);
+    const uint32_t fourth = purr_embed_request(bench.e, PURR_REQUEST_JOIN, "over-there", 0u);
+    run(0.05);
+    PURR_CHECK(told(bench.e)[0] == '\0');
+    PURR_CHECK(purr_embed_network_peer(bench.e, bench.state.serial, 0u, true));
+    RUN_UNTIL(2.0, status().state == PURR_SESSION_CONNECTED);
+    run(0.3); // Its own player is in the world the host confirmed by then
+    const unsigned me = (unsigned)status().player;
+    snprintf(want, sizeof want, "connected %u\nroom over-there\nasked %u: ok over-there\n", me, (unsigned)fourth);
+    PURR_CHECK(strcmp(told(bench.e), want) == 0);
+    snprintf(want, sizeof want, "%u", me);
+    PURR_CHECK(strcmp(told_players(bench.e), want) == 0);
+    bench_end();
+}
+
+// An open is over once others can join it by a room: not before, however long that takes within its wait. One the machine
+// can't have says why. A match open on a port that was said goes on with none.
+PURR_TEST(embed_network_says_how_each_open_went)
+{
+    char network[] = "--network", bytes[] = "0";
+    char *argv[] = {program, network, bytes};
+    char want[600];
+    bench_start(3, argv, 0.0, 0.0, 0.0);
+    PURR_REQUIRE(bench.e != NULL);
+    run(0.1);
+    PURR_CHECK(strcmp(told(bench.e), "connected 1\n") == 0);
+    const uint32_t first = purr_embed_request(bench.e, PURR_REQUEST_OPEN, NULL, PURR_PORT_UNSAID);
+    PURR_CHECK(first != 0u);
+    run(5.0);
+    PURR_CHECK(status().open && told(bench.e)[0] == '\0');
+    purr_embed_network_address(bench.e, bench.state.serial, "here");
+    run(0.1);
+    snprintf(want, sizeof want, "room here\nasked %u: ok here\n", (unsigned)first);
+    PURR_CHECK(strcmp(told(bench.e), want) == 0);
+
+    // One that's open already is at once
+    const uint32_t again = purr_embed_request(bench.e, PURR_REQUEST_OPEN, NULL, PURR_PORT_UNSAID);
+    run(0.1);
+    snprintf(want, sizeof want, "asked %u: ok here\n", (unsigned)again);
+    PURR_CHECK(strcmp(told(bench.e), want) == 0);
+
+    // Its room closed: "" is told. Opened again it's where it was, at once
+    PURR_CHECK(purr_embed_request(bench.e, PURR_REQUEST_CLOSE, NULL, 0u));
+    run(0.1);
+    PURR_CHECK(strcmp(told(bench.e), "room \n") == 0);
+    const uint32_t reopened = purr_embed_request(bench.e, PURR_REQUEST_OPEN, NULL, PURR_PORT_UNSAID);
+    run(0.1);
+    snprintf(want, sizeof want, "room here\nasked %u: ok here\n", (unsigned)reopened);
+    PURR_CHECK(strcmp(told(bench.e), want) == 0);
+
+    // In another match, an open on its way that a close calls off is over
+    PURR_CHECK(purr_embed_request(bench.e, PURR_REQUEST_START, NULL, 0u));
+    run(0.1);
+    PURR_CHECK(strcmp(told(bench.e), "connected 1\nroom \n") == 0);
+    const uint32_t closed = purr_embed_request(bench.e, PURR_REQUEST_OPEN, NULL, PURR_PORT_UNSAID);
+    run(0.1);
+    PURR_CHECK(told(bench.e)[0] == '\0');
+    PURR_CHECK(purr_embed_request(bench.e, PURR_REQUEST_CLOSE, NULL, 0u));
+    snprintf(want, sizeof want, "asked %u: Left: Another call took its place.\n", (unsigned)closed);
+    PURR_CHECK(strcmp(told(bench.e), want) == 0);
+    run(0.1);
+
+    // A network that can't take players: the match ends, as it does, and the open says why
+    const uint32_t taken = purr_embed_request(bench.e, PURR_REQUEST_OPEN, NULL, 9000u);
+    run(0.1);
+    PURR_CHECK(purr_embed_network_failed(bench.e, bench.state.serial, PURR_DISCONNECT_FAILED, "Port 9000 is taken."));
+    run(0.1);
+    snprintf(want, sizeof want, "gone Failed: Port 9000 is taken.\nasked %u: Failed: Port 9000 is taken.\n", (unsigned)taken);
+    PURR_CHECK(strcmp(told(bench.e), want) == 0);
+
+    // No room for as long as it waits: it says so, once, with the match open
+    PURR_CHECK(purr_embed_request(bench.e, PURR_REQUEST_START, NULL, 0u));
+    const uint32_t slow = purr_embed_request(bench.e, PURR_REQUEST_OPEN, NULL, PURR_PORT_UNSAID);
+    run(0.2);
+    PURR_CHECK(strcmp(told(bench.e), "connected 1\n") == 0);
+    run(19.0);
+    PURR_CHECK(told(bench.e)[0] == '\0');
+    run(2.0);
+    snprintf(want, sizeof want, "asked %u: Failed: No room code came in 20 seconds.", (unsigned)slow);
+    PURR_CHECK(strncmp(told(bench.e), want, strlen(want)) == 0 && status().open);
+    bench_end();
+}
+
+// Who is in the match: whole as Connected is told, then each that comes and goes, once each, on the machine that runs it
+PURR_TEST(embed_network_says_who_comes_and_goes)
+{
+    char network[] = "--network", bytes[] = "0", host[] = "--host";
+    char *argv[] = {program, network, bytes, host};
+    char want[600];
+    bench_start(4, argv, 0.0, 0.0, 0.0);
+    PURR_REQUIRE(bench.e != NULL);
+    run(0.1);
+    PURR_CHECK(strcmp(told(bench.e), "connected 1\n") == 0 && strcmp(told_players(bench.e), "1") == 0);
+    join_as(1u, 0u);
+    RUN_UNTIL(3.0, purr_client_status_of(bench.clients[1]).state == PURR_SESSION_CONNECTED);
+    run(0.3);
+    PURR_CHECK(strcmp(told(bench.e), "joined 2\n") == 0 && strcmp(told_players(bench.e), "1 2") == 0);
+    join_as(2u, 0u);
+    RUN_UNTIL(3.0, purr_client_status_of(bench.clients[2]).state == PURR_SESSION_CONNECTED);
+    run(0.3);
+    PURR_CHECK(strcmp(told(bench.e), "joined 3\n") == 0 && strcmp(told_players(bench.e), "1 2 3") == 0);
+    PURR_CHECK(purr_embed_request(bench.e, PURR_REQUEST_KICK, "Out.", 2u));
+    run(0.5);
+    PURR_CHECK(strcmp(told(bench.e), "left 2\n") == 0 && strcmp(told_players(bench.e), "1 3") == 0);
+    PURR_CHECK(purr_embed_player_at(bench.e, 2u) == 0u && purr_embed_player_at(bench.e, UINT32_MAX) == 0u);
+
+    // Another match: who was in the last one isn't told as gone, and this machine is in the new one from the first
+    PURR_CHECK(purr_embed_request(bench.e, PURR_REQUEST_START, NULL, 0u));
+    run(0.2);
+    snprintf(want, sizeof want, "connected %u\n", (unsigned)status().player);
+    PURR_CHECK(strcmp(told(bench.e), want) == 0);
+    PURR_CHECK(purr_embed_request(bench.e, PURR_REQUEST_LEAVE, NULL, 0u));
+    PURR_CHECK(strcmp(told(bench.e), "gone Left: \n") == 0 && told_players(bench.e)[0] == '\0');
     bench_end();
 }
 

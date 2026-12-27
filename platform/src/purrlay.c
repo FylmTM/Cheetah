@@ -735,7 +735,7 @@ void purrlay_end(const uint32_t number)
 void purrlay_code(char *out, const size_t size)
 {
     if (room) pump(room);
-    const bool shown = room && !room->failed && room->hosting && room->stage == LIVE;
+    const bool shown = room && !room->failed && room->stage == LIVE;
     if (size) snprintf(out, size, "%s", shown ? room->code : "");
 }
 

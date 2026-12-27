@@ -511,8 +511,13 @@ PCS0588 `Time.realtimeSinceStartup` reads this machine's clock. Use `Match.delta
 PCS0525 `ember.at.Normalize()` changes a copy of the row's Ember. Loop over a `Query<Row>` with a `public Entity entity;` in `Row`, and use `world.Edit(row.entity, (ref Ember changed) => { ... })`.
 PCS0525 This loop waits, and `FindAll<Ember>()` rows only last one tick. Copy what you need into a list first: `var heats = new List<float>(); foreach (var ember in FindAll<Ember>()) heats.Add(ember.heat);`
 
-# A menu's event in simulated code (Menus.cs)
+# A menu's events, players and awaited calls in simulated code (Menus.cs)
 PCS0506 `Session.Disconnected` is for plain C#, such as a menu. In simulated code, write `[On<Events.Disconnected>, Local] static void Gone(Events.Disconnected gone)`.
+PCS0506 `Session.PlayerJoined` is for plain C#, such as a menu. In simulated code, write `[On<Events.PlayerJoined>] static void Joined(Events.PlayerJoined joined)`.
+PCS0506 `Session.RoomChanged` is for plain C#, such as a menu. In simulated code, read `Session.room` in a [View] method.
+PCS0506 `Session.players` is for plain C#, such as a menu. In simulated code, write `[On<Events.PlayerJoined>] static void Joined(Events.PlayerJoined joined)`.
+PCS0506 `Session.OpenAsync` is for plain C#, such as a menu. In simulated code, call `Session.Open()`, and read `Session.room` in a [View] method.
+PCS0506 `Session.JoinAsync` is for plain C#, such as a menu. In simulated code, call `Session.Join(code)`, and handle `Events.Connected` and `Events.Disconnected` in `[On<T>, Local]` methods.
 
 # An entity a Spawn made, reached through another name before the tick ends (Spawner.cs)
 PCS0524 `kept` is `made`, which spawns at the end of the tick, so it can't be used here yet. Set its fields right after the Spawn (`made.health = 50;`)

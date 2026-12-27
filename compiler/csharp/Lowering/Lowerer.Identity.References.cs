@@ -158,13 +158,16 @@ namespace PurrNet.Cheetah.CSharp
                             return new Held { Kind = Hold.Own, Type = type, Bound = f.Find(type) };
                         if (f.Found.TryGetValue(symbol, out var loop))
                             return new Held { Kind = loop.Written || loop.Kept ? Hold.Reference : Hold.Found, Type = type, Variable = symbol, Entity = e };
+                        // (one that is a local of its own is what it was given: Identity.TestedNames)
                         if (f.Given.TryGetValue(symbol, out var given))
-                            return new Held { Kind = Hold.Reference, Type = type, Entity = given, Previous = PreviousOf(given, f) };
+                            return new Held { Kind = Hold.Reference, Type = type, Entity = testedKept.ContainsKey(symbol) ? e : given, Previous = PreviousOf(given, f) };
                     }
                     // (A chain's lambda is handed an element: a reference like any other, Lowerer.Linq.cs)
                     if (symbol is IParameterSymbol p && p.ContainingSymbol is IMethodSymbol lambda && lambda.MethodKind == MethodKind.AnonymousFunction && !IsChainLambda(lambda, m))
                         return new Held { Kind = Hold.Edited, Type = type, Variable = symbol };
-                    // `var seen = target.Previous();` stays the reference as the tick started
+                    // `target.Previous() is Truck truck`, and `var seen = target.Previous();`, stay the reference as the tick started
+                    if (symbol is ILocalSymbol && testedBefore.Contains(symbol))
+                        return new Held { Kind = Hold.Reference, Type = type, Entity = e, Previous = true };
                     if (symbol is ILocalSymbol local && local.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is VariableDeclaratorSyntax declarator
                         && declarator.Initializer != null && declarator.SyntaxTree == e.SyntaxTree && HeldOf(declarator.Initializer.Value, f) is Held from && from.Previous)
                         return new Held { Kind = Hold.Reference, Type = type, Entity = e, Previous = true };
@@ -666,7 +669,7 @@ namespace PurrNet.Cheetah.CSharp
                 case IdentifierNameSyntax _:
                     if (symbol is ILocalSymbol || symbol is IParameterSymbol)
                     {
-                        if (code != null && code.Given.TryGetValue(symbol, out var given))
+                        if (code != null && code.Given.TryGetValue(symbol, out var given) && !testedKept.ContainsKey(symbol))
                             return Path(given);
                         if (code != null && (code.Aliases.ContainsKey(symbol) || code.Lookups.ContainsKey(symbol) || code.TransformAliases.Contains(symbol)))
                             return "this";
@@ -1567,7 +1570,7 @@ namespace PurrNet.Cheetah.CSharp
             return true;
         }
 
-        // The locals, parameters and fields an expression names, through the locals that hold a reference (`Given`).
+        // The locals, parameters and fields an expression names, through the names that stand for a reference (StandsFor).
         void NamesIn(ExpressionSyntax e, HashSet<ISymbol> names, int depth)
         {
             if (e == null || depth > 8)
@@ -1576,7 +1579,7 @@ namespace PurrNet.Cheetah.CSharp
             {
                 if (!(model.GetSymbolInfo(id).Symbol is ISymbol symbol) || !(symbol is ILocalSymbol || symbol is IParameterSymbol || symbol is IFieldSymbol || symbol is IPropertySymbol))
                     continue;
-                if (names.Add(symbol) && code != null && code.Given.TryGetValue(symbol, out var given))
+                if (names.Add(symbol) && StandsFor(symbol, code) is ExpressionSyntax given)
                     NamesIn(given, names, depth + 1);
             }
         }

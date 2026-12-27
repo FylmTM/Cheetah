@@ -625,8 +625,10 @@ namespace PurrNet.Cheetah.CSharp
             if ((symbol is IPropertySymbol || symbol is IEventSymbol) && IsAsyncOperation(symbol.ContainingType))
                 return SceneOperationMember(m);
             // `Session.Disconnected += Gone` keeps a method of this machine's: a menu's, in plain C#
-            if (symbol is IEventSymbol && IsPurr(symbol.ContainingType, "Session"))
-                return RefuseAt(m, "PCS0506", $"`Session.{symbol.Name}` is for plain C#, such as a menu. In simulated code, write `[On<Events.{symbol.Name}>, Local] static void Gone(Events.{symbol.Name} gone)`.");
+            if ((symbol is IEventSymbol || symbol is IPropertySymbol) && SessionPlain(symbol) is string menus)
+                return RefuseAt(m, "PCS0506", menus);
+            if (OfSessionPlain(m.Expression) is string players)
+                return players;
             if (AssetMember(m, symbol) is string row)
                 return row;
             // A touch's member, in the package's words or worked out (Lowerer.Touches.cs)
@@ -699,6 +701,56 @@ namespace PurrNet.Cheetah.CSharp
             return Expression(m.Expression) + "." + m.Name.Identifier.ValueText;
         }
 
+        // What a menu's plain C# has of Session and the simulation's code doesn't, with what that code writes instead: null
+        // for what it has too
+        string SessionPlain(ISymbol symbol)
+        {
+            if (!IsPurr(symbol.ContainingType, "Session"))
+                return null;
+            string Heard(string on, string name, string local = "") => $"write `[On<Events.{on}>{local}] static void {name}(Events.{on} {name.ToLowerInvariant()})`";
+            string instead;
+            switch (symbol.Name)
+            {
+                case "JoinAsync":
+                    instead = "call `Session.Join(code)`, and handle `Events.Connected` and `Events.Disconnected` in `[On<T>, Local]` methods";
+                    break;
+                case "ConnectAsync":
+                case "ConnectToAsync":
+                    instead = "call `Session.Connect(address)`, and handle `Events.Connected` and `Events.Disconnected` in `[On<T>, Local]` methods";
+                    break;
+                case "OpenAsync":
+                    instead = "call `Session.Open()`, and read `Session.room` in a [View] method";
+                    break;
+                case "RoomChanged":
+                    instead = "read `Session.room` in a [View] method";
+                    break;
+                case "HostChanged":
+                    instead = "read `Session.server` in a [View] method";
+                    break;
+                case "players":
+                case "Players":
+                case "PlayerJoined":
+                    instead = Heard("PlayerJoined", "Joined");
+                    break;
+                case "PlayerLeft":
+                    instead = Heard("PlayerLeft", "Left");
+                    break;
+                case "Connected":
+                    instead = Heard("Connected", "Arrived", ", Local");
+                    break;
+                case "Disconnected":
+                    instead = Heard("Disconnected", "Gone", ", Local");
+                    break;
+                default:
+                    return null;
+            }
+            return $"`Session.{symbol.Name}` is for plain C#, such as a menu. In simulated code, {instead}.";
+        }
+
+        // A member of one of those: `Session.players.Count`
+        string OfSessionPlain(ExpressionSyntax of) =>
+            model.GetSymbolInfo(of).Symbol is IPropertySymbol property && SessionPlain(property) is string menus ? RefuseAt(of, "PCS0506", menus) : null;
+
         // ---- Calls ----
 
         string Invocation(InvocationExpressionSyntax call)
@@ -732,6 +784,10 @@ namespace PurrNet.Cheetah.CSharp
                     return RefuseAt(call, "PCS0553", "`Match.Finish()` ends the match for everyone. Call it from a [Simulate] method. To leave this machine's session, use `Session.Leave()`.");
                 return "Scene.Finish()";
             }
+            if (SessionPlain(method) is string menus)
+                return RefuseAt(call, "PCS0506", menus);
+            if (call.Expression is MemberAccessExpressionSyntax { Expression: var whose } && OfSessionPlain(whose) is string players)
+                return players;
             if (method.Name == "SetInput" && IsPurr(method.ContainingType, "Session"))
             {
                 string given = method.TypeArguments.Length == 1 ? method.TypeArguments[0].Name : "Aim";

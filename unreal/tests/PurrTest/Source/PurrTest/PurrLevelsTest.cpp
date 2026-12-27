@@ -8,7 +8,11 @@
 #include "Misc/AutomationTest.h"
 #include "Misc/PackageName.h"
 #include "PurrBuild.h"
+#include "K2Node_AsyncAction.h"
+#include "PurrDrawing.h"
+#include "PurrJoinTest.h"
 #include "PurrMatch.h"
+#include "PurrSessionNodes.h"
 #include "PurrSettings.h"
 #include "Tests/AutomationCommon.h"
 #include "Tests/AutomationEditorCommon.h"
@@ -17,6 +21,7 @@
 #include "streams/Streamer.h"
 #include "UObject/Package.h"
 #include "UObject/SavePackage.h"
+#include "UObject/StrongObjectPtr.h"
 
 namespace
 {
@@ -261,6 +266,10 @@ namespace
 		TWeakObjectPtr<UWorld> World; // The step before's
 		FString First;                // The first room's code
 		int32 Tick = 0;
+		TStrongObjectPtr<UPurrLobby> Lobby{ NewObject<UPurrLobby>() };
+		TStrongObjectPtr<UPurrOpenMatch> Node;
+		FString Forgotten;            // What the Open that another call took the place of was told
+		FDelegateHandle Begins;
 	};
 
 	const TCHAR* const Menu = TEXT("/Game/PurrLevels/Menu");
@@ -374,7 +383,108 @@ bool FPurrMenued::Update()
 		{
 			return false;
 		}
-		Next(InRoom(Match) && Match->GetRoom() == Its->First && LevelOf(World) == TEXT("Entry"), TEXT("a room joined from the menu is entered in the level its match is in"));
+		if (Next(InRoom(Match) && Match->GetRoom() == Its->First && LevelOf(World) == TEXT("Entry"), TEXT("a room joined from the menu is entered in the level its match is in")))
+		{
+			UGameplayStatics::OpenLevel(World, Menu);
+		}
+		return false;
+	case 8: // With the level's name, the menu stays till it's known how the call went
+		if (!(bThere && World != Its->World.Get() && LevelOf(World) == TEXT("Menu")) && !bLate)
+		{
+			return false;
+		}
+		if (Next(bThere && !Match->IsRunning(), TEXT("in the menu once more")))
+		{
+			Its->Lobby->Follow(Match);
+			Match->Join(TEXT(" "), TEXT("Hall"), Its->Lobby->Awaits());
+			Test->TestTrue(TEXT("a Join with no code says so at once"), Its->Lobby->Result.IsSet() && Its->Lobby->Result->Message == TEXT("Enter the match's code."));
+			Match->Join(TEXT("ABCDEF"), TEXT("Nowhere"), Its->Lobby->Awaits());
+			Test->TestTrue(TEXT("and so does one of no level"), Its->Lobby->Result.IsSet() && Its->Lobby->Result->Message.Contains(TEXT("no level named Nowhere")));
+			Match->Join(TEXT("ABCDEF"), TEXT("Hall"), Its->Lobby->Awaits());
+			Test->TestTrue(TEXT("a Join with a level waits"), !Its->Lobby->Result.IsSet() && Match->IsRunning());
+		}
+		return false;
+	case 9:
+		if (!Its->Lobby->Result.IsSet() && !bLate)
+		{
+			return false;
+		}
+		if (Next(Its->Lobby->Result.IsSet() && !Its->Lobby->Result->bOk && !Its->Lobby->Result->Message.IsEmpty() && World == Its->World.Get() && !Match->IsRunning(),
+			TEXT("a Join that fails keeps the menu, and says why")))
+		{
+			// As a Blueprint's Open Match node
+			Its->Node.Reset(UPurrOpenMatch::OpenMatch(World, TSoftObjectPtr<UWorld>(FSoftObjectPath(TEXT("/Game/PurrLevels/Hall.Hall")))));
+			Its->Node->OnOpened.AddDynamic(Its->Lobby.Get(), &UPurrLobby::NodeWell);
+			Its->Node->OnFailed.AddDynamic(Its->Lobby.Get(), &UPurrLobby::NodeFailed);
+			Its->Node->Activate();
+		}
+		return false;
+	case 10:
+	{
+		const FString* Said = Its->Lobby->Said.FindByPredicate([](const FString& One) { return One.StartsWith(TEXT("node ")); });
+		if (!Said && !bLate)
+		{
+			return false;
+		}
+		Next(Said && InRoom(Match) && *Said == TEXT("node ") + Match->GetRoom() && World == Its->World.Get(), TEXT("an Open Match node goes on once others can join, with the menu still there"));
+		return false;
+	}
+	case 11:
+		if (!(InRoom(Match) && Door && LevelOf(World) == TEXT("Hall") && Match->GetTick() > 10) && !bLate)
+		{
+			return false;
+		}
+		if (Next(InRoom(Match) && Door && LevelOf(World) == TEXT("Hall") && Its->Lobby->Said.Last() == TEXT("node ") + Match->GetRoom(), TEXT("and the level takes the menu's place, in that room")))
+		{
+			UGameplayStatics::OpenLevel(World, Menu);
+		}
+		return false;
+	case 12:
+		if (!(bThere && World != Its->World.Get() && LevelOf(World) == TEXT("Menu")) && !bLate)
+		{
+			return false;
+		}
+		if (Next(bThere && !Match->IsRunning(), TEXT("in the menu yet again")))
+		{
+			// The level's own code asks for another as it begins, before the match's first frame has the menu's
+			Match->Open(FPurrSessionDone::CreateLambda([Its = Its](const FPurrSessionResult& Result) { Its->Forgotten = Result.Message; }));
+			Its->Begins = FWorldDelegates::OnWorldInitializedActors.AddLambda([Its = Its, Match](const FActorsInitializedParams& Ready)
+			{
+				FWorldDelegates::OnWorldInitializedActors.Remove(Its->Begins);
+				Ready.World->OnWorldBeginPlay.AddLambda([Its, Match] { Match->Join(Its->First, Its->Lobby->Awaits()); });
+			});
+			UGameplayStatics::OpenLevel(World, Hall);
+		}
+		return false;
+	case 13:
+		if (!(InRoom(Match) && LevelOf(World) == TEXT("Entry")) && !bLate)
+		{
+			return false;
+		}
+		if (Next(InRoom(Match) && Match->GetRoom() == Its->First && Its->Forgotten == TEXT("Another call took its place.") && Its->Lobby->Result.IsSet() && Its->Lobby->Result->bOk,
+			TEXT("a call of the level's own takes the menu's place, which is told so")))
+		{
+			UGameplayStatics::OpenLevel(World, Menu);
+		}
+		return false;
+	case 14:
+		if (!(bThere && World != Its->World.Get() && LevelOf(World) == TEXT("Menu")) && !bLate)
+		{
+			return false;
+		}
+		if (Next(bThere && !Match->IsRunning(), TEXT("in the menu for the last time")))
+		{
+			Its->Lobby->Said.Reset();
+			Match->Join(Its->First, TEXT("Hall"), Its->Lobby->Awaits());
+		}
+		return false;
+	case 15:
+		if (!(InRoom(Match) && LevelOf(World) == TEXT("Entry")) && !bLate)
+		{
+			return false;
+		}
+		Next(InRoom(Match) && LevelOf(World) == TEXT("Entry") && Its->Lobby->Said == TArray<FString>{ TEXT("connected with 1"), TEXT("room ") + Its->First, TEXT("in ") + Its->First },
+			TEXT("a Join with a level enters the one its match is in, straight from the menu"));
 		return true;
 	default:
 		return true;
@@ -385,6 +495,24 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPurrMenusTest, "Purr.Menus", EAutomationTestFl
 
 bool FPurrMenusTest::RunTest(const FString&)
 {
+	// The nodes a menu's Blueprint waits with
+	FDrawing Panel(TEXT("BP_JoinPanel"), AActor::StaticClass());
+	const auto Waits = [&Panel](UClass* Of, FName Name)
+	{
+		return Panel.Add<UK2Node_AsyncAction>([Of, Name](UK2Node_AsyncAction* Node) { Node->InitializeProxyFromFunction(Of->FindFunctionByName(Name)); });
+	};
+	UEdGraphNode* Opens = Waits(UPurrOpenMatch::StaticClass(), GET_FUNCTION_NAME_CHECKED(UPurrOpenMatch, OpenMatch));
+	UEdGraphNode* Joins = Waits(UPurrJoinMatch::StaticClass(), GET_FUNCTION_NAME_CHECKED(UPurrJoinMatch, JoinMatch));
+	UEdGraphNode* Connects = Waits(UPurrJoinMatch::StaticClass(), GET_FUNCTION_NAME_CHECKED(UPurrJoinMatch, ConnectToMatch));
+	int32 Y = 0;
+	Panel.Then(FKismetEditorUtilities::AddDefaultEventNode(Panel.Blueprint, Panel.Graph, TEXT("ReceiveBeginPlay"), AActor::StaticClass(), Y), Opens);
+	Panel.Then(Opens, Joins, TEXT("OnFailed"));
+	Panel.Wire(Opens, TEXT("Room"), Joins, TEXT("Code"));
+	Panel.Then(Joins, Connects, TEXT("OnFailed"));
+	Panel.Wire(Joins, TEXT("Message"), Connects, TEXT("Address"));
+	TestTrue(TEXT("a Blueprint has Open Match, Join Match and Connect To Match, with a pin for each end and what it's told"), Panel.Pin(Opens, TEXT("OnOpened"), EGPD_Output) && Panel.Pin(Joins, TEXT("OnJoined"), EGPD_Output)
+		&& Panel.Pin(Joins, TEXT("Reason"), EGPD_Output) && Panel.Pin(Joins, TEXT("Level"), EGPD_Input) && Panel.Pin(Connects, TEXT("Port"), EGPD_Input) && Panel.Compile());
+	AddExpectedErrorPlain(TEXT("no level named Nowhere"), EAutomationExpectedErrorFlags::Contains, 1);
 	UWorld* Level = FAutomationEditorCommonUtils::CreateNewMap();
 	Level->SpawnActor<ADoor>()->OpensAt = MAX_int32;
 	Level->SpawnActor<AKeeper>();

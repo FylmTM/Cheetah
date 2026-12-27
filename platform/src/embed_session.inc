@@ -1,0 +1,235 @@
+// What became of this machine's session, for code of the other program's that no match reaches: a menu that waits for a
+// join, a lobby that lists who is there (purr/embed.h, purr_embed_session_next). Told by looking at the session as it's
+// asked, so a program that never asks has none of it worked out. The players are the confirmed world's: one a
+// prediction adds or takes away is never told.
+
+#define ASKS_MOST 8u          // Joins, connects and opens on their way at once: past that the first is over
+#define OPEN_WAIT_SECONDS 20.0 // An open match that has no room by then: the one who asked is told, and the match goes on
+
+typedef struct session_ask {
+    uint32_t number; // purr_embed_request's
+    purr_session_request_kind kind;
+    uint32_t gone;    // The disconnects counted before it: one past them is its own
+    uint64_t match;   // The match this machine was in, or had been
+    uint32_t moves;   // purr_run_moves once it was taken: another since goes in its place
+    bool port;        // An open that said its port, where others find the match with no room
+    double since;     // An open: when the match was first seen open with no room, by the frames' clock. 0 till then
+} session_ask;
+
+static struct {
+    bool in;            // It was told of the match this machine is in
+    uint64_t match;     // ...which one, and whose Connected it was
+    uint32_t connects;
+    char room[PURR_NETWORK_ADDRESS_BYTES];
+    uint32_t *players;  // ...and who is in it, by number, rising
+    uint32_t player_count, player_room;
+    purr_embed_session_event *events; // To be told, from `next` on
+    uint32_t event_count, event_room, next;
+    session_ask asks[ASKS_MOST];
+    uint32_t ask_count, asked;
+} tells;
+
+static purr_player_set tells_present; // The confirmed world's players, as they were last looked at
+
+static void session_tells_end(void)
+{
+    free(tells.players);
+    free(tells.events);
+    memset(&tells, 0, sizeof tells);
+}
+
+static purr_embed_session_event *tell(const purr_embed_session_kind kind, const uint32_t number, const char *text)
+{
+    static purr_embed_session_event none;
+    if (tells.next == tells.event_count) tells.next = tells.event_count = 0u;
+    if (tells.event_count == tells.event_room) {
+        const uint32_t room = tells.event_room ? tells.event_room * 2u : 8u;
+        purr_embed_session_event *events = realloc(tells.events, room * sizeof *events);
+        if (!events) return &none;
+        tells.events = events;
+        tells.event_room = room;
+    }
+    purr_embed_session_event *event = &tells.events[tells.event_count++];
+    *event = (purr_embed_session_event){.kind = (uint32_t)kind, .number = number};
+    snprintf(event->text, sizeof event->text, "%s", text ? text : "");
+    return event;
+}
+
+// The ask at `i` is over: how it went
+static void ask_over(const uint32_t i, const bool ok, const purr_disconnect_reason reason, const char *text)
+{
+    purr_embed_session_event *event = tell(PURR_EMBED_SESSION_ASKED, (uint32_t)reason, text);
+    event->request = tells.asks[i].number;
+    event->ok = ok;
+    if (ok) snprintf(event->room, sizeof event->room, "%s", tells.room);
+    memmove(&tells.asks[i], &tells.asks[i + 1u], (--tells.ask_count - i) * sizeof *tells.asks);
+}
+
+static const char ask_replaced[] = "Another call took its place.";
+
+static bool player_told(const uint32_t player)
+{
+    for (uint32_t i = 0; i < tells.player_count; i++) if (tells.players[i] == player) return true;
+    return false;
+}
+
+// Reads who is in the match by its confirmed world. False where there's no such world yet
+static bool look_at_players(void)
+{
+    const purr_embed_game *embed = purr_run_game->embed;
+    const void *world = purr_session_view(purr_run_session).verified;
+    memset(tells_present.bits, 0, tells_present.words * sizeof *tells_present.bits);
+    tells_present.words = 0u;
+    if (!world) return false;
+    if (embed && embed->players) embed->players(world, &tells_present);
+    return true;
+}
+
+// Has `tells.players` be the set's, telling of each that came and went where `telling`
+static void take_players(const bool telling)
+{
+    uint32_t count = 0;
+    for (uint32_t w = 0; w < tells_present.words; w++) count += (uint32_t)__builtin_popcountll(tells_present.bits[w]);
+    if (telling) {
+        bool same = count == tells.player_count;
+        for (uint32_t i = 0; same && i < count; i++) same = purr_players_has(&tells_present, tells.players[i] - 1u);
+        if (same) return;
+        for (uint32_t i = 0; i < tells.player_count; i++) {
+            if (!purr_players_has(&tells_present, tells.players[i] - 1u)) tell(PURR_EMBED_SESSION_LEFT, tells.players[i], NULL);
+        }
+    }
+    if (count > tells.player_room) {
+        uint32_t *players = realloc(tells.players, count * sizeof *players);
+        if (!players) return;
+        tells.players = players;
+        tells.player_room = count;
+    }
+    if (telling) {
+        for (uint32_t w = 0; w < tells_present.words; w++) {
+            for (uint64_t bits = tells_present.bits[w]; bits; bits &= bits - 1u) {
+                const uint32_t player = w * 64u + (uint32_t)__builtin_ctzll(bits) + 1u;
+                if (!player_told(player)) tell(PURR_EMBED_SESSION_JOINED, player, NULL);
+            }
+        }
+    }
+    tells.player_count = 0u;
+    for (uint32_t w = 0; w < tells_present.words; w++) {
+        for (uint64_t bits = tells_present.bits[w]; bits; bits &= bits - 1u) {
+            tells.players[tells.player_count++] = w * 64u + (uint32_t)__builtin_ctzll(bits) + 1u;
+        }
+    }
+}
+
+static void look_at_session(void)
+{
+    // The matches that ended. An ask whose own one is: that was its join, or the room it couldn't open
+    purr_disconnect_reason why;
+    for (const char *message; (message = purr_session_next_gone(purr_run_session, &purr_run_gone_heard, &why)) != NULL;) {
+        tell(PURR_EMBED_SESSION_DISCONNECTED, (uint32_t)why, message);
+        for (uint32_t i = 0; i < tells.ask_count;) {
+            if ((int32_t)(purr_run_gone_heard - tells.asks[i].gone) > 0) ask_over(i, false, why, message);
+            else i++;
+        }
+    }
+
+    // The match this machine is in: another than was told, or none. One that changes hands meanwhile is the same
+    const purr_session_status s = purr_session_status_of(purr_run_session);
+    const uint64_t match = purr_session_data_generation(purr_run_session);
+    const bool connected = s.client.state == PURR_SESSION_CONNECTED, moving = purr_session_changing_hands(purr_run_session);
+    if (tells.in && ((!connected && !moving) || tells.connects != purr_run_connects)) {
+        tells.in = false;
+        tells.player_count = 0u;
+    }
+    if (connected && !tells.in && look_at_players()) {
+        // Once its own player is in it, so who is there is whole from the first
+        const int32_t own = purr_player_index(s.client.player);
+        const bool counts = purr_run_game->embed && purr_run_game->embed->players;
+        if (own < 0 || !counts || purr_players_has(&tells_present, (uint32_t)own)) {
+            tells.in = true;
+            tells.match = match;
+            tells.connects = purr_run_connects;
+            take_players(false);
+            tell(PURR_EMBED_SESSION_CONNECTED, s.client.player.id, NULL);
+        }
+    }
+    const char *room = tells.in ? purr_run_room : "";
+    if (strcmp(room, tells.room) != 0 && !(tells.in && moving)) { // (One that changes hands has the room it had till it has)
+        snprintf(tells.room, sizeof tells.room, "%s", room);
+        tell(PURR_EMBED_SESSION_ROOM, 0u, tells.room);
+    }
+    if (tells.in && connected) {
+        if (tells.match != match) {
+            tells.match = match;
+            tell(PURR_EMBED_SESSION_HOST, s.server, NULL);
+        }
+        if (look_at_players()) take_players(true);
+    }
+
+    for (uint32_t i = 0; i < tells.ask_count;) {
+        session_ask *ask = &tells.asks[i];
+        if (ask->moves != purr_run_moves) {
+            ask_over(i, false, PURR_DISCONNECT_LEFT, ask_replaced);
+        } else if (!tells.in || !connected) {
+            i++;
+        } else if (ask->kind != PURR_REQUEST_OPEN) {
+            if (match != ask->match) ask_over(i, true, PURR_DISCONNECT_LEFT, NULL);
+            else i++;
+        } else if (tells.room[0]) {
+            ask_over(i, true, PURR_DISCONNECT_LEFT, NULL);
+        } else if (s.server && s.open && ask->port && purr_platform_room_why()[0]) {
+            ask_over(i, true, PURR_DISCONNECT_LEFT, purr_platform_room_why()); // On its port, which is what was asked for
+        } else if (s.server && s.open) {
+            if (ask->since == 0.0) ask->since = purr_run_now > 0.0 ? purr_run_now : 1e-9;
+            if (purr_platform_room_why()[0]) ask_over(i, false, PURR_DISCONNECT_FAILED, purr_platform_room_why());
+            else if (purr_run_now - ask->since > OPEN_WAIT_SECONDS) {
+                ask_over(i, false, PURR_DISCONNECT_FAILED,
+                         "No room code came in 20 seconds. Check the internet connection.");
+            } else i++;
+        } else i++;
+    }
+}
+
+// Before a request is done: what came before it is told first, and it's counted from here
+static session_ask ask_begin(const purr_session_request *request)
+{
+    look_at_session();
+    return (session_ask){
+        .kind = request->kind,
+        .gone = purr_session_status_of(purr_run_session).disconnects,
+        .match = purr_session_data_generation(purr_run_session),
+        .port = request->port != PURR_PORT_UNSAID,
+    };
+}
+
+// ...and once it was taken: its number, which its end is told by where it's one that has an end
+static uint32_t ask_taken(session_ask ask)
+{
+    if (!++tells.asked) tells.asked = 1u;
+    ask.number = tells.asked;
+    ask.moves = purr_run_moves;
+    // Those before it that it goes in the place of: a match started, joined or left, and a room called off
+    for (uint32_t i = 0; i < tells.ask_count;) {
+        const bool off = ask.kind == PURR_REQUEST_CLOSE && tells.asks[i].kind == PURR_REQUEST_OPEN;
+        if (off || tells.asks[i].moves != purr_run_moves) ask_over(i, false, PURR_DISCONNECT_LEFT, ask_replaced);
+        else i++;
+    }
+    if (ask.kind == PURR_REQUEST_JOIN || ask.kind == PURR_REQUEST_CONNECT || ask.kind == PURR_REQUEST_OPEN) {
+        if (tells.ask_count == ASKS_MOST) ask_over(0u, false, PURR_DISCONNECT_LEFT, ask_replaced);
+        tells.asks[tells.ask_count++] = ask;
+    }
+    return ask.number;
+}
+
+bool purr_embed_session_next(purr_embed *e, purr_embed_session_event *out)
+{
+    if (e != &the_embed || !running || !purr_run_session || !purr_run_game) return false;
+    if (tells.next == tells.event_count) look_at_session();
+    if (tells.next == tells.event_count) return false;
+    *out = tells.events[tells.next++];
+    return true;
+}
+
+uint32_t purr_embed_player_at(const purr_embed *e, const uint32_t place)
+{
+    return e == &the_embed && running && place < tells.player_count ? tells.players[place] : 0u;
+}

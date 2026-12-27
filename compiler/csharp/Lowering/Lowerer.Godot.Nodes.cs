@@ -1288,7 +1288,8 @@ namespace PurrNet.Cheetah.CSharp
             var inner = negated ? ((UnaryPatternSyntax)pattern.Pattern).Pattern : pattern.Pattern;
             if (negated && inner is DeclarationPatternSyntax) return null;
             // In `is not Orb` Roslyn can parse Orb as a constant pattern and bind it to a type.
-            string test = GodotNodeTypeTest(pattern, pattern.Expression, ClassOf(inner, model));
+            var named = (inner as DeclarationPatternSyntax)?.Designation is SingleVariableDesignationSyntax single ? model.GetDeclaredSymbol(single) as ILocalSymbol : null;
+            string test = GodotNodeTypeTest(pattern, pattern.Expression, ClassOf(inner, model), named);
             return negated && test != null ? "!" + test : test;
         }
 
@@ -1301,7 +1302,7 @@ namespace PurrNet.Cheetah.CSharp
             return GodotNodeTypeTest(b, b.Left, model.GetTypeInfo(b.Right).Type);
         }
 
-        string GodotNodeTypeTest(ExpressionSyntax at, ExpressionSyntax value, ITypeSymbol targetType)
+        string GodotNodeTypeTest(ExpressionSyntax at, ExpressionSyntax value, ITypeSymbol targetType, ILocalSymbol named = null)
         {
             if (targetType == null) return null;
             string component = IsIdentity(targetType) ? ComponentName(targetType) : !IsGodot(targetType) ? null : targetType.Name switch
@@ -1315,7 +1316,11 @@ namespace PurrNet.Cheetah.CSharp
                 "CharacterBody2D" => "Godot.Character2D",
                 _ => null,
             };
-            return component == null ? null : TheWorld(at) + ".Has<" + component + ">(" + EntityText(value) + ")";
+            if (component == null)
+                return null;
+            string entity = EntityText(value);
+            var kept = named == null ? null : NameKept(at, value, named, IsIdentity(targetType) ? SaidToBe(value, (INamedTypeSymbol)targetType, entity) : entity);
+            return KeptTest(kept, TheWorld(at) + (PreviousOf(value, code) ? ".HasPrevious<" : ".Has<") + component + ">(" + (kept?.Name ?? entity) + ")", false, at);
         }
 
         // `ApplyCentralImpulse`, `ApplyImpulse`, `ApplyCentralForce`, `ApplyForce`, `ApplyTorque` or `ApplyTorqueImpulse`, of

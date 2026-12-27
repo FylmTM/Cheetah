@@ -600,10 +600,37 @@ static const struct {
      "public static void Join(string code) => PlainCSharp.Ask(PlainCSharp.Join, \"Session.Join\", code);"},
     {"Session", "Leaves the current match and joins the one at `address`, like \"192.168.1.5\", on `port`.",
      "public static void Connect(string address, int port = 7777) => PlainCSharp.Ask(PlainCSharp.Connect, \"Session.Connect\", address, port);"},
+    {"Session", "Joins the match with this code, like `Join`, and tells you how it went: `result.ok` says whether this "
+                "machine is in the match, and `result.message` why not, in words to show. From a menu, pass the level as `scene`. It loads in the menu's place once this machine is in the match. If "
+                "joining fails, the menu stays.",
+     "public static global::System.Threading.Tasks.Task<SessionResult> JoinAsync(string code, string scene = null) => PlainCSharp.AskAsync(PlainCSharp.Join, \"Session.JoinAsync\", code, 0, scene);"},
+    {"Session", "Lets others join this machine's match, like `Open`, and returns once they can, with the code in `result.room`. "
+                "From a menu, pass the level as `scene`: a match starts in it, and it loads in the menu's place.",
+     "public static global::System.Threading.Tasks.Task<SessionResult> OpenAsync(string scene = null) => PlainCSharp.AskAsync(PlainCSharp.Open, \"Session.OpenAsync\", null, PlainCSharp.NoPort, scene);"},
+    {"Session", "Lets others join this machine's match, like `Open(port)`, and returns once they can. A match on a port can have "
+                "no code: `result.room` is \"\" then, and `result.message` says why.",
+     "public static global::System.Threading.Tasks.Task<SessionResult> OpenAsync(int port, string scene = null) => PlainCSharp.AskAsync(PlainCSharp.Open, \"Session.OpenAsync\", null, port, scene);"},
+    {"Session", "Joins the match at `address`, like `Connect`, and tells you how it went. `scene` is the level to load in a menu's "
+                "place, as in `JoinAsync`.",
+     "public static global::System.Threading.Tasks.Task<SessionResult> ConnectAsync(string address, int port = 7777, string scene = null) => PlainCSharp.AskAsync(PlainCSharp.Connect, \"Session.ConnectAsync\", address, port, scene);"},
     {"Session", "Leaves the match. `Disconnected` is sent when it is done.",
      "public static void Leave() => PlainCSharp.Ask(PlainCSharp.Leave, \"Session.Leave\");"},
     {"Session", "Ends this machine's match for everyone. Players get `Disconnected` with the reason `Ended`.",
      "public static void End() => PlainCSharp.Ask(PlainCSharp.End, \"Session.End\");"},
+    {"Session", "The players in this machine's match, itself too. Empty when it is in no match.",
+     "public static global::System.Collections.Generic.IReadOnlyList<PlayerID> players => PlainCSharp.Players;"},
+    {"Session", "Called when this machine is in a match: one it joined, or one of its own. `Session.players` has everyone in it "
+                "by then. Not called again when another player takes over as host.",
+     "public static event global::System.Action Connected { add => PlainCSharp.Connected += value; remove => PlainCSharp.Connected -= value; }"},
+    {"Session", "Called when the code others join by changes. \"\" once the match is closed or this machine is out of it.",
+     "public static event global::System.Action<string> RoomChanged { add => PlainCSharp.RoomChanged += value; remove => PlainCSharp.RoomChanged -= value; }"},
+    {"Session", "Called when a player joins this machine's match. Players already in it when `Connected` is called are in "
+                "`Session.players`.",
+     "public static event global::System.Action<PlayerID> PlayerJoined { add => PlainCSharp.PlayerJoined += value; remove => PlainCSharp.PlayerJoined -= value; }"},
+    {"Session", "Called when a player leaves this machine's match.",
+     "public static event global::System.Action<PlayerID> PlayerLeft { add => PlainCSharp.PlayerLeft += value; remove => PlainCSharp.PlayerLeft -= value; }"},
+    {"Session", "Called when the host leaves and another player's machine takes over: true if it is this machine.",
+     "public static event global::System.Action<bool> HostChanged { add => PlainCSharp.HostChanged += value; remove => PlainCSharp.HostChanged -= value; }"},
     {"Session", "Called when this machine leaves a match, is removed from one or can't join one, with the reason and a "
                 "message to show (\"\" if there is none). Add a handler in `OnEnable` and remove it in `OnDisable`.",
      "public static event global::System.Action<DisconnectReason, string> Disconnected { add => PlainCSharp.Disconnected += value; remove => PlainCSharp.Disconnected -= value; }"},
@@ -1513,7 +1540,7 @@ static bool write_api(const char *path)
                  "// Purr's built-ins as C#, written by `purrc --csharp-api` from the compiler's own tables. Don't edit it:\n"
                  "// run `purrc --csharp-api <this file>` again. The lowering reads these declarations and runs no body. Plain C#\n"
                  "// that calls one is told the member is the simulation's (PlainCSharp.Simulated), except Session's requests,\n"
-                 "// which ask the running game (PlainCSharp.Ask), and Session.Disconnected, which it raises.\n"
+                 "// which ask the running game (PlainCSharp.Ask), and Session's events and players, which it says.\n"
                  "// </auto-generated>\n\nusing PurrNet.Cheetah.Builtins;\n\nnamespace PurrNet.Cheetah\n{\n");
     // The names UnityEngine has too are in PurrNet.Cheetah.Builtins (csharp_api_space), each where the others put it,
     // so a script with `using UnityEngine;` and `using PurrNet.Cheetah;` means Unity's by them. Built-in events live

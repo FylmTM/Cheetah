@@ -40,24 +40,34 @@ const main = key => [
     'import { Simulation, Session } from "@purrnet/cheetah";',
     'import { Probe } from "./probe";',
     'import { game } from "./game/game.js";',
+    'import { addInvite } from "./invite";',
     `const sim = await Simulation.load(game, { relay: ${JSON.stringify(lay.url)}, region: "local", projectKey: ${key} });`,
     'const who = new URLSearchParams(location.search).get("who") ?? "";',
     'let gone = "", count = 0, reloads = 0; addEventListener("purr:reloaded", () => { reloads++; }); Session.onDisconnected(d => { gone = d.reason + ": " + d.message; });',
+    'const heard = []; Session.onConnected(() => heard.push("in with " + Session.players)); Session.onRoomChanged(r => heard.push("room " + r)); Session.onPlayerJoined(p => heard.push("joined " + p));',
+    'Session.onPlayerLeft(p => heard.push("left " + p)); Session.onHostChanged(h => heard.push("host " + h));',
+    'let result = null; const tell = call => { result = null; call.then(r => { result = r; }); };',
+    'if (new URLSearchParams(location.search).get("invite")) addInvite(sim);',
+    // Awaited before the page runs a frame of its own
+    'const early = new URLSearchParams(location.search).get("early"), first = early && await Session.join(early);',
     'setInterval(async () => { sim.frame(); if (++count % 6) return;',
     '  const p = sim.entities(Probe)[0] as any;',
     '  const says = document.querySelector("purr-edits")?.shadowRoot?.querySelector("[role=status]")?.textContent ?? "";',
     '  const order = await fetch("/result?who=" + who, { method: "POST", body: JSON.stringify({ ...sim.status, hostless: sim.hostless,',
-    '    ticks: p?.ticks, speed: p?.speed, here: Probe.here, gone, says, reloads }) }).then(r => r.text());',
-    '  if (order === "open") { gone = ""; Session.open(); }',
+    '    ticks: p?.ticks, speed: p?.speed, here: Probe.here, gone, says, reloads, count, heard, result, first, players: Session.players,',
+    '    invite: document.querySelector("#invite output")?.textContent }) }).then(r => r.text());',
+    '  if (order === "open") { gone = ""; tell(Session.open()); }',
     '  else if (order === "leave") Session.leave();',
+    '  else if (order === "invite") document.querySelector("#invite button").click();',
     '  else if (order === "go") location.href = "about:blank";',
-    '  else if (order) Session.join(order);',
+    '  else if (order) tell(Session.join(order));',
     '}, 16);',
 ].join('\n');
 mkdirSync(join(root, 'src'), { recursive: true });
 writeFileSync(join(root, 'tsconfig.json'), readFileSync(join(import.meta.dirname, 'arena/tsconfig.json')));
 writeFileSync(join(root, 'src/probe.ts'), probe(1));
 writeFileSync(join(root, 'src/main.ts'), main(JSON.stringify(project)));
+writeFileSync(join(root, 'src/invite.ts'), readFileSync(join(import.meta.dirname, '../packages/create-purr/template-common/src/invite.ts')));
 writeFileSync(join(root, 'index.html'), '<html><head><script>onerror = e => fetch("/result?who=error", { method: "POST", body: JSON.stringify(String(e)) });' +
     'onunhandledrejection = e => onerror(e.reason && e.reason.stack || e.reason);</script></head><body><script type="module" src="/src/main.ts"></script></body></html>');
 
@@ -109,6 +119,9 @@ try {
     const link = /^denied: Sign in to PurrNet as a member of this project, then open the room again: (http\S+)$/.exec(ana.now.gone)?.[1];
     assert.ok(link?.startsWith(`${at}/auth/unity?port=`), ana.now.gone);
     assert.ok(ana.now.server && !ana.now.hostless && asked.length === 0);
+    await until('its open says so too', () => ana.now.result);
+    assert.deepEqual(ana.now.result, { ok: false, reason: 'denied', message: ana.now.gone.slice('denied: '.length), room: '' });
+    assert.deepEqual(ana.now.heard, ['in with 1']);
     const played = ana.now.ticks;
     await until('the match goes on', () => ana.now.ticks > played + 20);
 
@@ -125,12 +138,20 @@ try {
     await until('ana in the room', () => ana.now.hostless && !ana.now.server && ana.now.here === 1 && ana.now.room); // Its code comes a frame later
     assert.deepEqual(asked, [{ by: 'account', platform: 'web', projectKey: project, build: asked[0]?.build, maxPlayers: 4 }]);
     assert.match(asked[0].build, /^[0-9a-f]{64}$/);
+    await until('its open says how it went', () => ana.now.result);
+    assert.deepEqual(ana.now.result, { ok: true, reason: 'left', message: '', room: ana.now.room });
+    assert.deepEqual(ana.now.heard, ['in with 1', 'in with 1', 'room ' + ana.now.room]);
     const ben = open('ben');
     await until('ben plays', () => ben.now?.ticks > 10);
     ben.order = ana.now.room;
     await until('both in the room', () => ben.now.here === 2 && ana.now.here === 2 && ben.now.room === ana.now.room);
     assert.equal(asked.length, 1);
     step('the dev server registered the build, and a second page is in the room');
+    await until('both hear of it', () => ben.now.result && ana.now.players.length === 2);
+    assert.deepEqual(ben.now.result, { ok: true, reason: 'left', message: '', room: ana.now.room });
+    assert.deepEqual(ben.now.heard, ['in with 1', 'in with 1,2', 'room ' + ana.now.room]);
+    assert.deepEqual([ana.now.heard.slice(3), ana.now.players, ben.now.players], [['joined 2'], [1, 2], [1, 2]]);
+    step('Session says how each call went, and who comes');
 
     // Everyone in it runs the same code: a save goes in where the page left
     writeFileSync(join(root, 'src/probe.ts'), probe(7));
@@ -143,7 +164,11 @@ try {
     const alone = ben.now.ticks;
     await until("it goes on without the page that opened it", () => ben.now.ticks > alone + 60);
     assert.ok(ben.now.hostless && ben.now.speed === 1);
+    assert.deepEqual([ben.now.heard.slice(3), ben.now.players], [['left 1'], [2]]);
     await until('the save goes in', () => ana.now.reloads === 1);
+    const ticked = ana.now.count;
+    await until('and frames with it', () => ana.now.count > ticked + 30);
+    assert.deepEqual([ana.now.heard.slice(4), ana.now.players], [['room '], []], 'the next build tells nothing of the match it left');
     ana.order = 'open';
     await until("ana's next room runs the save", () => ana.now.hostless && ana.now.speed === 7);
     assert.ok(asked.length === 2 && asked[1].build !== asked[0].build);
@@ -183,12 +208,26 @@ try {
     await until('the others see cat leave', () => [ana, ben].every(p => p.now.here === 2));
     assert.ok(Date.now() - went < 20000, `it took ${Date.now() - went} ms`);
     step('...and is gone from the match when its page is');
+    const dan = open('dan', '&early=' + ana.now.room), eve = open('eve', '&early=ZZZZZZ'), fay = open('fay', '&early=no%20code!');
+    await until('each says how it went', () => [dan, eve, fay].every(p => p.now?.first));
+    assert.deepEqual([dan.now.first, dan.now.heard], [{ ok: true, reason: 'left', message: '', room: ana.now.room }, [`in with ${dan.now.players}`, 'room ' + ana.now.room]]);
+    assert.equal(dan.now.players.length, 3);
+    assert.deepEqual({ ...eve.now.first, message: eve.now.gone }, { ok: false, reason: 'failed', message: 'failed: ' + eve.now.first.message, room: '' });
+    assert.match(eve.now.first.message, /No room with the code ZZZZZZ/);
+    assert.deepEqual(fay.now.first, { ok: false, reason: 'failed', message: '"no code!" isn\'t a match\'s code. A code is letters and numbers, like K7QF2M.', room: '' });
+    step('a page that awaits its join before it runs a frame hears how it went');
+    const gil = open('gil', '&invite=1');
+    await until('gil plays', () => gil.now?.ticks > 10);
+    gil.order = 'invite';
+    await until('the starter\'s Invite button gives a link to its room', () => gil.now.invite?.includes('?join='));
+    assert.ok(gil.now.invite.includes(`: ${dev.resolvedUrls.local[0]}?join=${gil.now.room} `) && gil.now.room.length === 6, JSON.stringify(gil.now));
+    step("the starter's Invite button opens a room, and gives a link to it");
 
     // vite build registers the same simulation's build, by who can. The dev server goes first, as its restart over .env
     // would write the game's files under the builds
     await closePages();
     await dev.close();
-    assert.match(await built(), /src\/main\.ts:4:19: this build has no PurrNet project\. Its rooms work on a temporary link/);
+    assert.match(await built(), /src\/main\.ts:5:19: this build has no PurrNet project\. Its rooms work on a temporary link/);
     assert.equal(asked.length, 2);
     assert.deepEqual(site.stored(), [], 'the dev server sends no replay file');
     writeFileSync(join(root, 'src/main.ts'), main(JSON.stringify(project)));
@@ -211,7 +250,7 @@ try {
     rmSync(signedIn);
     assert.match(await built(), /this build isn't registered for Consensus, so Session\.open\(\) will be refused in it\. Nobody is signed in to PurrNet/);
     writeFileSync(join(root, 'src/main.ts'), main('location.hash.slice(1)'));
-    assert.match(await built(), /src\/main\.ts:4:19: Simulation\.load's projectKey is only known once the page runs/);
+    assert.match(await built(), /src\/main\.ts:5:19: Simulation\.load's projectKey is only known once the page runs/);
     assert.equal(asked.length, 4);
     step("vite build registers what it made, and says when it can't");
 } finally {

@@ -107,7 +107,10 @@ namespace PurrNet.Cheetah.CSharp
                     // An identity's is a reference from here on (its fields are read and changed where they are); a
                     // struct's is a copy, in C# too
                     if (IsIdentity(type) || IsPurrChunkViewer(type) || IsPurrMeshCollider(type) || IsKeptAlone(type))
-                        return has;
+                    {
+                        var kept = Tried(call, receiver, given, SaidToBe(call, (INamedTypeSymbol)type, entity));
+                        return kept == null ? has : KeptTest(kept, world + (previous ? ".HasPrevious<" : ".Has<") + name + ">(" + kept.Value.Name + ")", false, call);
+                    }
                     return world + (previous ? ".TryGetPrevious<" : ".TryGet<") + name + ">(" + entity + ", " + Argument(given) + ")";
                 }
             }

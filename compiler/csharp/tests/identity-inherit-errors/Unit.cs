@@ -24,8 +24,7 @@ public class Unit : SimulatedIdentity
         // What class its own entity is: a virtual method each class overrides says it
         if (this is Harvester) // expect: PCS0534
             seen++;
-        // A name for what a call works out, which the test would work out again
-        if (Nearest() is Harvester near && near.carried > 0) // expect: PCS0534 PCS0902
+        if (Nearest() is Harvester near && near.carried > 0) // expect: PCS0902
             seen++;
         if (target == null) // expect: PCS0902
             return;

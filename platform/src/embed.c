@@ -148,6 +148,7 @@ static struct {
 } rates;
 
 static void drop_travel_local(void);
+static void session_tells_end(void);
 static void forget_givens(void);
 static void drop_live(void);
 static void drop_replay(void);
@@ -1485,6 +1486,7 @@ void purr_embed_destroy(purr_embed *e)
     if (e != &the_embed || !running) return;
     // What time travel kept, with the code of the build that made it
     drop_travel_local();
+    session_tells_end();
     forget_givens();
     forget_input();
     memset(&camera_sent, 0, sizeof camera_sent);
@@ -3215,7 +3217,9 @@ static purr_refusal request_refusal(const purr_session_request *request)
     }
 }
 
-bool purr_embed_request(purr_embed *e, const purr_session_request_kind kind, const char *text, const uint32_t number)
+#include "embed_session.inc"
+
+uint32_t purr_embed_request(purr_embed *e, const purr_session_request_kind kind, const char *text, const uint32_t number)
 {
     if (e != &the_embed || !running || !purr_run_game) return refuse(not_running);
     // A start held back comes first, but for what goes in its place or opens it: no match is started to be left
@@ -3228,23 +3232,15 @@ bool purr_embed_request(purr_embed *e, const purr_session_request_kind kind, con
     if (text) snprintf(request.text, sizeof request.text, "%s", text);
     if (kind == PURR_REQUEST_JOIN) purr_run_supplied_opens = purr_run_supplied_consensus && number == 1u; // As --opens says it
     purr_refusal why = request_refusal(&request);
+    const session_ask ask = ask_begin(&request);
     if (!why) why = purr_run_try_request(&request, kind == PURR_REQUEST_START && request.text[0] ? purr_run_start : NULL);
-    if (!why) return took();
+    if (!why) return took() ? ask_taken(ask) : 0u;
 #if defined(__wasm__)
     purr_refusal_text(refused, purr_run_front(), why, &request, purr_run_room); // The page's to say: it has no log to take
 #else
     purr_run_say_refused(refused, why, &request);
 #endif
-    return false;
-}
-
-const char *purr_embed_disconnect_next(purr_embed *e, uint32_t *reason)
-{
-    purr_disconnect_reason why = PURR_DISCONNECT_LEFT;
-    const char *message = e == &the_embed && running && purr_run_session
-                        ? purr_session_next_gone(purr_run_session, &purr_run_gone_heard, &why) : NULL;
-    if (reason) *reason = (uint32_t)why;
-    return message;
+    return 0u;
 }
 
 bool purr_embed_opening(purr_embed *e, const uint32_t type, const void *value, const uint32_t size)

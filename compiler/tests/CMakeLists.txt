@@ -610,6 +610,17 @@ purr_e2e_test(unreal_player_spawner_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/unr
 configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-typed-run/identity-typed-run.purr.expected"
     "${CMAKE_CURRENT_BINARY_DIR}/identity_typed_run/game.purr" COPYONLY)
 purr_e2e_test(identity_typed_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_typed_run/game.purr")
+# The name a test gives what it tested (`last is Truck truck`): that one, whatever `last` is by the time it is used
+configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-tested-names/identity-tested-names.purr.expected"
+    "${CMAKE_CURRENT_BINARY_DIR}/identity_tested_names/game.purr" COPYONLY)
+purr_e2e_test(identity_tested_names SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_tested_names/game.purr")
+# ...and the same game as Godot's C#, whose tests lower their own way: the same checks
+configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests-godot/tested-names/game.purr.expected"
+    "${CMAKE_CURRENT_BINARY_DIR}/godot_tested_names/game.purr" COPYONLY)
+purr_add_game(purrc_e2e_godot_tested_names SOURCES "${CMAKE_CURRENT_BINARY_DIR}/godot_tested_names/game.purr" NAME game
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/identity_tested_names_test.c")
+target_include_directories(purrc_e2e_godot_tested_names PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purrc_e2e_godot_tested_names COMMAND purrc_e2e_godot_tested_names)
 # Classes under classes: an override's base call, a method of the base's run for each class under it, a call through
 # a reference that runs the entity's class's body, `is` and `as`, an abstract class's system for each class under it
 configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-inherit/identity-inherit.purr.expected"

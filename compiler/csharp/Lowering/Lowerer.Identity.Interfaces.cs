@@ -243,7 +243,7 @@ namespace PurrNet.Cheetah.CSharp
                 return code == null || ReceiverOf(call) == null || SelfEntity(ReceiverOf(call), code)
                     ? OwnInterface(call, (INamedTypeSymbol)method.TypeArguments[0], method.Name)
                     : OtherComponent(call, method, Api.GetComponent, ReceiverOf(call), method.TypeArguments[0]);
-            if (code != null && model.GetSymbolInfo(e).Symbol is ILocalSymbol local && code.Given.TryGetValue(local, out var given))
+            if (code != null && model.GetSymbolInfo(e).Symbol is ILocalSymbol local && code.Given.TryGetValue(local, out var given) && !testedKept.ContainsKey(local))
                 return EntityText(given);
             return Plain(e);
         }
@@ -262,6 +262,8 @@ namespace PurrNet.Cheetah.CSharp
                 case Api.TryGetComponent:
                     if (!(call.ArgumentList.Arguments.Last().Expression is DeclarationExpressionSyntax))
                         return RefuseAt(call, "PCS0504", $"Declare the variable in the call: `TryGetComponent(out {type.Name} {char.ToLowerInvariant(type.Name[1]) + type.Name.Substring(2)})`.");
+                    if (Tried(call, receiver, call.ArgumentList.Arguments.Last(), entity, "Entity") is (string First, string Name) kept)
+                        return KeptTest(kept, InterfaceHas(type) + "(" + kept.Name + ", " + TheWorld(call) + ")", false, call);
                     break;
             }
             return InterfaceHas(type) + "(" + entity + ", " + TheWorld(call) + ")";
@@ -326,67 +328,6 @@ namespace PurrNet.Cheetah.CSharp
             return IsIdentity(tested) ? "Entity<" + ComponentName(tested) + ">(" + entity + ")" : entity;
         }
 
-        // What `named` of `e is IDamageable named` stands for wherever it's used: `entity`, where that names the same node for
-        // the rest of the method. Where it may not (`other = this;` after it, a field a call may set, `units[next++]`), or
-        // `named` is set itself, a local of its own, made before the `if` that tests it first. Refused elsewhere
-        string TestedKept(SyntaxNode at, ExpressionSyntax e, INamedTypeSymbol tested, ILocalSymbol named, string entity)
-        {
-            bool set = IsSetIn(at, named);
-            if (!set && StaysTheSame(e))
-                return entity;
-            // ...or a field nothing here sets, where the name is used once
-            if (!set && Strip(e) is ExpressionSyntax place && model.GetSymbolInfo(place).Symbol is IFieldSymbol field && Calm(place) && !IsSetIn(at, field)
-                && at.Ancestors().OfType<MemberDeclarationSyntax>().First().Under<IdentifierNameSyntax>().Count(id => Same(model.GetSymbolInfo(id).Symbol, named)) < 2)
-                return entity;
-            if (aheadIn is ExpressionSyntax condition && condition.Parent is IfStatementSyntax first && first.Parent is not ElseClauseSyntax && ComesFirst(at, condition))
-            {
-                string name = IsLanguages(named.Name) ? Fresh(named.Name) : named.Name;
-                code.Taken.Add(name);
-                testedKept.Add(named);
-                ahead.Add((set ? "mut Entity " : "Entity ") + name + " = " + entity + ";");
-                return name;
-            }
-            return RefuseAt(at, "PCS0534", set
-                ? $"`{named.Name}` is another name for `{Short(e)}` here, so it can't be set. Copy it to a local first: `var target = {named.Name};`."
-                : $"`{Short(e)}` may be another node by the time `{named.Name}` is used. Keep it in a local that isn't changed: `var tested = {Short(e)};`, then `tested is {tested.Name} {named.Name}`.");
-        }
-
-        // The names that have a local of their own
-        readonly HashSet<ISymbol> testedKept = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
-
-        // Whether `at` is what `condition` works out first, whatever the rest of it is
-        static bool ComesFirst(SyntaxNode at, SyntaxNode condition)
-        {
-            for (; at != condition; at = at.Parent)
-                if (!(at.Parent is ParenthesizedExpressionSyntax || at.Parent is BinaryExpressionSyntax both && both.Left == at || at.Parent is PrefixUnaryExpressionSyntax not && not.IsKind(SyntaxKind.LogicalNotExpression)))
-                    return false;
-            return true;
-        }
-
-        // Whether an expression names the same node for the rest of the method: a local or a parameter nothing sets, or what
-        // the event a handler is given says (`touched.Other`), which can't change
-        bool StaysTheSame(ExpressionSyntax e)
-        {
-            e = Strip(e);
-            if (e is ThisExpressionSyntax)
-                return true;
-            if (e is MemberAccessExpressionSyntax m && model.GetSymbolInfo(m).Symbol is IFieldSymbol && model.GetSymbolInfo(Strip(m.Expression)).Symbol is IParameterSymbol given && IsEvent(given.Type))
-                return !IsSetIn(e, given);
-            var holder = model.GetSymbolInfo(e).Symbol;
-            if (!(e is IdentifierNameSyntax) || !(holder is ILocalSymbol { IsRef: false } or IParameterSymbol { RefKind: RefKind.None or RefKind.In }) || IsSetIn(e, holder))
-                return false;
-            // A name for something else is as steady as that is: `var o` of a `case`, and what another test named
-            return testedKept.Contains(holder) || (code.Given.TryGetValue(holder, out var named) ? StaysTheSame(named) : !borrows.ContainsKey(holder));
-        }
-
-        // Whether the member `at` is in sets `holder` (`target = null;`, `other.Target = this;`), or takes a `ref` to it
-        bool IsSetIn(SyntaxNode at, ISymbol holder)
-        {
-            var member = at.Ancestors().OfType<MemberDeclarationSyntax>().First();
-            return Writes(member).Concat(member.Under<RefExpressionSyntax>().Select(taken => taken.Expression))
-                .Any(place => Same(model.GetSymbolInfo(Strip(place)).Symbol, holder));
-        }
-
         // A test from an interface to a class or another interface, or from a class to an interface. Godot's own node
         // (`touched.Other`, a `Node3D`) is an entity of any class, as a value of an interface is
         bool Between(ITypeSymbol from, INamedTypeSymbol tested, out bool fromInterface)
@@ -409,21 +350,23 @@ namespace PurrNet.Cheetah.CSharp
                 if (held.Previous)
                     return RefuseAt(at, "PCS0528", $"`{e}` is the entity as the tick started, whose class can't be tested. Test the current entity: `{(e is InvocationExpressionSyntax prev && prev.Expression is MemberAccessExpressionSyntax now ? now.Expression.ToString() : "target")} is {tested.Name}`.");
             }
-            // The name stands for what was tested wherever it's used: something worked out would be worked out again
-            if (named != null && Strip(e).DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>().Any(c => ApiOf(model.GetSymbolInfo(c).Symbol as IMethodSymbol) != Api.GetComponent))
-                return RefuseAt(at, "PCS0534", $"Keep `{e}` in a local before testing it: `var other = {e};`, then `other is {tested.Name} {named.Name}`.");
             string entity = EntityText(e);
             bool toInterface = IsSimulatedInterface(tested);
+            (string First, string Name)? kept = null;
             if (named != null)
             {
-                entity = TestedKept(at, e, tested, named, entity);
-                borrows[named] = toInterface ? entity : "Entity<" + ComponentName(tested) + ">(" + entity + ")";
+                string said = toInterface ? entity : "Entity<" + ComponentName(tested) + ">(" + entity + ")";
+                kept = NameKept(at, e, named, said, toInterface ? "Entity" : null);
+                if (kept == null)
+                    borrows[named] = said;
+                else
+                    entity = kept.Value.Name;
             }
             // A class that implements the interface: whether there is one
             if (!fromInterface && from.AllInterfaces.Any(i => Same(i.OriginalDefinition, tested.OriginalDefinition)))
-                return IsThere(e, !negated);
+                return kept == null ? IsThere(e, !negated) : KeptTest(kept, TheWorld(at) + ".Has<" + ComponentName((INamedTypeSymbol)from) + ">(" + entity + ")", negated, at);
             string has = toInterface ? InterfaceHas(tested) + "(" + entity + ", " + TheWorld(at) + ")" : TheWorld(at) + ".Has<" + ComponentName(tested) + ">(" + entity + ")";
-            return negated ? "!" + has : has;
+            return KeptTest(kept, has, negated, at);
         }
 
         // ---- Calls and properties through it ----

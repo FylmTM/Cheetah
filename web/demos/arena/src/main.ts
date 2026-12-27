@@ -138,19 +138,17 @@ onArenaHit((hit) => {
 });
 
 // --- Room & arena HUD controls ---
-openBtn.addEventListener("click", () => {
-    Session.open();
+let said = ""; // Why the last match ended, or why there is none
+Session.onDisconnected(({ message }) => { said = message; });
+
+openBtn.addEventListener("click", async () => {
     canvas.focus();
+    said = (await Session.open()).message;
 });
 
-joinBtn.addEventListener("click", () => {
-    const code = joinCodeInput.value.trim();
-    if (!code) {
-        statusEl.textContent = "Enter a room code to join.";
-        return;
-    }
-    Session.join(code);
+joinBtn.addEventListener("click", async () => {
     canvas.focus();
+    said = (await Session.join(joinCodeInput.value)).message;
 });
 
 leaveBtn.addEventListener("click", () => {
@@ -217,7 +215,7 @@ renderer.setAnimationLoop(() => {
     roomEl.textContent = status.room || "Solo";
     statusEl.textContent = status.room
         ? `${status.state} · room ${status.room}${status.server ? " (host)" : ""} · ${Math.round(status.ping)}ms`
-        : `${status.state}${status.message ? ` · ${status.message}` : " · Local match"}`;
+        : `${status.state}${said ? ` · ${said}` : " · Local match"}`;
 
     renderer.render(scene, camera);
 });

@@ -89,7 +89,7 @@ namespace PurrNet.Cheetah.CSharp
                 if (code.Aliases.TryGetValue(symbol, out var bound))
                     return bound.Name;
                 // TryGetComponent's `out` of an interface (or Godot `is Player p` / `is RigidBody3D rb`) is the entity it was asked of
-                if (code.Given.TryGetValue(symbol, out var given) && symbol is ILocalSymbol asked
+                if (code.Given.TryGetValue(symbol, out var given) && !testedKept.ContainsKey(symbol) && symbol is ILocalSymbol asked
                     && (IsSimulatedInterface(asked.Type) || IsGodotHost && (IsIdentity(asked.Type) || IsGodotEntityNode(asked.Type))))
                     return EntityText(given);
                 if (code.TransformAliases.Contains(symbol))

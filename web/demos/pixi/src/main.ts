@@ -37,8 +37,10 @@ page.hit = at => {
 const status = document.querySelector<HTMLSpanElement>("#status")!;
 const code = document.querySelector<HTMLInputElement>("#code")!;
 const press = (id: string, then: () => void) => document.querySelector(id)!.addEventListener("click", then);
-press("#open", () => Session.open());
-press("#join", () => Session.join(code.value));
+let said = ""; // Why the last match ended, or why there is none
+Session.onDisconnected(({ message }) => { said = message; });
+press("#open", async () => { said = (await Session.open()).message; });
+press("#join", async () => { said = (await Session.join(code.value)).message; });
 press("#reset", () => sim.entities(PlayerState).find(player => player.isOwner)?.reset());
 
 app.ticker.add(({ deltaMS }) => {
@@ -53,7 +55,7 @@ app.ticker.add(({ deltaMS }) => {
         burst.scale.set(2 - burst.alpha);
         if (burst.alpha <= 0) bursts.splice(i, 1)[0]!.destroy();
     }
-    const { room, message } = sim.status;
-    status.textContent = `Score ${PlayerState.score} · ${sim.entities(PlayerState).length} playing${room ? ` · room ${room}` : ""}` +
-        `${message ? ` · ${message}` : ""} · A/D run, W jump, click throw`;
+    const { room, players } = Session;
+    status.textContent = `Score ${PlayerState.score} · ${players.length} playing${room ? ` · room ${room}` : ""}` +
+        `${said ? ` · ${said}` : ""} · A/D run, W jump, click throw`;
 });

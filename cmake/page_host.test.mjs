@@ -253,27 +253,31 @@ test('a call that did nothing has why, from the program or, with none that runs,
     assert.equal(utf8(host.refused()), "The page's game has stopped: it divided by zero");
 });
 
-test('each match that ended comes with its own reason, and the match says its state', () => {
-    const ended = [[3, 'Kicked: spam'], [5, '']];
-    let reason = 0;
+test('what became of the session comes one at a time, whole, and the match says its state', () => {
+    const size = 336, at = { kind: 0, number: 4, text: 80 }; // purr_embed_session_event
+    const told = [[2, 3, 'Kicked: spam'], [2, 5, '']];
     const program = pageProgram({
-        purr_page_disconnect_next() {
-            const next = ended.shift();
+        purr_page_session_next() {
+            const next = told.shift();
             if (!next) return 0;
-            reason = next[0];
-            return write(program, 4096, next[1]);
+            new Uint8Array(program.memory.buffer, 4096, size).fill(0);
+            new Uint32Array(program.memory.buffer, 4096, 2).set(next.slice(0, 2));
+            write(program, 4096 + at.text, next[2]);
+            return 4096;
         },
-        purr_page_disconnect_reason: () => reason,
         purr_page_words: kind => write(program, 8192, kind === 0 ? 'Connected' : ''),
     });
+    const read = bytes => [new DataView(bytes.buffer, bytes.byteOffset).getUint32(at.kind, true),
+        new DataView(bytes.buffer, bytes.byteOffset).getUint32(at.number, true), utf8(bytes.slice(at.text, bytes.indexOf(0, at.text)))];
     const host = pageHost(program), heard = [];
-    for (let next; (next = host.disconnectNext());) heard.push([next.reason, utf8(next.message)]);
-    assert.deepEqual(heard, [[3, 'Kicked: spam'], [5, '']]);
+    for (let next; (next = host.sessionNext());) heard.push([next.length, ...read(next)]);
+    assert.deepEqual(heard, [[size, 2, 3, 'Kicked: spam'], [size, 2, 5, '']]);
     assert.deepEqual([utf8(host.words(0)), utf8(host.words(1))], ['Connected', '']);
     const unity = unityPage({ Purr: { host } });
-    ended.push([7, 'The match is full.']);
-    const at = unity.library.PurrWebDisconnectNext(512);
-    assert.deepEqual([unity.UTF8ToString(at), unity.HEAPU32[128], unity.library.PurrWebDisconnectNext(512)], ['The match is full.', 7, 0]);
+    told.push([2, 7, 'The match is full.']);
+    assert.equal(unity.library.PurrWebSessionNext(512, size), 1);
+    assert.deepEqual([unity.HEAPU32[128], unity.HEAPU32[129], unity.UTF8ToString(512 + at.text)], [2, 7, 'The match is full.']);
+    assert.equal(unity.library.PurrWebSessionNext(512, size), 0);
 });
 
 test('work goes on in the next build by its name and shape', () => {
