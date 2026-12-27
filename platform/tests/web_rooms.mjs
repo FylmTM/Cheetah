@@ -26,6 +26,7 @@
 // match its host ends, whom the host sends away, else PurrLay keeps the room.
 // `reopen+purrlay` closes the host's connection to it, once with the host alone
 // in its room and once with the other player there: the match and its code stay.
+// `vanish+purrlay` is `handover+purrlay` with a host that never closes its connection, as a machine that loses its power.
 //
 // With PURR_RELAY set, like wss://relay.example.com, the players meet
 // through that relay instead, to check a deployed one. PURR_ICE_POLICY=relay
@@ -45,7 +46,8 @@ import { createPurrLay } from './purrlay_local.mjs';
 const [browser, gamePage, profile, mode] = process.argv.slice(2);
 // `handover` or `ended`, each with `+purrlay` too
 const modes = (mode || '').split('+');
-const handover = modes.includes('handover');
+const vanish = modes.includes('vanish'); // On PurrLay
+const handover = modes.includes('handover') || vanish;
 const ended = modes.includes('ended');
 const onPurrLay = modes.includes('purrlay');
 const reopen = modes.includes('reopen'); // On PurrLay: the host loses the relay alone in its room, and with the other player in it
@@ -60,7 +62,7 @@ const relay = createRelay({ iceServers: [] }); // Players on one machine need no
 await listen(relay);
 // A page's host allocates its room with no `GET /join` probe first (a 404 a browser prints in red on every open): the
 // stand-in refuses its first code as taken, and the host has to open the room under another
-const purrlay = onPurrLay ? await createPurrLay({ takenAllocations: handover || ended || reopen ? 0 : 1 }) : null;
+const purrlay = onPurrLay ? await createPurrLay({ takenAllocations: handover || ended || reopen ? 0 : 1, silence: 8000 }) : null;
 const relayUrl = process.env.PURR_RELAY || purrlay?.url || `ws://127.0.0.1:${relay.address().port}`;
 const game = await readFile(gamePage);
 
@@ -71,6 +73,7 @@ const page = `<!doctype html>
 <script>
   const relay = ${JSON.stringify(relayUrl)};
   const handover = ${JSON.stringify(handover)};
+  const vanish = ${JSON.stringify(vanish)};
   const ended = ${JSON.stringify(ended)};
   const reopen = ${JSON.stringify(reopen)};
   let reopened = 0, invited = null; // Times its room opened again, and what opens the joiner's page once it has
@@ -139,7 +142,10 @@ const page = `<!doctype html>
     const number = /player ([0-9]+)/.exec(data.line);
     if (handover && data.line.startsWith('ok before')) {
       before[data.who] = number[1];
-      if (Object.keys(before).length === 2) playing.host.contentWindow.postMessage({ tell: 'leave' }, '*');
+      if (Object.keys(before).length === 2) {
+        if (vanish) fetch('hush?code=' + hostCode);
+        else playing.host.contentWindow.postMessage({ tell: 'leave' }, '*');
+      }
     }
     if (handover && data.line.startsWith('ok after')) {
       after[data.who] = { player: number[1], hosting: data.line.endsWith('hosting') };
@@ -204,6 +210,9 @@ const server = createServer((request, response) => {
     } else if (request.url.startsWith('/cut?')) { // The host's connection to PurrLay closes, noticed there or not (reopen)
         const asked = new URL(request.url, 'http://here').searchParams;
         purrlay.cut(asked.get('code'), { counted: asked.has('counted') });
+        response.end();
+    } else if (request.url.startsWith('/hush?')) { // The host's machine loses its power (vanish)
+        purrlay.hush(new URL(request.url, 'http://here').searchParams.get('code'));
         response.end();
     } else if (request.url === '/result' && request.method === 'POST') {
         let body = '';
