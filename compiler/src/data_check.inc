@@ -85,7 +85,8 @@ static void data_collect(checker *c)
 }
 
 // Why a data type's field can't be of `t`, or NULL when a row can hold it: plain values, enums, text, other data
-// types, prefabs, and structs, arrays and lists of those, the build's bytes alone, whatever machine reads them.
+// types, prefabs, a T? of those, and structs, arrays and lists of those, the build's bytes alone, whatever machine
+// reads them.
 static const char *data_field_refusal(const type t, const char **note)
 {
     *note = NULL;
@@ -97,10 +98,6 @@ static const char *data_field_refusal(const type t, const char **note)
     if (holds_map_or_grid(t)) {
         *note = "use a list of structs, like 'List<Drop> drops;' with 'struct Drop { Item item; int weight; }'";
         return "a map, a set or a grid";
-    }
-    if (t.kind == TY_OPTIONAL) {
-        *note = "use a value that means none, like 'default', or add a bool";
-        return "a T?";
     }
     if (holds_callable(t) || holds_render_resource(t) || holds_local_handle(t, 0) || t.kind == TY_RESIDENT
         || t.kind == TY_MESH || t.kind == TY_RECORD || (t.kind == TY_STRUCT && t.decl->task_handle)) {
@@ -196,7 +193,8 @@ static void data_check_rows(checker *c)
                 }
                 init->field = f;
                 c->assets_constant = true;
-                const bool constant = is_constant(c, init->value);
+                const bool constant = (init->value->kind == E_NULL && is_stored_optional(f->type)) // null: no value
+                                      || is_constant(c, init->value);
                 c->assets_constant = false;
                 if (!constant) {
                     diag_error(init->value->at, "'" STR_FMT "' needs a constant value, because a data row is fixed at "

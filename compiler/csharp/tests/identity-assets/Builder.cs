@@ -13,7 +13,7 @@ public class Builder : SimulatedIdentity
     public Deal deal;                   // A data class that names an asset: none here
     public int money = 300;
     public float cooldown = 1f;
-    public int ticks, built, refunds, tags, range, high, priced, named, shots;
+    public int ticks, built, refunds, tags, range, high, priced, named, shots, given, capped;
 
     [Simulate]
     void Build()
@@ -38,6 +38,9 @@ public class Builder : SimulatedIdentity
         range += (int)turretToBuild.coverage.range;
         priced += Prices.Price(turretToBuild, 1) + turretToBuild.Total;
         named += turretToBuild.name.Length;
+        given += turretToBuild.bonus ?? 1;
+        if (turretToBuild.bonus == null && turretToBuild.most is int most)
+            capped += most;
         if (owned.ContainsKey(turretToBuild))
             owned[turretToBuild] += 1;
         else

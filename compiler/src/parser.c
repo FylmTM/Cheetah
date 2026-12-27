@@ -1536,7 +1536,9 @@ static bool at_local_decl(const parser *p)
     }
     if (peek_at(p, next)->kind == T_LBRACKET) { // int[32] cells = ..., rather than cells[i] = ...
         const int end = skip_type(p, 0);
-        return end > 0 && peek_at(p, end)->kind == T_IDENT && peek_at(p, end - 1)->kind != T_QUESTION;
+        if (end < 0) return false;
+        if (peek_at(p, end - 1)->kind != T_QUESTION) return peek_at(p, end)->kind == T_IDENT;
+        next = end - 1; // int[32]? cells = ..., rather than cells[i] ? a : b
     }
     const tok_kind after = peek_at(p, next + 2)->kind;
     return peek_at(p, next)->kind == T_QUESTION && peek_at(p, next + 1)->kind == T_IDENT

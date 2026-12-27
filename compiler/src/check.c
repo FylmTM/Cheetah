@@ -17421,8 +17421,9 @@ static bool is_constant(const checker *c, const expr *e)
     case E_MEMBER: // Checking tells a member of an enum or a constant from anything else
         return e->enum_shorthand || (e->object->kind == E_NAME && builtin_owner(e->object->name)) || is_constant(c, e->object) || names_only(e);
     case E_LITERAL:
-        for (int i = 0; i < e->inits.count; i++) {
-            if (!is_constant(c, e->inits.items[i].value)) return false;
+        for (int i = 0; i < e->inits.count; i++) { // null: the nothing of a T? field, which checking the literal tells
+            const expr *value = e->inits.items[i].value;
+            if (value->kind != E_NULL && !is_constant(c, value)) return false;
         }
         return true;
     case E_LIST:

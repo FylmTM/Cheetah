@@ -1,0 +1,10 @@
+// expect: this expression does nothing
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    bool[2] picked = [true, false];
+    int a = 1;
+    int b = 2;
+    picked[0] ? a : b; // An element and then a '?' is a condition, not the type of `picked[0]? a;`
+}

@@ -1,5 +1,7 @@
 // T? fields: a value or nothing, in structs, components, singletons, scenes,
-// events, commands and the input, kept in the world as any field is.
+// events, commands and the input, kept in the world as any field is, and in data rows.
+
+const int TWO = 2;
 
 enum Rank
 {
@@ -86,6 +88,39 @@ struct Wire
     int? level = 3;
     int kept;
 }
+
+// A data type's rows: a value given, left to its default, set to nothing, and none
+data Item
+{
+    int? bonus;
+    int? level = 3;
+    string? title;
+    Rank? rank;
+    float3? aim;
+    Limits? limits;
+    List<int>? picks;
+    Item? upgrade;
+    Slot slot;
+    List<Slot> slots;
+    List<Slot> blank;
+    Plain[2] pair;
+}
+
+data Item Sword
+{
+    bonus = 5, level = null, title = "Sharp", rank = Rank.Silver, aim = float3(1, 2, 3), limits = Limits { max = 4 },
+    picks = [7, 8], upgrade = Item.Wood, slot = Slot { item = 6, label = "in" }, slots = [Slot { item = 9 }, Slot { label = "x" }],
+    blank = [Slot { label = "", amount = 0 }], pair = [Plain { rank = Rank.Gold }, Plain { item = 2 }]
+}
+data Item Wood { }
+
+// null in a struct a row, a constant, a default or a prefab gives: nothing, over the struct's own default
+struct Tuned { int? level = 3; int kept = 2; }
+data Tuning { Tuned one; Tuned? maybe; List<Tuned> many; }
+data Tuning Low { one = Tuned { level = null }, maybe = Tuned { level = null, kept = 4 }, many = [Tuned { }, Tuned { level = null }] }
+const Tuned UNTUNED = Tuned { level = null };
+component Dial { int? turned = 6; Tuned tuned = Tuned { level = null, kept = 5 }; }
+prefab Stuck { Dial { turned = null }; }
 
 component Results
 {
@@ -211,6 +246,7 @@ event(EarlySpawned) Setup(with Main)
     Spawn(Cleared);
     Spawn(Body { x = 0 });
     Spawn(Owner { player = PlayerID(0) }, Holder);
+    Spawn(Stuck);
 }
 
 void Expect(mut Results r, bool ok)
@@ -357,6 +393,16 @@ void EveryKind(mut Results r, mut Holder holder, Entity self)
     cells[1] = 5;
     holder.kinds.cells = cells;
     Expect(r, holder.kinds.cells![1] == 5);
+    // A local names an array's T? type as any other: with a value, set later, in a for, and each kind of name and length
+    int[3]? held = cells;
+    Expect(r, held != null && held![1] == 5);
+    int[3]? later;
+    later = holder.kinds.cells;
+    Expect(r, later![1] == 5);
+    Rank[2][TWO + 1]? ranks = null;
+    Expect(r, ranks == null);
+    mut var loops = 0;
+    for (int[3]? each = cells; loops < 2; loops++) Expect(r, each![1] == 5);
     // Defaults a declaration writes, and `default` of the whole
     Expect(r, holder.defaults.level! == 3 && holder.defaults.title! == "none" && holder.defaults.ratio! == 0.5);
     Expect(r, holder.defaults.rank! == Rank.Gold && holder.defaults.nothing == null);
@@ -411,6 +457,50 @@ void Containers(mut Results r, mut Holder holder)
     Expect(r, made[0].picks == null && made[1].picks![1] == 2);
 }
 
+int? BonusOf(Item item) { return item.bonus; }
+
+void Rows(mut Results r)
+{
+    Item sword = Item.Sword;
+    // Read every way a T? is: ??, is, !, null, a local, a return, and into a T? field
+    Expect(r, (Item.Sword.bonus ?? -1) == 5 && sword.bonus! == 5 && sword.bonus != null && BonusOf(sword)! == 5);
+    if (sword.bonus is int bonus) Expect(r, bonus == 5);
+    else Expect(r, false);
+    int? kept = sword.bonus;
+    mut Slot slot = Slot { item = 1 };
+    slot.item = sword.bonus;
+    Expect(r, kept! == 5 && slot.item! == 5);
+    slot.item = Item.Wood.bonus;
+    Expect(r, slot.item == null);
+    Expect(r, (sword.title ?? "") == "Sharp" && sword.rank! == Rank.Silver && sword.aim!.z == 3);
+    Expect(r, sword.limits!.min == 1 && sword.limits!.max == 4 && sword.picks!.count == 2 && sword.picks![1] == 8);
+    Expect(r, sword.upgrade! == Item.Wood && sword.level == null);
+    // Nothing given: the field's default, or no value. No row: no value, and no default
+    Item wood = Item.Wood;
+    Item none = default;
+    Expect(r, wood.bonus == null && wood.title == null && wood.rank == null && wood.limits == null && wood.picks == null);
+    Expect(r, wood.level! == 3 && wood.upgrade == null && none.bonus == null && none.level == null);
+    // In a row's struct, list and array
+    Expect(r, sword.slot.item! == 6 && (sword.slot.label ?? "") == "in" && wood.slot.Empty());
+    Expect(r, sword.slots[0].item! == 9 && sword.slots[0].label == null && (sword.slots[1].label ?? "") == "x");
+    mut int found = 0;
+    foreach (Slot held in sword.slots) found += held.item ?? 1;
+    Expect(r, found == 10);
+    // Empty text is a value: read by its place, gone through and in the whole list
+    List<Slot> blank = sword.blank;
+    Expect(r, sword.blank[0].label != null && blank[0].label != null && blank[0].item == null);
+    foreach (Slot held in sword.blank) Expect(r, held.label != null);
+    Expect(r, sword.pair[0].item == null && sword.pair[0].rank! == Rank.Gold && sword.pair[1].item! == 2);
+}
+
+void Nulls(mut Results r)
+{
+    Tuning low = Tuning.Low;
+    Expect(r, low.one.level == null && low.one.kept == 2 && low.maybe!.level == null && low.maybe!.kept == 4);
+    Expect(r, low.many[0].level! == 3 && low.many[1].level == null && low.many[1].kept == 2);
+    Expect(r, UNTUNED.level == null && UNTUNED.kept == 2);
+}
+
 void Wired(mut Results r, mut Holder holder)
 {
     // A key that's there, one that's null and one that's left out
@@ -453,6 +543,8 @@ system Check(mut Results r, mut Holder holder, mut Game game)
     Text(r, holder);
     EveryKind(r, holder, this);
     Containers(r, holder);
+    Rows(r);
+    Nulls(r);
     Wired(r, holder);
     // Singletons and the scene
     Expect(r, game.winner == null && game.best! == 2.5 && game.motto == null);
