@@ -175,9 +175,6 @@ The answer is the same as from `check`. A match of a build that isn't in the fol
 
 A long match or a heavy game takes a while. Time one of yours before you size your servers.
 
-The same file can do more than check. [Playing matches from code](play-from-code.md) takes over a player of a recorded
-match, or starts a match of its own.
-
 ## Good to know
 
 - purrnet.dev runs a match for five minutes at most, and it can use 1 GiB of memory. A result can be 64 KiB of JSON.
