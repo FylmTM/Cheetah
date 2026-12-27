@@ -1394,6 +1394,77 @@ PURR_TEST(timeline_steps_back_without_replaying_the_match)
     free(bytes);
 }
 
+// Bytes told as the record of `tick`: how many and which say whose they are
+static uint32_t made_up_record(const uint32_t tick, const uint32_t longest, uint8_t *bytes)
+{
+    const uint32_t size = tick % 7u ? tick * 31u % 60u : tick * 7919u % longest;
+    for (uint32_t i = 0; i < size; i++) bytes[i] = (uint8_t)(tick * 13u + i);
+    return size;
+}
+
+static bool records_are(const purr_timeline *t, const uint32_t first, const uint32_t last, const uint32_t longest,
+                        uint8_t *bytes)
+{
+    if (purr_timeline_first(t) != first || purr_timeline_last(t) != last) return false;
+    uint32_t size = 7;
+    if (purr_timeline_record(t, first, &size) || size || purr_timeline_record(t, last + 1u, &size)) return false;
+    for (uint32_t tick = first; tick < last; tick++) {
+        const uint8_t *record = purr_timeline_record(t, tick + 1u, &size); // The world after it's the next tick's
+        const uint32_t expected = made_up_record(tick, longest, bytes);
+        if (!record || size != expected || memcmp(record, bytes, size) != 0) return false;
+    }
+    return true;
+}
+
+// Every record is there as it was told, whatever its size, with ticks taken back and others told in their place; past
+// the most it keeps, the ones before the worlds it keeps go, and another match told from there starts with none
+PURR_TEST(timeline_keeps_every_record_as_told)
+{
+    enum { KEEP = 300, SHORT = 9000, LONG = 3 << 20 };
+    purr_timeline *timeline = purr_timeline_create(&(purr_timeline_desc){.game = &purr_game_api, .keep = KEEP});
+    uint8_t *bytes = malloc(LONG);
+    PURR_REQUIRE(timeline != NULL && bytes != NULL);
+    static purr_world world;
+    purr_world_init(&world, 1.0f / 30.0f);
+    const uint32_t start = 5;
+    purr_timeline_begin(timeline, &world, start);
+    uint32_t tick = start;
+    for (; tick < 3000u; tick++) purr_timeline_tick(timeline, tick, bytes, made_up_record(tick, SHORT, bytes), &world);
+    PURR_CHECK(records_are(timeline, start, 3000u, SHORT, bytes));
+
+    // Each of these is among the worlds kept, so nothing is replayed
+    const uint32_t backs[] = {2990u, 2816u, 2817u, 2700u, 2700u, 2561u};
+    for (uint32_t i = 0; i < sizeof backs / sizeof backs[0]; i++) {
+        PURR_REQUIRE(purr_timeline_cut(timeline, backs[i], &world));
+        PURR_CHECK(records_are(timeline, start, backs[i], SHORT, bytes));
+        for (tick = backs[i]; tick < backs[i] + 10u * i; tick++) {
+            purr_timeline_tick(timeline, tick, bytes, made_up_record(tick, SHORT, bytes), &world);
+        }
+        PURR_CHECK(records_are(timeline, start, tick, SHORT, bytes));
+    }
+
+    // Long ones, until the first go
+    purr_timeline_begin(timeline, &world, start);
+    PURR_CHECK(records_are(timeline, start, start, LONG, bytes));
+    for (tick = start; purr_timeline_first(timeline) == start && tick < 2000u; tick++) {
+        purr_timeline_tick(timeline, tick, bytes, made_up_record(tick, LONG, bytes), &world);
+    }
+    const uint32_t from = tick + 1u - KEEP;
+    PURR_CHECK(tick > start + KEEP && tick < 2000u);
+    PURR_CHECK(records_are(timeline, from, tick, LONG, bytes));
+    PURR_REQUIRE(purr_timeline_cut(timeline, from, &world)); // ...and back to the very first left
+    PURR_CHECK(records_are(timeline, from, from, LONG, bytes));
+    purr_timeline_tick(timeline, from, bytes, made_up_record(from, LONG, bytes), &world);
+    PURR_CHECK(records_are(timeline, from, from + 1u, LONG, bytes));
+
+    purr_timeline_begin(timeline, &world, 40u);
+    for (tick = 40u; tick < 600u; tick++) purr_timeline_tick(timeline, tick, bytes, made_up_record(tick, SHORT, bytes), &world);
+    PURR_CHECK(records_are(timeline, 40u, 600u, SHORT, bytes));
+    purr_timeline_destroy(timeline);
+    purr_world_free(&world);
+    free(bytes);
+}
+
 // The server's machine goes back with two other machines in its match: they're sent its world again and play on
 // in it with no command lost or twice, and the recording replays bit for bit
 PURR_TEST(timeline_rewinds_with_other_machines_in_the_match)
