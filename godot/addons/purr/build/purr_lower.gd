@@ -4529,6 +4529,21 @@ func _shapes_held_2d(n: Dictionary, scene := "") -> bool:
 	return problems.is_empty()
 
 
+# What a SimulatedCharacterBody3D can't move by, said: no shape, or a cylinder or a convex one that is its first, or all it has
+# where code names one and may swap them. One that its animation's root motion moves walks by any (PurrBuildAnimator._walks)
+static func _slides_held(n: Dictionary, path: String) -> Array:
+	var body: Dictionary = n.get("body", {})
+	if n.get("class", "") == "" or not body.get("simulated", false) or n.get("animator_desc", n.get("animator", {})).get("apply_root_motion", false):
+		return []
+	var shapes: Array = body.get("shapes", [])
+	if shapes.is_empty():
+		return [["PGD0093", "%s has no shape%s. `move_and_slide` needs a box, sphere or capsule CollisionShape3D." % [path, "" if body.get("shapes_off", []).is_empty() else " that is on"]]]
+	var by := shapes if PurrLowerShape.any(n) else shapes.slice(0, 1)
+	if not by.all(func(s: Dictionary) -> bool: return s.kind == "Hull"):
+		return []
+	return [["PGD0093", "%s has the shape %s, a %s. `move_and_slide` moves by the first shape that is on, which has to be a box, sphere or capsule." % [path, by[0].node, by[0]["class"]]]]
+
+
 # Whether the match holds each shape of a main-scene node's body: a shape Box3D has no kind for, and a triangle mesh
 # or a height field on a body that moves, are said (Box3D's are static, as Godot's are meant to be). One too large, or
 # that nothing can be made of, purr says of the rows this writes (compiler/src/baked_shapes.c)
@@ -4551,6 +4566,7 @@ func _shapes_held(n: Dictionary, scene := "") -> bool:
 			problem = "%s can't contain a HeightMapShape3D, because code instantiates it. Put the terrain in the main scene." % scene
 		if problem != "":
 			problems.append([code, problem])
+	problems.append_array(_slides_held(n, "The root" if path == "." else path))
 	for p in problems:
 		_file = scene if scene != "" else _scene_file()
 		_error(0, 0, p[0], p[1])
@@ -4957,10 +4973,11 @@ func _scenes_code() -> void:
 				i, ", ".join(owned), "\n".join(mine), ", ".join(parts), "\n".join(theirs)])
 		_placing = ""
 		if spawns.is_empty():
-			var site: Dictionary = _spawned[cls]
-			_file = site.file
-			_error(site.line, site.col, "PGD0063", "No scene has a %s root. Assign its PackedScene in the Inspector or preload the scene." % cls)
-			_file = ""
+			if values.is_empty():   # else what is wrong with its scene is said
+				var site: Dictionary = _spawned[cls]
+				_file = site.file
+				_error(site.line, site.col, "PGD0063", "No scene has a %s root. Assign its PackedScene in the Inspector or preload the scene." % cls)
+				_file = ""
 			continue
 		_emit("    %s %s(int scene, %s)\n    {\n%s\n        position = default;\n        rotation = %s;\n        return %s { };\n    }" % [
 			cls, cls, pose_out, "\n".join(values), "0.0" if flat else "quaternion.identity", cls], "", 0)

@@ -23,6 +23,7 @@ func _initialize() -> void:
 	_time_scale()
 	_decks_3d()
 	_shapes_3d()
+	_character_shapes()
 	_big_meshes()
 	_six_dof()
 	_spawned_pin()
@@ -341,6 +342,27 @@ func _shapes_3d() -> void:
 	_check("a WorldBoundaryShape3D and a moving triangle mesh: refused, by name", said.size() == 2
 		and said[0].begins_with("PGD0087 res://table.tscn Table's ") and said[0].contains("WorldBoundaryShape3D") and said[1].begins_with("PGD0088"), str(said))
 	table.free()
+
+
+# A SimulatedCharacterBody3D moves by a box, a sphere or a capsule: any other shape, or none, is refused, but where its
+# animation's root motion walks it. The script stands for a C# one, whose own property is `Rewind`
+func _character_shapes() -> void:
+	var script := GDScript.new()
+	script.source_code = "extends CharacterBody3D\n@export var Rewind := false\n"
+	script.reload()
+	for made: Array in [[CylinderShape3D.new(), "PGD0093 res://hero.tscn Hero has the shape Shape, a CylinderShape3D."], [null, "PGD0093 res://hero.tscn Hero has no shape."],
+			[CapsuleShape3D.new(), ""], [BoxShape3D.new(), ""], [SphereShape3D.new(), ""]]:
+		var hero := CharacterBody3D.new()
+		hero.set_script(script)
+		if made[0] != null:
+			_shape_3d(hero, made[0]).name = "Shape"
+		var n := {"path": "Hero", "class": "Hero", "flat": false, "body": PurrBuild._body(hero)}
+		var said := PurrBuildCSharp.shape_problems([n], "res://hero.tscn").map(func(p): return "%s %s %s" % [p.code, p.file, p.message])
+		_check("a character by %s: %s" % [made[0].get_class() if made[0] != null else "no shape", "refused" if made[1] != "" else "no problem"],
+			said.is_empty() if made[1] == "" else said.size() == 1 and said[0].begins_with(made[1]), str(said))
+		n["animator_desc"] = {"apply_root_motion": true}
+		_check("...and none where root motion walks it", PurrBuildCSharp.shape_problems([n], "").is_empty(), "there is one")
+		hero.free()
 
 
 # Two bodies of one big triangle mesh: it is one file, and each collider names it

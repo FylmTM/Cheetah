@@ -1319,6 +1319,8 @@ static func _body(node: Node) -> Dictionary:
 		var cb := node as CharacterBody3D
 		b = {
 			"type": "Character",
+			# Whether its script is a SimulatedCharacterBody3D, whose code moves it
+			"simulated": ("rewind" in node or "Rewind" in node) and (node.get_script() as Script).get_instance_base_type() == &"CharacterBody3D",
 			"character": {
 				"velocity": cb.velocity,
 				"up": cb.up_direction.normalized() if cb.up_direction.length_squared() > 0.0 else Vector3.UP,
@@ -1354,7 +1356,7 @@ static func _body(node: Node) -> Dictionary:
 			continue
 		# Its scale and turn as its basis has them, which go together where it's mirrored (its Scale in the Inspector may not)
 		var s := {"offset": c.position, "rotation": c.basis.get_rotation_quaternion(), "scale": c.basis.get_scale(), "node": str(c.name),
-			"unique": c.unique_name_in_owner, "at": shapes.size() + shapes_off.size(), "sized": PurrLowerShape.sized(c, c.shape)}
+			"unique": c.unique_name_in_owner, "at": shapes.size() + shapes_off.size(), "sized": PurrLowerShape.sized(c, c.shape), "class": c.shape.get_class()}
 		if c.shape is BoxShape3D:
 			s.merge({"kind": "Box", "size": (c.shape as BoxShape3D).size})
 		elif c.shape is SphereShape3D:
@@ -1378,7 +1380,7 @@ static func _body(node: Node) -> Dictionary:
 			var h := c.shape as HeightMapShape3D
 			s.merge({"kind": "HeightField", "columns": h.map_width, "rows": h.map_depth, "heights": h.map_data})
 		else:
-			s.merge({"kind": "Unsupported", "class": c.shape.get_class(), "path": str(c.name)})
+			s.merge({"kind": "Unsupported", "path": str(c.name)})
 		if material:
 			s["friction"] = material.friction
 			s["bounce"] = material.bounce
