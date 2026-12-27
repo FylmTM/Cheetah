@@ -636,6 +636,9 @@ The host can be open before the room label is ready. To share the code, await `S
 `Session.OpenAsync`), or listen to `Session.room_changed` (C# `Session.RoomChanged`). Hide the invite
 when the host closes the room. The address can remain visible until the last guest leaves.
 
+The same dictionary has the ping to the host (`ping_ms`) and the traffic: see
+[Read the network counters](testing.md#read-the-network-counters).
+
 If a final action matters, wait for its verified result before leaving. A press shown locally
 can still be in flight when you disconnect. Allow for a timeout or a lost connection.
 
