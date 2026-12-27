@@ -81,7 +81,7 @@ component Worker
 
 struct IOrder
 {
-    int kind;
+    [Kind("Haul", "Rush", "Mend", "Wait")] int kind;
     int weight;
     int trips;
     int bonus;

@@ -1,0 +1,4 @@
+// expect: [Kind] can only go on a struct's int field
+struct Mood { [Kind] float kind; float heat; }
+component Fighter { Mood mood; }
+scene Main { }

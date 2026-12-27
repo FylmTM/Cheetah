@@ -49,7 +49,7 @@ void Rules_Ring(Guard guard, Entity guardEntity)
 
 struct GuardState
 {
-    int kind;
+    [Kind("PatrolState", "ChaseState")] int kind;
     float elapsed;
 
     void GuardState_Enter(mut Guard guard, Entity guardEntity)

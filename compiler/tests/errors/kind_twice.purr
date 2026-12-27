@@ -1,0 +1,4 @@
+// expect: 'Mood' already has a [Kind], 'kind'
+struct Mood { [Kind] int kind; [Kind] int other; float heat; }
+component Fighter { Mood mood; }
+scene Main { }

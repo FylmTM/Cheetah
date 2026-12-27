@@ -14,7 +14,7 @@ typedef enum purr_layout_kind {
     PURR_LAYOUT_INT,    // int and int vectors (`dim` numbers): also to floats and longs, as ints convert
     PURR_LAYOUT_FLOAT,  // float and float vectors
     PURR_LAYOUT_LONG,   // long (`dim` 1): also to floats
-    PURR_LAYOUT_ENUM,   // An enum's member (`decl`), by its name
+    PURR_LAYOUT_ENUM,   // An enum's member (`decl`), by its name; an int's that names its kinds, `[Kind("Hunt")]`, the same
     PURR_LAYOUT_STRUCT, // Another type (`decl`), field by field
     PURR_LAYOUT_BYTE,   // byte (`dim` 1): also to ints, longs and floats
     PURR_LAYOUT_DOUBLE, // double and double vectors; byte/int/long/float widen into these

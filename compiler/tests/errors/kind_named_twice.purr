@@ -1,0 +1,4 @@
+// expect: [Kind] names 'Calm' twice
+struct Mood { [Kind("Calm", "Cross", "Calm")] int kind; float heat; }
+component Fighter { Mood mood; }
+scene Main { }

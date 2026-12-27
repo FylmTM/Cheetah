@@ -11599,7 +11599,12 @@ static void gen_fields(const gen *g, sb *o, const decl *d)
         if (pad[i]) sb_printf(o, "    uint8_t purr_pad%d[%d];\n", pads++, pad[i]);
         if (i == d->fields.count) break;
         const field *f = &d->fields.items[i];
-        sb_printf(o, "    %s %s;\n", f->type.kind == TY_STRING ? "purr_text" : c_type(f->type), field_cname(f));
+        sb_printf(o, "    %s %s;", f->type.kind == TY_STRING ? "purr_text" : c_type(f->type), field_cname(f));
+        // Which kind each number is, which another build may number otherwise: in the types' hash, as an enum's members are
+        for (int k = 0; d->kinds && i == d->kind_field - 1 && k < d->kinds->values.count; k++) {
+            sb_printf(o, "%s" STR_FMT, k ? ", " : " // ", STR_ARG(d->kinds->values.items[k]->text));
+        }
+        sb_put(o, "\n");
     }
     (void)g;
 }
@@ -14887,6 +14892,10 @@ static void gen_blend_helpers(gen *g)
         if (!decl_blends(d) || builtin_struct_unnamed(prog, d)) continue; // Only in a game that names them
         const char *name = type_cname(d);
         sb_printf(o, "PURR_HELPER void purr_blend_%s(%s *v, const %s *before, float t)\n{\n", name, name, name);
+        if (d->kind_field && !d->interpolate) {
+            const char *kind = field_cname(&d->fields.items[d->kind_field - 1]);
+            sb_printf(o, "    if (before->%s != v->%s) return; // Of another kind: these are none of its values\n", kind, kind);
+        }
         gen_blend_fields(g, d);
         sb_put(o, "}\n\n");
     }
@@ -36689,6 +36698,17 @@ static layout_decls layout_enums(const program *prog)
     return out;
 }
 
+// The structs whose [Kind] names its kinds, each as an enum of the layout's own after the game's: a build that numbers
+// them otherwise carries a value over by its kind's name
+static layout_decls layout_kinds(const layout_decls *types)
+{
+    layout_decls out = {0};
+    for (int i = 0; i < types->count; i++) {
+        if (types->items[i]->kinds) vec_push(out, types->items[i]);
+    }
+    return out;
+}
+
 static int layout_index(const layout_decls *list, const decl *d)
 {
     for (int i = 0; i < list->count; i++) {
@@ -36992,7 +37012,7 @@ static void gen_layout(gen *g)
     const program *prog = g->prog;
     sb *o = &g->c;
     const layout_decls types = layout_types(prog);
-    const layout_decls enums = layout_enums(prog);
+    const layout_decls enums = layout_enums(prog), kinds = layout_kinds(&types);
     sb_put(o, "// The data layout, for hot reloading (purr/layout.h)\n\n#include \"purr/layout.h\"\n\n");
 
     for (int i = 0; i < types.count; i++) {
@@ -37018,8 +37038,10 @@ static void gen_layout(gen *g)
         for (int k = 0; k < d->fields.count; k++) {
             const field *f = &d->fields.items[k];
             const type t = f->type;
+            const bool named = d->kinds && k == d->kind_field - 1;
             const int ref = t.kind == TY_STRUCT ? layout_index(&types, t.decl)
                           : t.kind == TY_ENUM   ? layout_index(&enums, t.decl)
+                          : named               ? enums.count + layout_index(&kinds, d)
                                                 : -1;
             const int dim = type_dim(t) > 0 ? type_dim(t) : t.kind == TY_LONG ? 1 : 0;
             const char *type_name = layout_field_name(t);
@@ -37027,7 +37049,7 @@ static void gen_layout(gen *g)
             // build where that's another, the field starts again rather than
             // carry handles into a heap that hasn't their blocks
             sb_printf(o, "    {\"" STR_FMT "\", \"%s\", %s, %d, %d, offsetof(%s, %s), sizeof(((%s *)0)->%s), %u, %s},\n",
-                      STR_ARG(f->name), type_name, layout_kind(t), dim, ref, name, field_cname(f), name,
+                      STR_ARG(f->name), type_name, named ? "PURR_LAYOUT_ENUM" : layout_kind(t), dim, ref, name, field_cname(f), name,
                       field_cname(f), type_has_text(t) ? (unsigned)d->heap_id : 0u, f->hidden ? "true" : "false");
         }
         sb_put(o, "};\n\n");
@@ -37052,7 +37074,14 @@ static void gen_layout(gen *g)
         }
         sb_put(o, "};\n\n");
     }
-    if (enums.count) {
+    for (int i = 0; i < kinds.count; i++) { // (0 is none of them)
+        const attribute *a = kinds.items[i]->kinds;
+        sb_printf(o, "static const purr_layout_member purr_layout_members%d[] = {{\"\", 0}", enums.count + i);
+        for (int k = 0; k < a->values.count; k++) sb_printf(o, ", {\"" STR_FMT "\", %d}", STR_ARG(a->values.items[k]->text), k + 1);
+        sb_put(o, "};\n\n");
+    }
+    const int enum_count = enums.count + kinds.count;
+    if (enum_count) {
         sb_put(o, "static const purr_layout_enum purr_layout_enums[] = {\n");
         for (int i = 0; i < enums.count; i++) {
             const decl *d = enums.items[i];
@@ -37060,6 +37089,10 @@ static void gen_layout(gen *g)
             if (d->members.count) sb_printf(o, "    {\"%s\", %d, %d, purr_layout_members%d},\n", layout_name(t), d->members.count,
                                             type_layout(t).size, i);
             else sb_printf(o, "    {\"%s\", 0, %d, NULL},\n", layout_name(t), type_layout(t).size);
+        }
+        for (int i = 0; i < kinds.count; i++) {
+            sb_printf(o, "    {\"%s kinds\", %d, 4, purr_layout_members%d},\n", layout_type_name(kinds.items[i]),
+                      kinds.items[i]->kinds->values.count + 1, enums.count + i);
         }
         sb_put(o, "};\n\n");
     }
@@ -37078,7 +37111,7 @@ static void gen_layout(gen *g)
         sb_put(o, "};\n\n");
     }
     sb_printf(o, "const purr_layout purr_game_layout = {%d, purr_layout_types, %d, %s, PURR_LAYOUT_MATCH, PURR_LAYOUT_LOCAL, %d, %s};\n",
-              types.count, enums.count, enums.count ? "purr_layout_enums" : "NULL", offered, offered ? "purr_layout_offered_names" : "NULL");
+              types.count, enum_count, enum_count ? "purr_layout_enums" : "NULL", offered, offered ? "purr_layout_offered_names" : "NULL");
 }
 
 #include "embed_codegen.inc"

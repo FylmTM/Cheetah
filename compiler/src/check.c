@@ -18772,6 +18772,39 @@ static void check_snap_attribute(const decl *d, const field *f, const attribute 
     }
 }
 
+// [Kind] on a struct's int: what the struct is one of, like the class of a state kept as one struct with the others'.
+// Where it isn't what it was a tick ago, the struct's other fields are of something else, so views see them as they are.
+// `[Kind("Hunt", "Wander")]` names 1, 2 and so on, and a build that numbers them otherwise carries it over by the name.
+static void check_kind_attribute(decl *d, const field *f, const attribute *a)
+{
+    for (int i = 0; i < a->values.count; i++) {
+        const expr *value = a->values.items[i];
+        bool name = value->kind == E_STRING && value->text.len > 0;
+        for (int k = 0; name && k < value->text.len; k++) {
+            const unsigned char ch = (unsigned char)value->text.ptr[k];
+            name = isalnum(ch) || ch == '_' || ch == '$' || ch == '.' || ch >= 0x80u; // As a class's can be, wherever it was written
+        }
+        if (!name) {
+            diag_error(value->at, "[Kind] takes the names of the kinds 1, 2 and so on: '[Kind(\"Hunt\", \"Wander\")] int kind;'");
+            return;
+        }
+        for (int k = 0; k < i; k++) {
+            if (!str_eq(a->values.items[k]->text, value->text)) continue;
+            diag_error(value->at, "[Kind] names '" STR_FMT "' twice", STR_ARG(value->text));
+            return;
+        }
+    }
+    if (d->kind != DECL_STRUCT || (f->type.kind != TY_ERROR && f->type.kind != TY_INT)) {
+        diag_error(a->at, "[Kind] can only go on a struct's int field");
+        diag_note("it says what the struct is one of, so views don't blend one kind's values into another's");
+    } else if (d->kind_field && d->kind_field != (int)(f - d->fields.items) + 1) {
+        diag_error(a->at, "'" STR_FMT "' already has a [Kind], '" STR_FMT "'", STR_ARG(d->name), STR_ARG(d->fields.items[d->kind_field - 1].name));
+    } else {
+        d->kind_field = (int)(f - d->fields.items) + 1;
+        d->kinds = a->values.count ? a : NULL;
+    }
+}
+
 // [Absolute] on an input's field. A machine guesses another player's input
 // by their last one for a while, and then as if they'd let go: every field
 // back to its default, which for what a player is doing is rest. A field whose
@@ -18976,6 +19009,10 @@ static void check_field_attributes(checker *c, const decl *d, field *f)
             check_snap_attribute(d, f, a);
             continue;
         }
+        if (str_eq_c(a->name, "Kind")) {
+            check_kind_attribute((decl *)d, f, a);
+            continue;
+        }
         if (str_eq_c(a->name, "Absolute")) {
             check_absolute_attribute(d, f, a);
             continue;
@@ -19014,6 +19051,7 @@ static void check_field_attributes(checker *c, const decl *d, field *f)
             suggest_consider_c(&s, "Precision");
             suggest_consider_c(&s, "Gather");
             suggest_consider_c(&s, "Snap");
+            suggest_consider_c(&s, "Kind");
             suggest_consider_c(&s, "Position");
             suggest_consider_c(&s, "Rotation");
             suggest_consider_c(&s, "Json");

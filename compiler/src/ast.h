@@ -986,6 +986,8 @@ typedef struct decl {
     bool borrows_owner_world; // A caller needs world access through component bindings.
     loc this_at;              // ...where it first does
     struct decl *interpolate; // Structs and components: their Interpolate, if they have one
+    int kind_field;           // Structs: 1 + the place of their [Kind] field, which says what the others are of, or 0
+    const attribute *kinds;   // ...and that [Kind], where it names them: 1 is its first value's text
     bool snapped;             // Singletons: something calls .Snap() on it, so it counts its snaps
     bool shown;               // Values with fields, and lists: text shows one somewhere, so it has a text helper
     bool json_reads;          // Structs, enums, lists, maps and arrays: Json.Read reads one somewhere, so it has a reader

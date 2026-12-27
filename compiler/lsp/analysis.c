@@ -4457,6 +4457,10 @@ static void describe(const occurrence *o, sb *out)
                                    "was true, and numbers are added up."},
             {"Snap", "[Snap]", "Views see this field as it is at the latest tick, not blended between the last two. "
                                "Use it for angles that wrap and values that jump."},
+            {"Kind", "[Kind(\"Hunt\", \"Wander\")]",
+                     "For a struct's int field that says what the struct is one of. Where it isn't what it was a tick ago, views see the "
+                     "struct's fields as they are, and one kind's values aren't blended into another's. The names are those of 1, 2 and "
+                     "so on: a build that numbers them otherwise carries a value over by its name."},
             {"Position", "[Position]", "Provisional: a float or double scalar/vector presented with linear tick interpolation and accumulated visual correction error in its own precision."},
             {"Rotation", "[Rotation]", "Provisional: float radians or a quaternion presented through the shortest rotation, with accumulated visual correction error."},
             {"NativeName", "[NativeName(\"c_function\")]",
@@ -10405,6 +10409,7 @@ void analysis_completion(const int line, const int character, jbuf *out)
             item(&c, "Gather", CK_FUNCTION, "[Gather]",
                  "Keeps what another program writes to a local singleton's field between two input samples.", "Gather");
             item(&c, "Snap", CK_FUNCTION, "[Snap]", "Views see the field as it is, not blended between ticks.", "Snap");
+            item(&c, "Kind", CK_FUNCTION, "[Kind(\"Hunt\", \"Wander\")]", "Says what the struct is one of, so views don't blend one kind's values into another's.", "Kind");
             item(&c, "Position", CK_FUNCTION, "[Position]", "Provisional: linear tick interpolation with smooth visual correction error.", "Position");
             item(&c, "Rotation", CK_FUNCTION, "[Rotation]", "Provisional: shortest rotation interpolation and smooth correction error: float radians or quaternion.", "Rotation");
             item(&c, "Json", CK_FUNCTION, "[Json(\"key\")]",

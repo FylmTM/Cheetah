@@ -30,7 +30,7 @@ event(EarlySpawned) Rules_Setup(with Main)
 
 struct Mood
 {
-    int kind;
+    [Kind("Calm", "Angry")] int kind;
     int ticks;
 
     void Calm_Tick(mut Cat cat)

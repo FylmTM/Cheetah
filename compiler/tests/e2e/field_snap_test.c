@@ -32,6 +32,10 @@ PURR_TEST(field_snap_draws_the_field_as_it_is_for_the_interval_it_jumped)
     PURR_CHECK(seen->verifiedSince == 0.0f && seen->verifiedZoom == 50.0f); // Confirmed views the same
     PURR_CHECK(seen->rowSince == 0.0f);                    // A view's query rows the same
     PURR_CHECK(now.Lens.purr_snaps_zoom == 1 && before.Lens.purr_snaps_zoom == 0);
+    PURR_CHECK(seen->heat == 40.0f && seen->at.x == 100.0f); // A struct of another kind: none of the last one's 2 and 4
+    PURR_CHECK(seen->wholeHeat == 40.0f && seen->verifiedHeat == 40.0f && seen->rowHeat == 40.0f);
+    PURR_CHECK(seen->thinkerSway == 2.5f);                 // What holds it blends
+    PURR_CHECK(seen->headHeat == 11.0f);                   // Of the same kind: 1 then 41
 
     purr_world_copy(&before, &now);
     purr_world_tick(&now); // Tick 2: an ordinary one, which blends again
@@ -41,6 +45,7 @@ PURR_TEST(field_snap_draws_the_field_as_it_is_for_the_interval_it_jumped)
     PURR_CHECK(seen->angle == 102.5f && seen->reach == 3.0f);
     PURR_CHECK(seen->zoom == 50.25f && seen->drift == 2.25f);
     PURR_CHECK(seen->verifiedSince == 0.0625f && seen->rowSince == 0.0625f);
+    PURR_CHECK(seen->heat == 40.25f && seen->at.x == 101.0f && seen->rowHeat == 40.25f && seen->verifiedHeat == 40.25f);
 
     // The count is the match's own: in its snapshots and its hash
     purr_world_copy(&before, &now);

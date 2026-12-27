@@ -30,6 +30,18 @@ component Unit
 [Sparse]
 component Marker { }
 
+// Which of several things it is, which carries over by the name its number has
+struct Mind
+{
+    [Kind("Hunt", "Wander")] int kind;
+    int steps;
+}
+
+local singleton Brain
+{
+    Mind mind;
+}
+
 singleton Score
 {
     int points = 10;

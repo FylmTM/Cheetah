@@ -39,7 +39,7 @@ system Worker_Tick(mut Worker worker, Time time)
 
 struct Step
 {
-    int kind;
+    [Kind("Wait", "Make")] int kind;
     float time;
     int world;
 

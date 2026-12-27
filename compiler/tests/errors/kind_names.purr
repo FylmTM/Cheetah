@@ -1,0 +1,4 @@
+// expect: [Kind] takes the names of the kinds 1, 2 and so on
+struct Mood { [Kind("Calm", 2)] int kind; float heat; }
+component Fighter { Mood mood; }
+scene Main { }

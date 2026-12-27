@@ -295,22 +295,32 @@ static void correction_bytes(const decl *d, const int base, byte_writes *r)
     }
 }
 
-// Whether a field of `d`, or of a struct in it, is of a type blended by its own Interpolate
+// Whether a field of `d`, or of a struct in it, is of a type blended by its own Interpolate, or only where its [Kind] is
+// what it was
 static bool blends_own_way(const decl *d)
 {
     for (int i = 0; i < d->fields.count; i++) {
         const type t = d->fields.items[i].type;
-        if (t.kind == TY_STRUCT && t.decl && (t.decl->interpolate || blends_own_way(t.decl))) return true;
+        if (t.kind == TY_STRUCT && t.decl && (t.decl->interpolate || t.decl->kind_field || blends_own_way(t.decl))) return true;
     }
     return false;
 }
 
-// Every byte of what blends its own way in a value of struct `d`, from `base`, marked in `r`
+// Every byte of what blends its own way in a value of struct `d`, from `base`, marked in `r`, and those of a [Kind]
 static void mark_own_way(const decl *d, const int base, byte_writes *r)
 {
     if (d->interpolate) {
         writes_mark(r, base, decl_layout(d).size);
         return;
+    }
+    if (d->kind_field) {
+        const field *kind = &d->fields.items[d->kind_field - 1];
+        const int at = writes_field_offset(d, kind);
+        if (at < 0) {
+            r->all = true;
+            return;
+        }
+        writes_mark(r, base + at, type_layout(kind->type).size);
     }
     for (int i = 0; i < d->fields.count; i++) {
         const field *f = &d->fields.items[i];
@@ -326,7 +336,7 @@ static void mark_own_way(const decl *d, const int base, byte_writes *r)
 
 // A field of component `d` is blended whole where a view reads any of it (gen_blend_fields_of), whatever it reads, and
 // a type's own Interpolate in there can read all of both its values: every byte of such a type is marked in `r` where
-// `r` has a byte of the field it's in
+// `r` has a byte of the field it's in, and so is a [Kind], which the blend compares
 static void own_way_bytes(const decl *d, byte_writes *r)
 {
     for (int i = 0; i < d->fields.count; i++) {

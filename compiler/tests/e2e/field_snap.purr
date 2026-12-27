@@ -1,6 +1,7 @@
 // A field that jumped alone, `since.Snap()`: views draw it as it is at the
 // newer tick for that interval, and blend it again from the next, while the
-// rest of its component or singleton blends throughout.
+// rest of its component or singleton blends throughout. A struct that says what it is one of, `[Kind]`, is drawn as it
+// is where that changed, with no call.
 
 enum Stance { Idle, Guard }
 
@@ -31,6 +32,25 @@ component Arm
     float sway;
 }
 
+// What a frontend keeps a value of any of a base class's as: which it is, and every class's fields.
+struct Mind
+{
+    [Kind] int kind;
+    int steps;
+    float3 wide; // (So what a view reads is some lanes of many)
+    float heat;
+    float2 at;
+}
+
+struct Head { int hats; Mind mind; }
+
+component Thinker
+{
+    Mind mind;
+    float sway;
+    Head head;
+}
+
 singleton Lens
 {
     float zoom;
@@ -42,6 +62,7 @@ scene Main { }
 event(EarlySpawned) Setup(with Main)
 {
     Spawn(Fighter { since = 0.5 }, Arm { });
+    Spawn(Thinker { mind = Mind { kind = 1, heat = 1 }, head = Head { mind = Mind { kind = 2 } } });
 }
 
 system Step(Time time, mut Fighter f)
@@ -58,6 +79,17 @@ system Swing(Time time, mut Arm arm)
     if (time.tick != 1) return;
     arm.pose = Pose { angle = 100, reach = 3 };
     arm.pose.Snap();
+}
+
+system Think(Time time, mut Thinker t)
+{
+    t.sway += 2;
+    t.mind.heat += 1;
+    t.mind.at += float2(4, 0);
+    t.head.mind.heat += 1;
+    if (time.tick != 1) return;
+    t.mind = Mind { kind = 2, heat = 40, at = float2(100, 0) };
+    t.head.mind = Mind { kind = 2, heat = 41 }; // One more of its kind blends
 }
 
 system Zoom(Time time, mut Lens lens)
@@ -82,6 +114,37 @@ local singleton Seen
     float verifiedSince;
     float verifiedZoom;
     float rowSince;
+    float heat;
+    float2 at;
+    float thinkerSway;
+    float headHeat;
+    float wholeHeat;
+    float verifiedHeat;
+    float rowHeat;
+}
+
+view Heat(Thinker t, mut Seen seen)
+{
+    seen.heat = t.mind.heat;
+    seen.headHeat = t.head.mind.heat;
+}
+
+view Place(Thinker t, mut Seen seen)
+{
+    seen.at = t.mind.at;
+    seen.thinkerSway = t.sway;
+}
+
+float HeatOf(Thinker t) { return t.mind.heat; }
+
+view Whole(Thinker t, mut Seen seen)
+{
+    seen.wholeHeat = HeatOf(t);
+}
+
+view ConfirmedHeat(verified Thinker t, mut Seen seen)
+{
+    seen.verifiedHeat = t.mind.heat;
 }
 
 view Look(Fighter f, Arm arm, Lens lens, mut Seen seen)
@@ -105,4 +168,9 @@ view Confirmed(verified Fighter f, verified Lens lens, mut Seen seen)
 view Rows(mut Seen seen, query (Fighter f) fighters)
 {
     foreach (var row in fighters) seen.rowSince = row.f.since;
+}
+
+view ThinkerRows(mut Seen seen, query (Thinker t) thinkers)
+{
+    foreach (var row in thinkers) seen.rowHeat = row.t.mind.heat;
 }

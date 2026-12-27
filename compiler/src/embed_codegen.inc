@@ -2750,10 +2750,12 @@ static void gen_embed(gen *g)
         }
         sb_put(o, "};\n");
     }
-    const layout_decls enums = layout_enums(prog);
-    if (enums.count) {
+    const layout_decls enums = layout_enums(prog), kinds = layout_kinds(&types);
+    const bool any_enums = enums.count + kinds.count > 0;
+    if (any_enums) {
         sb_put(o, "static const uint8_t purr_embed_enum_sizes[] = {");
         for (int i = 0; i < enums.count; i++) sb_printf(o, "sizeof(%s), ", type_cname(enums.items[i]));
+        for (int i = 0; i < kinds.count; i++) sb_put(o, "4, ");
         sb_put(o, "};\n");
     }
     gen_shapes(g, &extras);
@@ -2840,7 +2842,7 @@ static void gen_embed(gen *g)
               prefabs, prefabs ? "purr_embed_prefabs" : "NULL",
               g->shape_table,
               extras.count + work_types, extras.count + work_types ? "purr_embed_extra_types" : "NULL",
-              enums.count ? "purr_embed_enum_sizes" : "NULL", events,
+              any_enums ? "purr_embed_enum_sizes" : "NULL", events,
               events ? "purr_embed_events" : "NULL",
               placements, placements ? "purr_embed_placements" : "NULL", placements ? "purr_embed_placement_of" : "NULL",
               late ? "purr_frame_late" : "NULL", opens ? "purr_embed_opening" : "NULL", main_scene, camera,

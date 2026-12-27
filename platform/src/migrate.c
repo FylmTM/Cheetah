@@ -78,10 +78,15 @@ static void set_member(uint8_t *at, const uint32_t size, const int32_t value)
 }
 
 // An enum's member, by its name: the new build's number for it, or false when
-// it has none (or it doesn't fit the field, which a new build made narrower).
+// it has none (or it doesn't fit the field, which a new build made narrower). A [Kind]'s whose names the old build
+// didn't say keeps its number.
 static bool carry_member(const carry *c, const purr_layout_field *tf, uint8_t *to, const purr_layout_field *ff,
                          const uint8_t *from)
 {
+    if (ff->kind == PURR_LAYOUT_INT) {
+        set_member(to, tf->size, member_at(from, ff->size));
+        return true;
+    }
     if (tf->decl < 0 || ff->decl < 0) return false;
     if (ff->kind != PURR_LAYOUT_ENUM && ff->kind != PURR_LAYOUT_FLAGS) return false; // A type of its name that was no enum
     const purr_layout_enum *te = &c->to->enums[tf->decl];

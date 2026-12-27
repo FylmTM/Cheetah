@@ -534,7 +534,9 @@ namespace PurrNet.Cheetah.CSharp
             Line(0, "struct " + family.Root.Name);
             Line(0, "{");
             // Which class the value is of, and every class's fields, none with a default: a maker sets its own
-            Line(1, "int " + family.Tag + ";");
+            // Views don't blend one class's fields into another's, and a build that numbers the classes otherwise, one
+            // being new, carries a value over by its class's name
+            Line(1, "[Kind(" + string.Join(", ", family.Kinds.Select(kind => "\"" + KindName(kind) + "\"")) + ")] int " + family.Tag + ";");
             foreach (var field in family.Fields)
             {
                 model = ModelOf(field.DeclaringSyntaxReferences[0].SyntaxTree);
@@ -695,6 +697,11 @@ namespace PurrNet.Cheetah.CSharp
             Reach(family.Root);
             return Reference(family.Root) + " { " + string.Join(", ", sets.Select(s => s.Key + " = " + s.Value)) + " }";
         }
+
+        // A class's name among its family's: with its namespace and the classes it is in, which another of its name isn't in
+        static string KindName(INamedTypeSymbol type) =>
+            (type.ContainingType != null ? KindName(type.ContainingType) + "."
+                : type.ContainingNamespace.IsGlobalNamespace ? "" : type.ContainingNamespace.ToDisplayString() + ".") + type.Name;
 
         static int KindOf(Family family, INamedTypeSymbol type) => family.Kinds.FindIndex(k => Same(k, type.OriginalDefinition)) + 1;
 

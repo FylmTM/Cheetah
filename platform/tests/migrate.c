@@ -1219,6 +1219,69 @@ PURR_TEST(migrate_a_packed_layout_works_where_it_goes)
     free(copy);
 }
 
+// This machine's mind `was`, carried over from `from`
+static Mind carried_mind(const purr_layout *from, const Mind was)
+{
+    const purr_layout *l = &purr_game_layout;
+    purr_local *local = calloc(1, sizeof *local);
+    purr_local_init(local);
+    local->Brain.mind = was;
+    const uint32_t size = purr_local_pack(local, NULL, 0);
+    uint8_t *bytes = malloc(size);
+    purr_local_pack(local, bytes, size);
+    purr_local_free(local);
+    void *carried = NULL;
+    uint32_t carried_size = 0;
+    purr_migration m;
+    const bool ok = purr_migrate_world(from, &from->local, bytes, size, l, &l->local, &carried, &carried_size, &m)
+                 && purr_local_unpack(local, carried, carried_size);
+    PURR_CHECK(ok);
+    const Mind is = ok ? local->Brain.mind : (Mind){.kind = -1};
+    if (ok) purr_local_free(local);
+    free(local);
+    free(bytes);
+    free(carried);
+    return is;
+}
+
+// A struct's `[Kind("Hunt", "Wander")]` is one of those, by its name: a build with another before them numbers them on
+PURR_TEST(migrate_carries_a_kind_by_its_name)
+{
+    const purr_layout *l = &purr_game_layout;
+    static const purr_layout_member numbered[] = {{"", 0}, {"Flee", 1}, {"Hunt", 2}, {"Wander", 3}};
+    int32_t mind = -1;
+    for (uint32_t i = 0; i < l->type_count; i++) if (strcmp(l->types[i].name, "Mind") == 0) mind = (int32_t)i;
+    PURR_REQUIRE(mind >= 0);
+    const purr_layout_field *kind = &l->types[mind].fields[0];
+    PURR_REQUIRE(kind->kind == PURR_LAYOUT_ENUM && kind->decl >= 0 && (uint32_t)kind->decl < l->enum_count);
+    PURR_REQUIRE(l->enums[kind->decl].member_count == 3 && strcmp(l->enums[kind->decl].members[2].name, "Wander") == 0);
+
+    purr_layout_enum *enums = malloc(l->enum_count * sizeof *enums);
+    memcpy(enums, l->enums, l->enum_count * sizeof *enums);
+    enums[kind->decl].members = numbered;
+    enums[kind->decl].member_count = 4;
+    purr_layout from = *l;
+    from.enums = enums;
+    static const int32_t carried[] = {0, 0, 1, 2}; // None, one that's gone, and the two there still are
+    for (int32_t i = 0; i < 4; i++) {
+        const Mind mind_now = carried_mind(&from, (Mind){.kind = i, .steps = 9});
+        PURR_CHECK(mind_now.kind == carried[i] && mind_now.steps == 9);
+    }
+
+    // One that named none: the number it was
+    purr_layout_type *types = malloc(l->type_count * sizeof *types);
+    memcpy(types, l->types, l->type_count * sizeof *types);
+    purr_layout_field fields[2] = {types[mind].fields[0], types[mind].fields[1]};
+    fields[0].kind = PURR_LAYOUT_INT;
+    fields[0].decl = -1;
+    types[mind].fields = fields;
+    from = *l;
+    from.types = types;
+    PURR_CHECK(carried_mind(&from, (Mind){.kind = 2}).kind == 2);
+    free(types);
+    free(enums);
+}
+
 // A build where Unit's `position` was called `place`: the rest of Unit still
 // carries over, text included.
 PURR_TEST(migrate_a_game_keeps_what_has_the_same_name)

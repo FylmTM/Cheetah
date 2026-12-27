@@ -60,7 +60,7 @@ system Wolf_Named(mut Wolf wolf)
 
 struct WolfState
 {
-    int kind;
+    [Kind("Prowl", "Hunt")] int kind;
     int ticks;
     int hunts;
 
