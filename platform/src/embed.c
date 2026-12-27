@@ -1020,8 +1020,9 @@ static void embed_options(const purr_embed_desc *desc)
             }
             i++;
         } else if (strcmp(arg, "--hosting") == 0) {
-            purr_run_consensus = strcmp(value, "consensus") == 0;
-            if (!purr_run_consensus && strcmp(value, "player") != 0) {
+            const bool consensus = strcmp(value, "consensus") == 0;
+            if (consensus || strcmp(value, "player") == 0) purr_run_consensus = consensus;
+            else {
                 problem("purr: --hosting ignored; it takes consensus or player, not '%s'", value);
             }
             i++;
@@ -1237,6 +1238,7 @@ purr_embed *purr_embed_create(const purr_embed_desc *desc)
     purr_run_headless = false;
     purr_run_settings.argc = desc->argc; // What purr_run_arguments reads: --host, --join and --connect
     purr_run_settings.argv = desc->argv;
+    purr_run_consensus = true; // As in every engine: a match with no host, unless --hosting player says otherwise
     embed_options(desc);
     if (desc->pack && desc->pack_size) {
         uint8_t *pack = purr_alloc(desc->pack_size);

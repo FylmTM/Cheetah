@@ -6,9 +6,16 @@
 using System.Collections.Generic;
 using PurrNet.Cheetah;
 
+public struct Held
+{
+    public Unit unit;
+
+    public void Take(Unit other) => unit = other;
+}
+
 public partial class Yard : SimulatedIdentity
 {
-    public const int Forms = 23;
+    public const int Forms = 24;
 
     public Unit last, spare;
     public Truck first, second; // The same two, which nothing changes
@@ -46,6 +53,7 @@ public partial class Yard : SimulatedIdentity
             case 21: PaidSet(); break;
             case 22: Hauls(); break;
             case 23: Before(); break;
+            case 24: Held(); break;
         }
     }
 
@@ -286,5 +294,17 @@ public partial class Yard : SimulatedIdentity
             last = spare;
             first.load = truck.load;
         }
+    }
+
+    // One that a struct has, which a method of the struct changes
+    void Held()
+    {
+        var held = new Held { unit = last };
+        if (held.unit is Truck truck)
+        {
+            held.Take(spare);
+            truck.load = form;
+        }
+        if (held.unit != spare) at = -1;
     }
 }

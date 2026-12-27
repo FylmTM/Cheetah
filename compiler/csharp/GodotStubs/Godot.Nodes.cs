@@ -498,6 +498,7 @@ namespace Godot
         public void RotateY(float angle) { }
         public void RotateZ(float angle) { }
         public void TranslateObjectLocal(Vector3 offset) { }
+        public Vector3 ToLocal(Vector3 globalPoint) => default;
         public World3D GetWorld3D() => new World3D();
     }
 
@@ -535,11 +536,13 @@ namespace Godot
         public Vector2 Scale { get; set; } = Vector2.One;
         public Transform2D Transform { get; set; } = Transform2D.Identity;
         public Transform2D GlobalTransform { get; set; } = Transform2D.Identity;
-        public World2D GetWorld2D() => new World2D();
         public void LookAt(Vector2 point) { }
         public void Rotate(float radians) { }
         public void Translate(Vector2 offset) { }
         public void GlobalTranslate(Vector2 offset) { }
+        public void MoveLocalX(float delta, bool scaled = false) { }
+        public void MoveLocalY(float delta, bool scaled = false) { }
+        public World2D GetWorld2D() => new World2D();
     }
 
     // ---- Physics 3D ----

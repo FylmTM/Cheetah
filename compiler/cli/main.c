@@ -302,6 +302,8 @@ static int command_main(const int argc, char **argv)
     const bool schedule = strcmp(command, "schedule") == 0;
     const bool replay = strcmp(command, "replay") == 0; // purr replay: the file a Consensus match is watched with
     const char *simulation = NULL; // replay --simulation
+    const char *project = NULL;    // unity and web --project: the PurrNet project the build is registered with
+    bool project_said = false, token_fed = false;
     if (!run && !build && !unity && !page && !schedule && !replay) {
         say_error("unknown command '%s'", command);
         say_note("see `purr help` for commands");
@@ -614,6 +616,11 @@ static int command_main(const int argc, char **argv)
             opts.report = path_absolute(argv[++i]);
         }
         else if (unity && strcmp(a, "--staged") == 0 && left && argv[i + 1][0] != '-') opts.staged = argv[++i];
+        else if ((unity || page) && strcmp(a, "--project") == 0 && left) {
+            project = argv[++i]; // Whatever it is: one that isn't a key is said without repeating it
+            project_said = true;
+        }
+        else if ((unity || page) && strcmp(a, "--token-stdin") == 0) token_fed = true;
         else if (unity && strcmp(a, "--batch") == 0) opts.batch = true;
         else if (unity && strcmp(a, "--declarations") == 0) opts.declarations = true;
         else if (replay && strcmp(a, "--simulation") == 0 && left) simulation = argv[++i];
@@ -661,6 +668,7 @@ static int command_main(const int argc, char **argv)
                 else if ((build || unity) && strcmp(a, "-o") == 0) example = "-o output/game";
                 else if (page && strcmp(a, "-o") == 0) example = "-o src/game";
                 else if (replay && strcmp(a, "-o") == 0) example = "-o replay.prw";
+                else if ((unity || page) && strcmp(a, "--project") == 0) example = "--project pk_pub_...";
                 else if (unity && strcmp(a, "--staged") == 0) example = "--staged build/game";
                 else if (strcmp(a, "--simulation") == 0) example = "--simulation <the first line of player.simulation>";
                 else if (run && strcmp(a, "--join") == 0) example = "--join K7QF2M";
@@ -721,6 +729,21 @@ static int command_main(const int argc, char **argv)
                               : "unity needs an output folder, like `purr unity -o Library/Purr`");
         free(defines);
         return 2;
+    }
+    if (token_fed && !project_said) {
+        say_error("--token-stdin goes with --project, the PurrNet project the build is registered with");
+        free(defines);
+        return 2;
+    }
+    if (project_said && (!opts.release || opts.declarations)) {
+        say_error(opts.declarations ? "--declarations builds no game to register; remove --project"
+                                    : "--project registers a build that players get; add --release or --distribution");
+        free(defines);
+        return 2;
+    }
+    if (project_said && !purr_register_can(project, token_fed)) {
+        free(defines);
+        return 1;
     }
     if (replay) {
         if (!opts.output || !simulation || strlen(simulation) != 64 || strspn(simulation, "0123456789abcdef") != 64) {
@@ -889,6 +912,7 @@ static int command_main(const int argc, char **argv)
         }
         asset_sizes_free(&sizes);
     }
+    if (project_said && code == 0) code = purr_register_built(&opts, project, token_fed);
     free(checkpoints);
     free(leave_out);
     free(defines);

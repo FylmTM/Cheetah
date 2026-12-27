@@ -207,10 +207,10 @@ namespace PurrNet.Cheetah.Unity
         // (purr_embed_network_supply). With --network 1200 --consensus and --join the match is in a
         // room the other program names (purr_embed_consensus_room), and --opens after it has
         // this machine open that room: the join is held as a start is (start_held), and its
-        // match starts with this machine's opening. --hosting consensus has the matches it
-        // opens with no port and joins by a code in PurrLay's Consensus rooms, opened in
-        // --region <name> or the nearest. Invalid options are
-        // reported and skipped.
+        // match starts with this machine's opening. The matches it opens with no port and
+        // joins by a code are in PurrLay's Consensus rooms, opened in --region <name> or the
+        // nearest, or with --hosting player on the machine of the player who opens them.
+        // Invalid options are reported and skipped.
         public int argc;
         public IntPtr argv; // Read until purr_embed_destroy: a joiner whose host is gone looks there for --connect
         public IntPtr gameName; // Its folders' name when the game sets no appId; NULL for "game"

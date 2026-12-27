@@ -12,7 +12,7 @@
 #include "game.h"
 #include "purr_test.h"
 
-#define FORMS 23
+#define FORMS 24
 
 static purr_world world;
 

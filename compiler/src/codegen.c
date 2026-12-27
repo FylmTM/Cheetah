@@ -32968,7 +32968,10 @@ static void gen_preparation_api(gen *g)
                           type_cname(h->preparation_owner), type_cname(p->type.decl));
             }
         }
-        sb_printf(o, "        purr_dispatch_%s(w, scene, &(%s){0});\n", type_cname(prog->preparing), type_cname(prog->preparing));
+        // Its cause is its scene, as an EarlySpawned's is its entity, not what its thread ran last: that isn't the same
+        // on every machine, nor in a replay
+        sb_printf(o, "        purr_event_cause = purr_causal_entity(UINT64_C(0x50524550415245), scene);\n"
+                     "        purr_dispatch_%s(w, scene, &(%s){0});\n", type_cname(prog->preparing), type_cname(prog->preparing));
         sb_put(o, "        if (purr_worker_cancelled()) { purr_worker_leave(previous_jobs); return; }\n");
         sb_put(o, "        const purr_location loc = purr_entity_location(&w->entities, scene);\n        switch (loc.archetype) {\n");
         for (int a = 0; a < prog->archetypes.count; a++) {
