@@ -153,6 +153,11 @@ if(PURR_PLATFORM)
     target_link_libraries(purrc_e2e_world_get_held PRIVATE purr_platform)
     target_compile_definitions(purrc_e2e_world_get_held PRIVATE PURR_GET_HELD_THREADS=1)
 endif()
+purr_e2e_test(world_rows_held) # A loop over a query, whose rows are what the running code has just changed of its own entity's component
+if(PURR_PLATFORM)
+    target_link_libraries(purrc_e2e_world_rows_held PRIVATE purr_platform)
+    target_compile_definitions(purrc_e2e_world_rows_held PRIVATE PURR_ROWS_HELD_THREADS=1)
+endif()
 purr_e2e_test(world_edit) # world.Edit<T>(e, name) { ... }: in place, put back however the block is left; Get/Set's results
 if(PURR_PLATFORM)
     target_link_libraries(purrc_e2e_world_edit PRIVATE purr_platform)

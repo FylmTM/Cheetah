@@ -2419,7 +2419,7 @@ static bool gen_indexed_query(gen *g, const stmt *s, const char *gather)
     // query: the analysis kept them alike for the function's own): they're in two tables, which no index is of
     for (int k = 1; k < plan->count; k++) any &= before[x.binding[k]] == x.before;
     for (int f = 0; f < plan->filter_count; f++) any &= before[x.filter_binding[f]] == x.before;
-    if (!any) { // No table has rows it could take: nothing to index
+    if (!any || s->rows_own) { // No table has rows it could take: nothing to index. Or its steps change its own row (held_rows.inc)
         gen_query_walk(g, s, gather);
         return true;
     }
@@ -3516,7 +3516,7 @@ static bool gen_indexed_gather_for(gen *g, const stmt *outer)
         && (!world_reads_own_writes(g->code) || !ix_system_writes_query(g, g->code, &x, plan)))
         && phase > 0u && phase < (1u << 20);
     if (!is_fast || g->ix_fn_caches <= 0 || g->ix_fn_slot >= g->ix_fn_caches || g->ix_fn_slot >= 64) return false;
-    if (ix_stmt_count(fe->then_stmt) != 0) return false;
+    if (ix_stmt_count(fe->then_stmt) != 0 || fe->rows_put) return false;
     const decl *cause_code = NULL;
     const bool causes = loop_causes(g, fe, &cause_code);
     if (causes) return false;

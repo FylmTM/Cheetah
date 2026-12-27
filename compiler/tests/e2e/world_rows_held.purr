@@ -1,0 +1,198 @@
+// A loop over a query gives the row of the entity the code runs for as it is at that line, with what the code has just
+// changed of it: `foreach (var unit in FindObjectsOfType<Unit>())` in a method of a Unit (compiler/src/held_rows.inc).
+component Unit { int id; int score; int bonus; List<int> items; string label; }
+component Boss { int rage; }
+component Clerk { int turn; }
+component Late { int value; int seen; }
+
+singleton Roster { Entity second; }
+singleton Results { int failures; int checks; int resumed; }
+event Poke { }
+event Slow { }
+scene Main { }
+
+void Check(int got, int want, mut Results results)
+{
+    results.checks++;
+    if (got == want) return;
+    results.failures++;
+    Debug.Log("want " + want + " got " + got);
+}
+
+event(EarlySpawned) Setup(with Main, mut Roster roster)
+{
+    for (int i = 0; i < 1500; i++) // More than a chunk of rows
+    {
+        var e = Spawn(Unit { id = i, score = 1 });
+        if (i == 1) roster.second = e;
+    }
+    Spawn(Clerk);
+    for (int i = 0; i < 3; i++) Spawn(Late { value = 1 });
+}
+
+int Total() given (query (Unit unit) units) { mut int sum = 0; foreach (var u in units) sum += u.unit.score; return sum; }
+int Twice() { return Total() * 2; }
+int Grow(int by) given (mut Unit unit, query (Unit unit) units)
+{
+    unit.score += by;
+    mut int sum = 0;
+    foreach (var u in units) sum += u.unit.score;
+    return sum;
+}
+int With(int bonus) given (query (Unit unit) units)
+{
+    mut int n = 0;
+    foreach (var u in units) { if (u.unit.bonus != bonus) continue; n++; } // Its rows are found by the number
+    return n;
+}
+
+// Changed, then gone through: here, in what it calls, and by what it calls. No World, so its copy is found by the loops alone
+[Tick]
+system Sums(mut Unit unit, query (Unit unit) units, mut Results results)
+{
+    if (unit.id != 0) return;
+    unit.score = 11;
+    mut int sum = 0;
+    foreach (var u in units) sum += u.unit.score;
+    Check(sum, 1510, results);
+    unit.score = 21;
+    Check(Total(), 1520, results);
+    Check(Twice(), 3040, results);
+    Check(Grow(5), 1525, results);
+    Check(With(77), 0, results);
+    unit.bonus = 77;
+    Check(With(77), 1, results);
+    Check(With(0), 1499, results);
+    unit.bonus = 0;
+    Check(With(77), 0, results);
+    unit.score = 1;
+    Check(Total(), 1500, results);
+}
+
+// Changed by the loop's own steps: its row, when the loop gets to it, and after a change while it is the loop's
+[Tick]
+system Steps(mut Unit unit, query (Unit unit) units, mut Results results)
+{
+    if (unit.id != 1400) return;
+    unit.score = 0;
+    mut int own = -1;
+    mut int after = -1;
+    mut int sum = 0;
+    foreach (var u in units)
+    {
+        unit.score++;
+        if (u.unit.id == 1400)
+        {
+            own = u.unit.score;
+            unit.score += 10;
+            after = u.unit.score;
+        }
+        else sum += u.unit.score;
+    }
+    Check(own, 1401, results);
+    Check(after, 1411, results);
+    Check(sum, 1499, results);
+    Check(unit.score, 1510, results);
+    // A loop in a loop
+    unit.score = 0;
+    mut int seen = 0;
+    foreach (var u in units)
+    {
+        if (u.unit.id < 1399 || u.unit.id > 1400) continue;
+        foreach (var other in units) { if (other.unit.id == 1400) { unit.score += 1; seen += other.unit.score; } }
+        if (u.unit.id == 1400) seen += u.unit.score * 100;
+    }
+    Check(seen, 203, results);
+    unit.score = 1;
+}
+
+// It leaves itself out, by either test
+[Tick]
+system Others(mut Unit unit, query (Unit unit) units, mut Results results)
+{
+    if (unit.id != 5) return;
+    unit.score = 1000;
+    mut int sum = 0;
+    foreach (var u in units) { if (u.entity == this) continue; unit.score += u.unit.score; }
+    Check(unit.score, 2499, results);
+    foreach (var u in units) { if (u.entity != this && u.unit.score > 0) sum += u.unit.score; }
+    Check(sum, 1499, results);
+    foreach (var u in units) { if (u.entity != this) sum = 0; if (u.unit.id == 5) sum = u.unit.score; if (u.unit.id == 5) break; }
+    Check(sum, 2499, results);
+    unit.score = 1;
+}
+
+// Text and lists
+[Tick]
+system Held(mut Unit unit, query (Unit unit) units, mut Results results)
+{
+    if (unit.id != 7) return;
+    unit.items.Clear();
+    for (int i = 0; i < 20; i++) unit.items.Add(i);
+    unit.label = "now";
+    mut int items = 0;
+    mut int labels = 0;
+    foreach (var u in units) { items += u.unit.items.count; if (u.unit.label == "now") labels++; }
+    Check(items, 20, results);
+    Check(labels, 1, results);
+    unit.items.Clear();
+    unit.label = "";
+}
+
+// An Edit's copy is of the entity it is of, which the code need not run for
+[Tick]
+system Edits(with Clerk, query (Unit unit) units, Roster roster, mut Results results, mut World world)
+{
+    world.Edit<Unit>(roster.second, unit)
+    {
+        unit.score = 31;
+        mut int sum = 0;
+        foreach (var u in units) sum += u.unit.score;
+        Check(sum, 1530, results);
+        Check(Total(), 1530, results);
+        unit.score = 1;
+        Check(Total(), 1500, results);
+    }
+    Check(Total(), 1500, results);
+}
+
+// A handler, which puts back only what came out changed: what a loop saw between is not left there
+[Tick]
+system Pokes(with Clerk, Roster roster) { roster.second.Send(Poke); }
+
+event(Poke) Poked(mut Unit unit, query (Unit unit) units, mut Results results)
+{
+    unit.score = 41;
+    mut int sum = 0;
+    foreach (var u in units) sum += u.unit.score;
+    Check(sum, 1540, results);
+    unit.score = 1;
+}
+
+[Tick]
+system Left(query (Unit unit) units, mut Results results)
+{
+    mut int sum = 0;
+    foreach (var u in units) sum += u.unit.score;
+    Check(sum, 1500, results);
+}
+
+// ...and code that has waited
+[Tick]
+system Slows(with Clerk, query (with Late) lates, Time time)
+{
+    if (time.tick != 1) return;
+    foreach (var l in lates) l.entity.Send(Slow);
+}
+
+int Lates() given (query (Late late) lates) { mut int sum = 0; foreach (var l in lates) sum += l.late.value; return sum; }
+
+async event(Slow) Slowly(mut Late late, mut Results results)
+{
+    await Wait.Ticks(1);
+    late.value += 10;
+    late.seen = Lates();
+    late.value -= 10;
+    Check(late.seen, 13, results);
+    results.resumed++;
+}

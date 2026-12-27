@@ -8,6 +8,8 @@ typedef struct held_walk {
     bool changed;  // The code may have changed its copy by here
     bool late;     // Some read comes after such a change: the copy is one its reads look for
     int edits;     // Inside an Edit's block of the component
+    held_rows_test *rows; // Told of the loops over a query and the calls after a change (held_rows_after_change)
+    void *with;
 } held_walk;
 
 static bool held_stmt_writes(const stmt *s, const decl *comp);
@@ -109,6 +111,7 @@ static void held_expr(held_walk *w, expr *e)
     }
     // What it reads itself
     const decl *m = held_routine(e);
+    if (m && w->rows && (w->changed || here)) (void)w->rows(w->with, NULL, m);
     if (m) {
         // (Where its own entity is reads the rows above it, of which it holds none)
         const bool own = comp->above_read && m->owner == comp && !w->edits && e->object && e->object->kind == E_NAME && e->object->bind == BIND_PARAM;
@@ -203,6 +206,7 @@ static void held_stmt(held_walk *w, stmt *s)
         const bool before = w->changed;
         if (held_writes(s->cond, comp) || held_stmt_writes(s->step, comp) || held_stmt_writes(s->then_stmt, comp)) w->changed = true;
         const bool within = w->changed;
+        if (w->rows && s->query && within) (void)w->rows(w->with, s, NULL);
         held_expr(w, s->cond);
         held_stmt(w, s->then_stmt);
         held_stmt(w, s->step);
@@ -218,4 +222,10 @@ static bool reads_after_change(const decl *code, const decl *comp)
     held_walk w = {.comp = comp};
     held_stmt(&w, code->body);
     return w.late;
+}
+
+void held_rows_after_change(const decl *code, const decl *comp, held_rows_test *test, void *with)
+{
+    held_walk w = {.comp = comp, .rows = test, .with = with};
+    held_stmt(&w, code->body);
 }

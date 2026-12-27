@@ -379,6 +379,7 @@ typedef struct param {
     bool owner_world;   // Its owning world is needed too; no stored component metadata.
     param_mode mode;
     bool held_late; // A system's or a handler's: its code reads this component through the World after it may have changed its copy (held_reads.inc)
+    bool rows_put;  // ...or goes through its rows then: a loop puts the copy in its row first (held_rows.inc)
     str type_name;
     const type_ref *type_ref; // The type as written; NULL for `ownership` and the parameters the checker makes
     str name; // Empty for with/without, and for a trigger without a name: `event(EarlySpawned)`.
@@ -918,6 +919,7 @@ typedef struct decl {
     bool tried;           // Components: some code calls world.TryGet of it, so generated C has its helper
     bool world_set_used;  // Components: World.Set needs the owned-value/active-binding helper
     bool world_held;      // Components: read through the World by what code that holds a changed copy runs (parallel.c, find_world_held)
+    bool rows_held;       // Components: some loop's rows are read after code that holds one has changed it. Code: such a loop is in it, or in what it calls (held_rows.inc)
     bool above_read;      // Transform: some code reads where an entity is by the walk up from it, which takes each one's (hierarchy_codegen.inc)
     bool world_edit_used; // Components: world.Edit needs its helper, which finds an active binding or loads the row
 
@@ -1980,6 +1982,9 @@ struct stmt {
     loc index_why_at;
     bool index_guarded; // Its body starts by skipping rows on a condition
 
+    bool rows_put;     // S_FOREACH and S_PARALLEL over a query: what the code around it holds is put in its rows first (held_rows.inc)
+    unsigned rows_own; // ...and its steps change it: the query's bindings, a bit each, read again for the entity's own row
+
     // S_PARALLEL
     int block[3];
     bool parallel;
@@ -2534,6 +2539,10 @@ bool system_one_thread(const decl *sys, const char *quote, const decl *from, sb 
 // through a parameter: it runs on one thread, and writes its rows in place, so
 // what it reads of the rows it changed is the same on every machine.
 bool world_reads_own_writes(const decl *sys);
+// Goes through a system's or a handler's code in the order it runs, and gives `test` each loop over a query and each
+// function called where it may have changed the copy of `comp` it holds (held_reads.inc)
+typedef bool held_rows_test(void *with, struct stmt *loop, const struct decl *called);
+void held_rows_after_change(const decl *code, const decl *comp, held_rows_test *test, void *with);
 // Whether no call of a system's use through its World is of an entity the system runs for, by what its references say
 bool world_use_apart(const world_use *u);
 // Whether a read of `component` through the World, anywhere in what `code` reaches, can be of an entity whose
