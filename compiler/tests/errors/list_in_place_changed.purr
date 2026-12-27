@@ -1,0 +1,4 @@
+// expect: 'List.Add' changes what it's called on, so call it on a variable or field
+scene Main { }
+component T { int n; }
+system S(mut T t) { [t.n, 2].Add(3); }

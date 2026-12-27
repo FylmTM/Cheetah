@@ -179,6 +179,28 @@ await test('a match on PurrLay changes hands when its host leaves', {}, async pu
     if (generation !== 1) throw new Error(`the room's generation is ${generation} after ${claims} claims, not 1`);
 });
 
+// The host's machine loses its power or its network: its connection never closes, and PurrLay counts it as there. Its players
+// lose it after 5 seconds and are refused its room, then have it once PurrLay gives it up: refused first, or, with a PurrLay
+// that waits less than they do, at once.
+for (const silence of [8000, 3000])
+await test(`a match on PurrLay goes on without a host that vanished${silence < 5000 ? ', given up already' : ''}`, { silence }, async purrlay => {
+    const env = { PURR_RELAY: purrlay.url };
+    const host = player(['handover-host'], 'host', env);
+    players.push(host);
+    const code = (await within(host.line(/^room /), 15, 'hosting')).split(' ')[1];
+    const both = ['2', '3'].map(n => player(['handover-join', code, n], n === '2' ? 'a' : 'b', env));
+    players.push(...both);
+    const before = await within(Promise.all(both.map(p => p.line(/^ok before/))), 45, 'meeting');
+    purrlay.hush(code);
+    const after = await within(Promise.all(both.map(p => p.line(/^ok after/))), 30, 'the match changing hands');
+    const player_of = line => line.match(/player (\d+)/)[1];
+    if (before.some((line, i) => player_of(line) !== player_of(after[i]))) throw new Error(`other players after: ${before}, ${after}`);
+    if (after.filter(line => line.endsWith('hosting')).length !== 1) throw new Error('not one of them hosts');
+    const room = purrlay.rooms.get(code);
+    if (room?.generation !== 1) throw new Error(`the room's generation is ${room?.generation}, not 1`);
+    if (!!room.refusedAt !== silence > 5000) throw new Error(`a player was ${room.refusedAt ? '' : 'never '}refused the room`);
+});
+
 // How far a player's match is, asked until it's past `tick`: it goes on, with its host
 async function past(p, tick) {
     for (;;) {

@@ -170,6 +170,7 @@ export class Shelf extends Simulated {
         if (this.items === copy) return; // expect: PTS0002
         this.label = this.label.toUpperCase(); // expect: PTS0002
         const loose = []; // expect: PTS0001
+        for (const n of []) this.items.push(n); // expect: PTS0001
         this.items.splice(0, 2); // expect: PTS0002
         const n = this.items.push(2); // expect: PTS0002
         this.label = `at ${this.position}`; // expect: PTS0002

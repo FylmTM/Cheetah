@@ -953,7 +953,7 @@ export class Code {
             if (list.type.k !== "list") throw this.refuse("PTS0002", iterated, "for ... of only works on a list, Map, Set or Runner.findAll()");
             const of = list.type.of;
             this.scoped(() => {
-                const purr = this.declare(name.text, of, name, false, true);
+                const purr = this.declare(name.text, of, name, list.rounded, true);
                 this.out.line(indent, `foreach (var ${purr} in ${list.code})`, node);
                 this.out.line(indent, "{", null);
                 if (ts.isBlock(node.statement)) {
@@ -2493,16 +2493,53 @@ export class Code {
             }
             return { code: copied.code, type: copied.type }; // The match copies a list wherever it's put
         }
+        for (const e of node.elements) {
+            if (ts.isSpreadElement(e)) throw this.refuse("PTS0002", e, "[...items] can only copy a whole list. Add other items with push.");
+            if (ts.isOmittedExpression(e)) throw this.refuse("PTS0002", e, "A list can't have empty places. Give each one a value.");
+        }
+        const by = this.readBy(node);
+        if (by) return this.listRead(node, by, want?.k === "list" ? want.of : undefined);
         const type = want?.k === "list" ? want : null;
         if (!type) {
             throw this.refuse("PTS0001", node, "Give this list a type, like const scores: i32[] = [1, 2]");
         }
-        const items = node.elements.map(e => {
-            if (ts.isSpreadElement(e)) throw this.refuse("PTS0002", e, "[...items] can only copy a whole list. Add other items with push.");
-            if (ts.isOmittedExpression(e)) throw this.refuse("PTS0002", e, "A list can't have empty places. Give each one a value.");
-            return this.stored(e, type.of);
-        });
-        return { code: `[${items.join(", ")}]`, type };
+        return { code: `[${node.elements.map(e => this.stored(e, type.of)).join(", ")}]`, type };
+    }
+
+    /** What reads a list where it's written: `[1, 2].includes(x)`, `[a, b][i]`, `for (const x of [a, b])`. Null for one put in a place. */
+    private readBy(node: ts.ArrayLiteralExpression): ts.Node | null {
+        let at: ts.Node = node;
+        while (ts.isParenthesizedExpression(at.parent) || ts.isNonNullExpression(at.parent)
+            || ts.isAsExpression(at.parent) || ts.isSatisfiesExpression(at.parent)) at = at.parent;
+        const by = at.parent;
+        return node.elements.length && (ts.isPropertyAccessExpression(by) || ts.isElementAccessExpression(by) || ts.isForOfStatement(by))
+            && by.expression === at ? by : null;
+    }
+
+    /**
+     * A list read where it's written, by `by`. No place says its type, so its items do, unless `[1, 2] as i32[]` said it
+     * (`of`). Whole numbers beside no fraction are i32s where one is looked for, and take any i32's place as they are.
+     */
+    private listRead(node: ts.ArrayLiteralExpression, by: ts.Node, of?: PType): Value {
+        const items = node.elements.map(e => this.expression(e, of)), whole = items.every(isWhole);
+        if (!of) {
+            const all = items.reduce((a, b, i) => ({
+                code: a.code === "default" ? b.code : a.code, type: this.common(a, b, node.elements[i]!),
+                ...(a.whole !== undefined && b.whole !== undefined ? { whole: a.whole } : {}),
+            }));
+            of = all.type;
+            // `["dynamic", "static"].includes(body.type)`: the words are what's looked for has
+            const search = ts.isPropertyAccessExpression(by) && ["includes", "indexOf"].includes(by.name.text)
+                && ts.isCallExpression(by.parent) && by.parent.arguments.length === 1 ? by.parent.arguments[0]! : null;
+            if (search && (whole || of.k === "text")) {
+                const sought = this.expression(search).type;
+                if (whole ? sought.k === "int" : isWordType(sought)) of = sought;
+            }
+        }
+        const type = of, codes = items.map((item, i) => this.coerce(item, type, node.elements[i]!));
+        // An f32 list of i32s alone: Purr has what its items are
+        if (type.k === "float" && items.every(item => item.type.k === "int")) codes[0] = `float(${codes[0]})`;
+        return { code: `[${codes.join(", ")}]`, type: { k: "list", of: type }, ...(type.k === "float" && whole ? { rounded: true } : {}) };
     }
 
     /** `items[i]`: a list's element, the element type's zero past its end. */
@@ -2514,7 +2551,7 @@ export class Code {
         if (list.type.k !== "list") {
             throw this.refuse("PTS0002", node, `${spoken(list.type)} can't be indexed. [i] only works on lists.`);
         }
-        return { code: `${list.code}[${this.index(node.argumentExpression)}]`, type: list.type.of };
+        return { code: `${list.code}[${this.index(node.argumentExpression)}]`, type: list.type.of, ...(list.rounded ? { rounded: true } : {}) };
     }
 
     /** A place in a list or text: an i32 (a number may be a fraction, which names no place). */

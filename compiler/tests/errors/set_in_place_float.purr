@@ -1,0 +1,4 @@
+// expect: a set's key can't be float
+scene Main { }
+component T { int n; }
+system S(mut T t) { if ([1.5, 2].Has(t.n)) t.n = 1; }

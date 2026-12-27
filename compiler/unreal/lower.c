@@ -1091,6 +1091,7 @@ static value lower_for(lowering *l, const expr *e, const type *to)
     if (e->kind != E_MAKE || e->type) return lower_expr(l, e);
     expr typed = *e;
     typed.type = to;
+    typed.placed = true;
     return lower_expr(l, &typed);
 }
 
@@ -3918,6 +3919,19 @@ static value lower_call(lowering *l, const expr *e)
 // ---------------------------------------------------------------------------
 // Other expressions
 
+// Item `i` of what `made` makes, as a `to`. A list read where it's made, TArray<float>{1, 2}[0], has in Purr what its
+// values are, the widest of them: `said` is whether one was a `to` by itself, and where none is by the `last`, that one
+// is made one, [1, float(2)]
+static char *item_as(lowering *l, const expr *made, const int i, const type *to, bool *said, const bool last)
+{
+    const expr *one = made->args.items[i];
+    if (made->placed || to->kind < K_INT || to->kind > K_DOUBLE) return arg(l, made, i, to);
+    const value v = lower_for(l, one, to);
+    char *s = as(l, v, to, one->at);
+    if (v.type->kind == to->kind || (to->kind == K_FLOAT && v.type->kind == K_DOUBLE) || (to->kind == K_DOUBLE && v.exact) || !number(v.type)) *said = true;
+    return last && !*said ? text("%s(%s)", type_name(l, to, one->at), s) : s;
+}
+
 static value lower_make(lowering *l, const expr *e)
 {
     const type *t = e->type;
@@ -4042,7 +4056,8 @@ static value lower_make(lowering *l, const expr *e)
         }
         sb out = {0};
         sb_put(&out, "[");
-        for (int i = 0; i < args; i++) sb_printf(&out, "%s%s", i ? ", " : "", arg(l, e, i, t->item));
+        bool said = false;
+        for (int i = 0; i < args; i++) sb_printf(&out, "%s%s", i ? ", " : "", item_as(l, e, i, t->item, &said, i == args - 1));
         sb_put(&out, "]");
         return args ? made(out.data, t) : made("default", t);
     }
@@ -4060,16 +4075,20 @@ static value lower_make(lowering *l, const expr *e)
             return made(as(l, from, t, e->args.items[0]->at), t);
         }
         sb out = {0};
+        bool said = false, key_said = false;
         for (int i = 0; i < args; i++) {
             const expr *one = e->args.items[i];
+            const bool last = i == args - 1;
             sb_put(&out, i ? ", " : "[");
-            if (t->kind == K_SET) sb_put(&out, arg(l, e, i, t->item));
+            if (t->kind == K_SET) sb_put(&out, item_as(l, e, i, t->item, &said, last));
             else if (one->kind != E_MAKE || one->args.count != 2 || one->names.count) {
                 SAY(l, one->at, "PUE0005: a TMap is made of its pairs: { {Key, Value}, {Key, Value} }");
                 return lost(l);
             } else {
-                sb_printf(&out, "%s: ", arg(l, one, 0, t->key));
-                sb_put(&out, arg(l, one, 1, t->item));
+                expr pair = *one;
+                pair.placed = e->placed;
+                sb_printf(&out, "%s: ", item_as(l, &pair, 0, t->key, &key_said, last));
+                sb_put(&out, item_as(l, &pair, 1, t->item, &said, last));
             }
         }
         sb_put(&out, "]");

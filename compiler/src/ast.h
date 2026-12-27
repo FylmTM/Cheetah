@@ -1381,7 +1381,7 @@ typedef enum expr_kind {
     E_SWITCH,      // object switch { inits[i].value => args[i] }; NULL label is the final '_'
     E_INTERP,  // $"score {score}": `parts` around the values in `args`, each with its format
     E_INDEX,   // object[lhs]: a list's element
-    E_LIST,    // [a, b, c]: a list of `args`, whose type comes from where it goes; a map's [k: v, ...] has `entries`
+    E_LIST,    // [a, b, c]: a list of `args`, whose type comes from where it goes, or its values where it's read; a map's [k: v, ...] has `entries`
     E_THIS,    // this: the entity the code runs for
     E_DEFAULT, // `default`: the default value of the type where it goes
     E_NULL,    // `null`: the nothing of the T? where it goes

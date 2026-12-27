@@ -156,10 +156,15 @@ on this machine alone: nobody gets a player and nothing moves. The game warns th
 Write the menu in one of these two ways.
 
 **A menu over the level.** The level is the main scene, and the menu is a `CanvasLayer` in it with a plain script. The
-match already runs under the menu, alone until this machine hosts or joins:
+match already runs under the menu, alone until this machine hosts or joins. A join can still fail after the call, and
+then no match runs: show the menu again and start one ([why it failed](who-joins.md#show-why-a-join-failed)).
 
 ```gdscript godot file=title_menu.gd project=over
 extends CanvasLayer
+
+
+func _ready() -> void:
+	Session.disconnected.connect(_on_disconnected)
 
 
 func play() -> void:             # a match of this machine's own
@@ -167,30 +172,43 @@ func play() -> void:             # a match of this machine's own
 
 
 func host() -> void:
-	Session.open()               # others can join with Session.room's code
-	hide()
+	if Session.open():           # others can join with Session.room's code
+		hide()
 
 
 func join(code: String) -> void:
-	Session.join(code)           # the host's match
-	hide()
+	if Session.join(code):       # the host's match
+		hide()
+
+
+func _on_disconnected(reason: Session.Reason, _message: String) -> void:
+	show()
+	if reason != Session.Reason.LEFT:
+		Session.start()          # Session.leave() starts one by itself
 ```
 
 ```csharp godot-csharp file=TitleMenu.cs project=over
 public partial class TitleMenu : CanvasLayer
 {
-    public void Play() => Hide();   // a match of this machine's own
+    public override void _EnterTree() => Session.Disconnected += Gone;
+    public override void _ExitTree() => Session.Disconnected -= Gone;
+
+    public void Play() => Hide();        // a match of this machine's own
 
     public void Host()
     {
-        Session.Open();             // others can join with Session.Room's code
-        Hide();
+        if (Session.Open()) Hide();      // others can join with Session.Room's code
     }
 
     public void Join(string code)
     {
-        Session.Join(code);         // the host's match
-        Hide();
+        if (Session.Join(code)) Hide();  // the host's match
+    }
+
+    void Gone(DisconnectReason reason, string message)
+    {
+        Show();
+        if (reason != DisconnectReason.Left) Session.Start();   // Session.Leave() starts one by itself
     }
 }
 ```

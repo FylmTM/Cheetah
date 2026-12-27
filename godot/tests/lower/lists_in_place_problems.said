@@ -1,0 +1,14 @@
+21:20 Write `2.0`
+23:16 Write `-1.0`
+25:15 Write `2`
+27:15 Write `float(hp)`
+29:20 Write `float(hp)`
+31:14 `mood` is an int and `0.5` is a float
+33:16 Write `1`
+35:12 `hp` is an int and this is a String, so it's never there
+37:24 Write `Vector3(Vector3i.ZERO)`
+39:6 Write `1.0`
+41:5 Write `int(speed)`
+43:11 nothing is ever in it
+47:5 `speed >= 1.0 and speed < 5.0`
+51:23 a step of 0

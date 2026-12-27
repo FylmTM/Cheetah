@@ -14,8 +14,10 @@
 // takes it away; /migration/claim with a secret of the room (the players' only
 // while it has no host) makes new secrets, counts the room's generation up and
 // answers the host's; /migration/current answers the players'. A host's
-// secret signs in only while the room has no host. Everything listens on
-// 127.0.0.1 only.
+// secret signs in only while the room has no host. A host that says nothing
+// for `silence` ms, and that a player asked to take over from meanwhile, is
+// sent away as if it had left; a claim after that long has the room at once.
+// Everything listens on 127.0.0.1 only.
 //
 //   const purrlay = await createPurrLay({ projects: { pk_test: 'proj1' } });
 //   purrlay.url        the balancer, for PURR_RELAY
@@ -24,6 +26,8 @@
 //   purrlay.removed    the names of rooms taken away, their host gone with no players left
 //   purrlay.cut(name)  closes the host's connection, as a phone's does that changes networks; with { counted: true } PurrLay
 //                      doesn't notice yet, and counts the host as there until its room is claimed
+//   purrlay.hush(name) nothing more goes to the host or comes from it, its connection still open, as when its machine loses
+//                      its power or its network
 //   purrlay.close()
 
 import { createHash, randomBytes } from 'node:crypto';
@@ -33,8 +37,9 @@ const listen = server => new Promise(resolve => server.listen(0, '127.0.0.1', re
 
 // takenJoins: how many /join calls to answer as if the room were there, whatever their name (a host's code taken);
 // takenAllocations: how many /allocate_ws calls to refuse as PurrLay does a code it has a room for already;
-// latencyMs: how late what the relay's connections send reaches it, in order (a relay far away)
-export async function createPurrLay({ projects = {}, takenJoins = 0, takenAllocations = 0, latencyMs = 0 } = {}) {
+// latencyMs: how late what the relay's connections send reaches it, in order (a relay far away);
+// silence: how long a host someone wants to take over from may say nothing (PurrLay's HOST_SILENCE_SECONDS, in ms)
+export async function createPurrLay({ projects = {}, takenJoins = 0, takenAllocations = 0, latencyMs = 0, silence = 15000 } = {}) {
     const asked = [];
     const rooms = new Map();
     const removed = new Set();
@@ -118,7 +123,8 @@ export async function createPurrLay({ projects = {}, takenJoins = 0, takenAlloca
             if (!byHost && claim !== room.clientSecret) {
                 return refuse(403, 'invalid_secret', 'Invalid migration secret: not a secret of this room, or an authorization that was used, expired or issued for another player');
             }
-            if (!byHost && room.host) {
+            if (!byHost && room.host && Date.now() - room.host.heardAt < silence) {
+                room.refusedAt = Date.now();
                 return refuse(409, 'host_connected', 'The host of this room is still connected. A handoff needs an authorization from the host (/migration/authorize).');
             }
             const expected = h.expected_generation ?? h.previous_generation;
@@ -138,6 +144,13 @@ export async function createPurrLay({ projects = {}, takenJoins = 0, takenAlloca
         }
     });
     await listen(balancer);
+    // A host nobody misses may be quiet for minutes: only one a player was refused for, while it was silent. That player
+    // joins the room instead, which gets the 2 seconds PurrLay gives it to settle
+    const silences = setInterval(() => {
+        for (const { host, refusedAt } of rooms.values()) {
+            if (host && Date.now() - host.heardAt >= silence && refusedAt >= host.heardAt && Date.now() - refusedAt >= 2000) host.close();
+        }
+    }, 250);
     const url = `http://127.0.0.1:${balancer.address().port}`;
 
     function connect(request, socket, head) {
@@ -146,17 +159,20 @@ export async function createPurrLay({ projects = {}, takenJoins = 0, takenAlloca
         const accept = createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
         socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
         socket.setNoDelay(true);
-        const conn = { id: ++ids, socket, room: null, hosting: false, open: true,
-            send: bytes => conn.open && socket.write(frame(2, bytes)), close: () => end() };
+        const conn = { id: ++ids, socket, room: null, hosting: false, open: true, hushed: false, heardAt: Date.now(),
+            send: bytes => conn.open && !conn.hushed && socket.write(frame(2, bytes)), close: () => end() };
         let buffer = Buffer.alloc(0);
         const end = () => {
             if (!conn.open || conn.counted) return;
             conn.open = false;
+            if (conn.hushed) return left(conn); // It never hears that it was sent away
             try { socket.write(frame(8, Buffer.from([0x03, 0xe8]))); } catch { /* gone */ }
             socket.end();
             left(conn);
         };
         const read = chunk => {
+            if (conn.hushed) return;
+            conn.heardAt = Date.now();
             buffer = Buffer.concat([buffer, chunk]);
             for (;;) {
                 if (buffer.length < 2) return;
@@ -279,7 +295,11 @@ export async function createPurrLay({ projects = {}, takenJoins = 0, takenAlloca
             host.counted = counted;
             host.socket.destroy();
         },
+        hush(name) {
+            rooms.get(name).host.hushed = true;
+        },
         close() {
+            clearInterval(silences);
             for (const room of rooms.values()) {
                 room.host?.close();
                 for (const p of [...room.players.values()]) p.close();
