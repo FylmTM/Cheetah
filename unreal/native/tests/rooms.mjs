@@ -45,6 +45,8 @@ function machine(who, folder, ...args) {
             const { out, why } = await program.ended;
             assert(!why, `${why}:\n${out}`);
         },
+        // At once: stop() asks Windows for its processes first, which took a busy machine longer than the guest listens for
+        kill: () => program.child.kill('SIGKILL'),
         stop: () => program.stop(),
     };
 }
@@ -96,7 +98,7 @@ try {
     await host.line(/^asked\r?$/m);
     const guest = machine('the machine whose host goes', work, 'guest', port, key);
     await Promise.all([host.line(/^both\r?$/m), guest.line(/^both\r?$/m)]);
-    void host.stop();
+    host.kill();
     await guest.done();
 } finally {
     for (const one of running) process.stdout.write(`${one.what}:\n${one.out}`);
